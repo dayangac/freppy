@@ -225,7 +225,7 @@ The core PCB design DSL (`pcb.py`) and renderer (`frep.py`) were created by **Ne
 
 ## CAM
 
-The supported cam workflow for this platform currently is mods
+The supported cam workflow for this platform currently is mods. Spesifically using the PNG option in workflows such as mill 2D PCB for the SRM 20
 
 ```bibtex
 @inproceedings{2018mods,
