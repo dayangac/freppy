@@ -4,9 +4,11 @@
 #
 # usage: python3 run.py design.py [dpi]
 #
-# Outputs two PNGs in the same folder as the design file:
-#   design.png        — full render (board, labels, exterior, holes)
-#   design_traces.png — copper traces + user text only (no component labels)
+# Outputs three PNGs in the same folder as the design file:
+#   design.png                 — full render (board, labels, exterior, holes)
+#   design_traces.png          — copper traces + user text (no component labels)
+#   design_traces_textless.png — copper traces only (no text at all)
+#   design_edge_cuts.png       — board outline only (for edge cuts CAM)
 #
 # Designed by Emre Dayangac
 #
@@ -31,6 +33,8 @@ design_dir = os.path.dirname(os.path.abspath(design))
 name = os.path.splitext(os.path.basename(design))[0]
 out_full = os.path.join(design_dir, name + '.png')
 out_traces = os.path.join(design_dir, name + '_traces.png')
+out_textless = os.path.join(design_dir, name + '_traces_textless.png')
+out_edge = os.path.join(design_dir, name + '_edge_cuts.png')
 
 # Build exec namespace
 import pcb as _pcb_module
@@ -93,7 +97,7 @@ if not outputs:
     sys.exit(1)
 
 bounds = {
-    'layers': outputs['layers'],
+    'layers': [0],  # single layer for edge cuts
     'xmin': outputs['xmin'],
     'xmax': outputs['xmax'],
     'ymin': outputs['ymin'],
@@ -112,18 +116,33 @@ def render(out_dict, filename):
     return r.returncode
 
 # --- Render 1: full board ---
-print(f'[1/2] full → {out_full}')
+print(f'[1/4] full → {out_full}')
 rc1 = render(outputs, out_full)
 
-# --- Render 2: copper + user text only (no red/green component labels) ---
-print(f'[2/2] traces → {out_traces}')
+# --- Render 2: copper + user text only ---
+print(f'[2/4] traces → {out_traces}')
 traces_out = dict(bounds)
+traces_out['layers'] = outputs['layers']
 traces_fn = _color(_Tan, pcb_obj.board)
 if hasattr(pcb_obj, 'user_text') and pcb_obj.user_text != _false:
     traces_fn = _add(traces_fn, pcb_obj.user_text)
 traces_out['function'] = traces_fn
 rc2 = render(traces_out, out_traces)
 
-if rc1 == 0 and rc2 == 0:
+# --- Render 3: copper only — no text at all ---
+print(f'[3/4] traces (textless) → {out_textless}')
+textless_out = dict(bounds)
+textless_out['layers'] = outputs['layers']
+textless_out['function'] = _color(_Tan, pcb_obj.board)
+rc3 = render(textless_out, out_textless)
+
+# --- Render 4: edge cuts — board outline only ---
+print(f'[4/4] edge cuts → {out_edge}')
+edge_out = dict(bounds)
+edge_out['function'] = _color(_White, pcb_obj.exterior)
+rc4 = render(edge_out, out_edge)
+
+rc = rc1 or rc2 or rc3 or rc4
+if rc == 0:
     print('done.')
-sys.exit(rc1 or rc2)
+sys.exit(rc)

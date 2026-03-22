@@ -223,6 +223,19 @@ The core PCB design DSL (`pcb.py`) and renderer (`frep.py`) were created by **Ne
 - [How to Make (almost) Anything](https://fab.cba.mit.edu/classes/863.24/)
 - Original source: [gitlab.cba.mit.edu/pub/libraries](https://gitlab.cba.mit.edu/pub/libraries)
 
+## CAM
+
+The supported cam workflow for this platform currently is mods
+
+```bibtex
+@inproceedings{2018mods,
+  author    = {Peek, Nadya and Gershenfeld, Neil},
+  title     = {Mods: Browser-Based Rapid Prototyping Workflow Composition},
+  booktitle = {Proceedings of the 37th Annual Conference of the Association for Computer Aided Design in Architecture (ACADIA)},
+  year      = {2018}
+}
+```
+
 ## License
 
 `pcb.py` and `frep.py` — (c) Massachusetts Institute of Technology. May be reproduced, modified, distributed, performed, and displayed for any purpose, but must acknowledge the project. Copyright is retained and must be preserved. Provided as is with no warranty.
