@@ -4,7 +4,7 @@ import itertools
 import math
 import random
 from collections import deque
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -35,6 +35,8 @@ class Rules:
     via_drill: float
     edge: float
     hole_gap: float
+    # Room that single pads ask for beyond `gap`, by part and pin.
+    own_gaps: Mapping[tuple[str, str], float] = field(default_factory=dict)
 
 
 @dataclass
@@ -101,6 +103,8 @@ def fit(shape: Shape, rules: Rules) -> Shape:
     """Resize what needs a wider or narrower gap than copper, so one gap suits every shape."""
     if shape.kind == "keepout":
         return replace(shape, radius=-rules.gap)
+    if shape.kind == "pad" and (own := rules.own_gaps.get((shape.ref, shape.pin), 0)) > rules.gap:
+        return replace(shape, radius=shape.radius + own - rules.gap)
     if shape.kind == "hole" and rules.hole_gap > rules.gap:
         return replace(shape, radius=shape.radius + rules.hole_gap - rules.gap)
     return shape

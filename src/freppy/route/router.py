@@ -3,7 +3,7 @@ from __future__ import annotations
 import random
 import re
 import time
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 
 import numpy as np
 
@@ -58,6 +58,7 @@ MARGIN_MM = 15
 # No common pour clearance is wider, so copper farther away leaves a fill as it was.
 POUR_REACH_MM = 1.0
 MAX_CELLS = 400_000
+OwnGaps = Mapping[tuple[str, str], float]
 
 
 def supply_nets(design: Design) -> set[str]:
@@ -76,7 +77,7 @@ def supply_nets(design: Design) -> set[str]:
     return found
 
 
-def _rules(machine: Machine) -> list[Rules]:
+def _rules(machine: Machine, own_gaps: OwnGaps | None = None) -> list[Rules]:
     """Comfortable sizes first, then sizes nearer the machine's limits for tight boards."""
     tool = machine.tool_diameter or 0
     gap = max(machine.min_gap, tool)
@@ -95,6 +96,7 @@ def _rules(machine: Machine) -> list[Rules]:
             via_drill=drill,
             edge=edge,
             hole_gap=hole_gap(machine),
+            own_gaps=own_gaps or {},
         )
         if rules not in found:
             found.append(rules)
@@ -166,12 +168,13 @@ def _with_wires(
     nets: set[str] | None,
     fewest: bool,
     bodies: Sequence[Box],
+    own_gaps: OwnGaps,
 ) -> tuple[Design, list[Part]] | None:
     """A complete board with wire links, or None; `fewest` compares all tries, not just the first.
 
     The first try keeps the tracks found so far; the others start from the empty board.
     """
-    rules = _rules(machine)[-1]
+    rules = _rules(machine, own_gaps)[-1]
     step = max(0.2, (area / MAX_CELLS) ** 0.5)
     best = None
     tries = [(partial, {m[0] for m in missing})] + [(empty, nets)] * WIRE_TRIES
@@ -268,6 +271,7 @@ def route(
     jumpers: bool = False,
     widths: dict[str, float] | None = None,
     bodies: Sequence[Box] = (),
+    own_gaps: OwnGaps | None = None,
 ) -> RouteResult:
     """Route the unconnected nets of a placed board and judge the result from its geometry.
 
@@ -293,6 +297,8 @@ def route(
     finds no such way is routed as any other, and a `route.narrow` finding names it.
 
     `bodies` are the boxes that parts cover; no wire link ends inside one.
+
+    `own_gaps` gives pads, by part and pin, that ask for more room than the machine does.
     """
     if isinstance(nets, str):
         raise TypeError("nets must be a collection of net names, not one string")
@@ -304,7 +310,7 @@ def route(
         return RouteResult(design=work, complete=False, findings=[finding])
     thin: list[Finding] = []
     if widths:
-        work, thin = _lay_wide(work, machine, widths, seed, timeout, nets, jumpers, bodies)
+        work, thin = _lay_wide(work, machine, widths, seed, timeout, nets, jumpers, bodies, own_gaps)
     # The rest of the time goes to cleaning up and checking.
     budget = Budget(WORK, began + 0.9 * timeout)
     board = work.board
@@ -325,7 +331,7 @@ def route(
         supplies = supply_nets(work)
         size = _area(_board_box(work, shapes))
         links = join_close_pads(
-            shapes, planes, nets, layers, edges, stack, _rules(machine), tied
+            shapes, planes, nets, layers, edges, stack, _rules(machine, own_gaps), tied
         )
         old = len(board.tracks), len(board.vias)
 
@@ -353,7 +359,9 @@ def route(
         attempts = []
         if not (links and judge([], [])):
             for window in [None] if nets is None else _windows(work, shapes, best[4]):
-                listed = list(_attempts(machine, _area(window) if window else size, len(layers)))
+                listed = list(
+                    _attempts(machine, _area(window) if window else size, len(layers), own_gaps)
+                )
                 finest = min(step for _, step, *_ in listed)
                 attempts += [(window, finest, a) for a in (listed[:-2] if window else listed)]
         ids = net_ids(shapes)
@@ -380,7 +388,7 @@ def route(
             wide = {name: max(SUPPLY_MM, 2 * rules.width) for name in supplies} | (widths or {})
             if judge(*lay_copper(plan, jobs, shapes, ids, edges, stack, rules, wide, budget)):
                 break
-            last_rules = window is None and rules == _rules(machine)[-1]
+            last_rules = window is None and rules == _rules(machine, own_gaps)[-1]
             if not notes and last_rules and step not in proved and not budget.late:
                 proved.add(step)
                 shut = plan.walled_in({name for name, _, _ in best[4]})
@@ -389,7 +397,8 @@ def route(
                     break
         if len(layers) == 1 and best[4] and most == WORK and not budget.late:
             wired = _with_wires(
-                work, best[2], best[4], machine, layers[0], size, seed, budget, nets, jumpers, bodies
+                work, best[2], best[4], machine, layers[0], size, seed, budget, nets, jumpers, bodies,
+                own_gaps or {},
             )
             if wired:
                 offer = describe(*wired, added=jumpers)
@@ -420,7 +429,7 @@ def route(
 
 def _lay_wide(
     design: Design, machine: Machine, widths: dict[str, float], seed: int, timeout: float,
-    nets: set[str] | None, jumpers: bool, bodies: Sequence[Box],
+    nets: set[str] | None, jumpers: bool, bodies: Sequence[Box], own_gaps: OwnGaps | None,
 ) -> tuple[Design, list[Finding]]:  # fmt: skip
     """The board with the nets in `widths` routed, widest first, and a note for each that failed."""
     notes = []
@@ -429,9 +438,9 @@ def _lay_wide(
             continue
         wide = wide_machine(machine, round(width, 4))
         layers = _routing_layers(design, machine, copper_layers(design.board))
-        start = add_necks(design, name, wide.min_track, _rules(machine), layers)
+        start = add_necks(design, name, wide.min_track, _rules(machine, own_gaps), layers)
         done = route(start, wide, seed=seed, timeout=timeout / 2, nets=[name], jumpers=jumpers,
-                     bodies=bodies)
+                     bodies=bodies, own_gaps=own_gaps)  # fmt: skip
         if done.complete:
             design = done.design
             continue
@@ -449,10 +458,10 @@ def _lay_wide(
     return design, notes
 
 
-def _attempts(machine: Machine, area: float, layers: int):
+def _attempts(machine: Machine, area: float, layers: int, own_gaps: OwnGaps | None = None):
     """Sizes, grid step, layer bias and search weight of each try, in order."""
     finest = max(0.1, (area / MAX_CELLS) ** 0.5)
-    rules = _rules(machine)
+    rules = _rules(machine, own_gaps)
     if layers == 1:
         coarse = max(0.2, finest)
         for sizes in rules[:-1]:
