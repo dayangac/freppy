@@ -12,6 +12,7 @@ from ..machine.shapes import Shape
 from ..models import Design, Finding, Location, Machine, RouteResult, Severity
 from ..route.field import shape_distance
 from .copper import INNER, TOUCH, WIRE_LINK
+from .currents import load_nets
 from .errors import finding
 from .plan import Plan
 from .pour import Ground, inset
@@ -22,14 +23,17 @@ from .toolkit import Toolkit
 LIGHT_AMPS = 0.1
 # The longest narrow piece between a small pad and copper of full width.
 NECK_MM = 2.0
+# Currents that small boards usually see; copper good for the last raises no question.
+STEPS = (0.5, 1.0, 2.0, 3.0, 5.0)
 # Inner copper is usually half as thick, and no machine file says otherwise.
 INNER_PART = 0.5
 _SIGNAL = ("input", "tri_state", "open_collector", "no_connect", "free")
 
 
-def net_amps(plan: Plan) -> dict[str, float]:
+def net_amps(plan: Plan, assumed: bool = False) -> dict[str, float]:
     """Highest known current of each net. Ground returns at least the largest of them."""
-    found = {n: a for n, a in plan.currents.items() if a > 0 and n in plan.nets}
+    found = {n: a.amps for n, a in plan.assumed.items() if assumed and n in plan.nets}
+    found |= {n: a for n, a in plan.currents.items() if a > 0 and n in plan.nets}
     back = max(found.values(), default=0)
     grounds = [n for n in plan.nets if is_ground(n)]
     if back and grounds:
@@ -38,11 +42,11 @@ def net_amps(plan: Plan) -> dict[str, float]:
     return found
 
 
-def widths_for(plan: Plan, machine: Machine) -> dict[str, float]:
+def widths_for(plan: Plan, machine: Machine, assumed: bool = True) -> dict[str, float]:
     """The narrowest track in mm for each net with a known current."""
     return {
         net: math.ceil(max(machine.min_track, width_for(amps, machine.copper_um)) * 100) / 100
-        for net, amps in net_amps(plan).items()
+        for net, amps in net_amps(plan, assumed).items()
     }
 
 
@@ -127,7 +131,7 @@ def thin_copper(plan: Plan, design: Design, machine: Machine, toolkit: Toolkit) 
     """Nets whose copper cannot carry their known current between the parts that need it."""
     found = []
     amps = net_amps(plan)
-    for net, need in sorted(widths_for(plan, machine).items()):
+    for net, need in sorted(widths_for(plan, machine, assumed=False).items()):
         pins = heavy_pins(plan, net)
         if len({r for r, _ in pins}) < 2:
             continue
@@ -151,19 +155,62 @@ def thin_copper(plan: Plan, design: Design, machine: Machine, toolkit: Toolkit) 
     return found
 
 
-def unknown_currents(plan: Plan) -> list[Finding]:
-    """A note on supply nets whose current nobody stated."""
-    known = net_amps(plan)
-    nets = sorted(n for n in plan.nets if supply(n)[0] and n not in known)
-    if not nets:
-        return []
-    return [
-        finding(
-            "author.unknown-current", f"No current is known for {', '.join(nets)}"[:160],
-            "Their tracks are as wide as the space allowed and were not checked against a current.",
-            Severity.info, is_gap=True,
-        )
-    ]  # fmt: skip
+def unsure_copper(
+    plan: Plan, design: Design, machine: Machine, toolkit: Toolkit
+) -> list[Finding]:
+    """What to tell the user about loads whose current nobody stated: warnings, never errors."""
+    known, groups = net_amps(plan), defaultdict(list)
+    for net in sorted(load_nets(plan)):
+        if net in known and net not in plan.unsaid:
+            continue
+        pins, judge = heavy_pins(plan, net), _Net(design, machine, net, toolkit)
+        taken = plan.assumed.get(net)
+        tried = {t.width for t in design.board.tracks if t.net == net}
+        tried |= {width_for(a, machine.copper_um) for a in STEPS}
+        best = next((w for w in sorted(tried, reverse=True) if judge.joins(pins, w)), 0)
+        good = carries(best, machine.copper_um) if best else 0
+        if not taken and good >= STEPS[-1] - 1e-6:
+            continue
+        enough = taken and good >= taken.amps - 0.01
+        key = (taken.amps, taken.ref, taken.page, enough) if taken else None
+        groups[key, round(best, 2) if not enough else 0].append(net)
+    found = []
+    for (key, best), nets in groups.items():
+        names, good = _listed(nets), carries(best, machine.copper_um) if best else 0
+        carry, tracks = ("carries", "its track is") if len(nets) == 1 else ("carry", "their tracks are")
+        places = [Location(ref=r, pin=p, net=n) for n in nets for r, p in heavy_pins(plan, n)][:20]
+        has = f"{tracks} {best:.2f} mm, good for {good:.1f} A" if best else f"{tracks} not wide throughout"
+        if key is None:
+            more = next((a for a in STEPS if a >= 1.5 * good), STEPS[-1])
+            title = f"Nobody said how much current {names} {carry}; {has}"
+            need = "it needs" if len(nets) == 1 else "they need"
+            detail = f"For {more:g} A {need} {_mm(more, machine)} mm. " \
+                "Say the current in the description, and the build makes the tracks that wide."
+        else:
+            amps, ref, page, enough = key
+            quote = next(plan.assumed[n].quote for n in nets)
+            title = f"{names}: {amps:g} A assumed, because nobody said the current"
+            detail = f"It is the highest continuous output current of {ref}, datasheet page {page}: " \
+                f'"{quote}". '
+            detail += (
+                f"The tracks are at least {_mm(amps, machine)} mm wide for it." if enough
+                else f"That needs {_mm(amps, machine)} mm, but {has}."
+            )
+        found.append(
+            finding(
+                "author.unknown-current" if key is None else "author.assumed-current",
+                title, detail, Severity.warning, key="-".join(nets), locations=places, is_gap=True,
+            )
+        )  # fmt: skip
+    return found
+
+
+def _listed(nets: list[str]) -> str:
+    return nets[0] if len(nets) == 1 else f"{', '.join(nets[:-1])} and {nets[-1]}"
+
+
+def _mm(amps: float, machine: Machine) -> str:
+    return f"{max(machine.min_track, width_for(amps, machine.copper_um)):.2f}"
 
 
 class _Net:

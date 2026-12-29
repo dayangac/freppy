@@ -14,7 +14,7 @@ from ..export import ExportError
 from ..interfaces import Worker
 from ..models import Candidate, Finding, Machine, Outline, Severity, Usage
 from . import prompts
-from .ampacity import thin_copper, unknown_currents, widths_for
+from .ampacity import thin_copper, widths_for
 from .blocks import Blocks, with_rules
 from .caller import STOPPED, Caller
 from .circuit import check_refs, choose_parts, read_spec, write_circuit
@@ -447,7 +447,7 @@ class _Build:
                 break
             trouble = failures(ranked)
             self.emit("repair", round=n + 1, failures=trouble)
-        notes = notes + unmet + unknown_currents(plan)
+        notes = notes + unmet
         open_ends = [c for c in attempts if c.step == "route"]
         if self.machine.max_layers == 1 and open_ends and not any(c.legal for c in attempts):
             notes = [*notes, await self._one_layer(plan, ideas, len(attempts), open_ends)]
@@ -585,6 +585,13 @@ def _doubts(plan: Plan) -> list[Finding]:
             Severity.warning, p.ref, locations=[{"ref": p.ref}],
         )
         for p in plan.parts if p.doubt
+    ] + [
+        finding(
+            "author.stand-in", f"{p.ref} is a pin header, because no fitting switch was found",
+            f"Connect a switch to its {len(p.numbers)} pins with wires, or choose a real switch and "
+            "build again.", Severity.warning, p.ref, locations=[{"ref": p.ref}],
+        )
+        for p in plan.parts if p.stand_in
     ]  # fmt: skip
 
 

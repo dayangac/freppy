@@ -5,7 +5,7 @@ import logging
 from ..checks.names import is_ground
 from ..models import Candidate, Design, Finding, Machine, Model, Severity
 from . import copper
-from .ampacity import route_wide, thin_copper, widths_for
+from .ampacity import route_wide, thin_copper, unsure_copper, widths_for
 from .edge import body, centred, fit, nearest_pad, slide
 from .errors import finding
 from .gaps import crowded, own_gaps
@@ -164,6 +164,7 @@ def _evaluate(
                 Severity.warning, key="pour",
             )
         )  # fmt: skip
+    done.findings = [*unsure_copper(plan, design, machine, toolkit), *done.findings]
     done.score, done.step = score(plan, done.metrics), "done"
     done.design, hidden = label(plan, design, machine, toolkit.silkscreen(design))
     if hidden:

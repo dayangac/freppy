@@ -138,7 +138,8 @@ def route_shorted(design, machine, *, seed=0, timeout=60, **more):
 
 def pairs(design, reach):
     shapes = [
-        SimpleNamespace(kind="pad", ref=p.ref, pin=p.number, net=p.net) for p in design.board.pads
+        SimpleNamespace(kind="pad", ref=p.ref, pin=p.number, net=p.net, index=k)
+        for k, p in enumerate(design.board.pads)
     ]
     close = [
         (i, j, -0.1) for i, a in enumerate(shapes) for j, b in enumerate(shapes)

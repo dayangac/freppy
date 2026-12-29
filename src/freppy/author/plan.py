@@ -40,6 +40,7 @@ class PlanPart(Model):
     datasheet: str = ""
     mouth: Mouth | None = None
     doubt: str = ""
+    stand_in: bool = False
 
     @property
     def numbers(self) -> list[str]:
@@ -56,6 +57,15 @@ class PlanPart(Model):
         return f"{number} ({name})" if name else number
 
 
+class Assumed(Model):
+    """A current that nobody stated, taken from the datasheet of the chip that drives the net."""
+
+    amps: float
+    ref: str
+    page: int
+    quote: str = ""
+
+
 class Plan(Model):
     """The circuit and what the board must be, with every name resolved."""
 
@@ -70,6 +80,8 @@ class Plan(Model):
     facts: dict[str, PartFacts] = Field(default_factory=dict)
     currents: dict[str, float] = Field(default_factory=dict)
     volts: dict[str, float] = Field(default_factory=dict)
+    assumed: dict[str, Assumed] = Field(default_factory=dict)
+    unsaid: list[str] = Field(default_factory=list)
     pours: Literal["wanted", "not wanted", "unstated"] = "unstated"
     outline: Outline = Outline()
     # The largest size the description allows, kept for a later layout with another edge.

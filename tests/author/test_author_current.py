@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from freppy.author.ampacity import heavy_pins, net_amps, thin_copper, unknown_currents, widths_for
+from freppy.author.ampacity import heavy_pins, net_amps, thin_copper, widths_for
 from freppy.author.plan import Plan, PlanPart
 from freppy.author.toolkit import Toolkit
 from freppy.machine import get_machine
@@ -125,11 +125,8 @@ def test_thermal_spokes_count_by_their_width():
     assert judged(ENDS, zones=[area(solid=False)], amps=9)
 
 
-def test_a_net_without_a_known_current_is_noted_not_judged():
-    plan = plan_of(None)
-    assert judged(ENDS, [track(3, 27, 0.2)], plan=plan) == []
-    plan.nets["+5V"] = [("J1", "3")]
-    assert "+5V" in unknown_currents(plan)[0].title
+def test_a_net_without_a_known_current_is_not_judged():
+    assert judged(ENDS, [track(3, 27, 0.2)], plan=plan_of(None)) == []
 
 
 def test_the_router_keeps_the_width_and_narrows_only_at_a_small_pad():

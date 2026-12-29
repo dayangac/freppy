@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import asyncio
 import importlib
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from pydantic import Field
 
+from ..machine import edge_limit
 from ..models import Design, Finding, Machine, Model, Pad, PartFacts, Placement
 from .edge import corner_depth, depth, loop_of
 from .plan import Plan, PlanPart, box, design_part, leaded, netlist_design, resolve_pin
@@ -45,9 +48,19 @@ def _pairs(design: Design, reach: float):
 
 def _field_check(design: Design, machine: Machine) -> list[Finding]:
     frep = importlib.import_module("freppy.frep")
-    # With no published limit this still finds copper that crosses the outline.
-    edge = machine.edge_clearance or 0.0
-    return frep.check_field(frep.from_design(design), gap_limit(machine), edge)
+    return frep.check_field(frep.from_design(design), gap_limit(machine), edge_limit(machine))
+
+
+async def _read_sheet(source: str, cache: Path) -> dict[int, str]:
+    """The pages of a datasheet that was read before, or nothing. It never downloads."""
+    fetch = importlib.import_module("freppy.review.fetch")
+    content = await asyncio.to_thread(fetch.cached_pdf, source, cache)
+    if not content:
+        return {}
+    try:
+        return await fetch.page_texts(content, cache)
+    except (fetch.DatasheetError, OSError, ValueError):
+        return {}
 
 
 def _unjoined(design: Design, machine: Machine) -> list[str]:
@@ -68,15 +81,12 @@ def _circuit_check(design: Design, facts: dict[str, PartFacts]) -> list[Finding]
     return importlib.import_module("freppy.checks").run_checks(design, facts)
 
 
-# Used for placement only when the maker publishes no edge limit; never reported as a limit.
-EDGE_ROOM = 0.3
 # How far a connector's mouth may sit inside the board edge.
 MOUTH_GAP = 0.1
 
 
 def edge_room(machine: Machine) -> float:
-    known = machine.edge_clearance
-    return EDGE_ROOM if known is None else max(known, 0.1)
+    return max(edge_limit(machine), 0.1)
 
 
 def gap_limit(machine: Machine) -> float:
@@ -109,6 +119,7 @@ class Toolkit:
     circuit_check: Callable[..., list[Finding]] = _circuit_check
     gather_facts: Callable[..., Any] = field(default=_Late("freppy.review", "gather_facts"))
     facts_notes: Callable[..., list[str]] = field(default=_Late("freppy.review", "facts_notes"))
+    read_sheet: Callable[..., Any] = _read_sheet
     find_mouth: Callable[..., Any] = field(default=_Late("freppy.author.mouth", "find_mouth"))
     find_gaps: Callable[..., dict] = field(default=_Late("freppy.author.gaps", "find_gaps"))
     silkscreen: Callable[..., list] = field(default=_Late("freppy.export", "silkscreen"))

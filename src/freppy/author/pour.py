@@ -23,7 +23,7 @@ Box = tuple[float, float, float, float]
 
 
 def copper_room(machine: Machine) -> float:
-    return max(edge_room(machine), 0.5 if machine.edge_clearance is None else 0)
+    return edge_room(machine)
 
 
 def inset(board: Board, machine: Machine) -> Box | None:

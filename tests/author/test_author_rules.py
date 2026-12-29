@@ -168,6 +168,15 @@ async def test_ranges_inside_the_limits_or_without_facts_are_silent(tmp_path):
         assert len(prompts_for(worker, "netlist")) == 1
 
 
+async def test_a_forgotten_current_gives_one_more_try_and_no_stop(monkeypatch):
+    monkeypatch.setattr("freppy.author.circuit.unplaced", lambda plan, text: ["LED"])
+    worker = FakeWorker(f.replies())
+    found, _ = await go(worker)
+    asked = prompts_for(worker, "netlist")
+    assert len(asked) == 2 and "no current is given for LED" in asked[1]
+    assert found[0].legal and not any(x.rule == "author.forgotten-current" for x in found[0].findings)
+
+
 # Sizes
 
 
@@ -241,7 +250,7 @@ async def test_a_wrong_footprint_is_sent_back():
     found, events = await go(worker, f"{f.SPEC_TEXT}, R1 with 0.35 mm pitch")
     assert "its pads are 1.5 mm apart, not 0.35 mm as stated" in retries(events)[0][0]
     assert "pads 1.5 mm apart" in prompts_for(worker, "parts")[0]
-    assert found[0].design is None and len(retries(events)) == 3
+    assert found[0].design is None and len(retries(events)) == 6
 
     # A size that was only assumed is questioned once, then reported.
     worker = FakeWorker(f.replies(spec=spec))

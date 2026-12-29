@@ -45,7 +45,7 @@ def plan(**more):
 @pytest.mark.parametrize(
     ("supply", "amps"),
     [
-        (Supply(refs=["J1"], amps=2), {"VM": 2}),
+        (Supply(refs=["J1"], amps=2), {"VM": 2, "GND": 2}),
         (Supply(refs=["U1"], volts=3.3, amps=0.5), {"3V3": 0.5}),
         (Supply(refs=["U1"], amps=0.5), {}),
         (Supply(refs=["X9"], amps=0.5), {}),
@@ -58,4 +58,4 @@ def test_an_approved_current_reaches_its_net_or_is_reported(supply, amps):
 
 
 def test_an_approved_current_never_lowers_a_larger_one():
-    assert with_supplies(plan(currents={"VM": 3}), [Supply(refs=["J1"], amps=2)])[0].currents == {"VM": 3}
+    assert with_supplies(plan(currents={"VM": 3}), [Supply(refs=["J1"], amps=2)])[0].currents == {"VM": 3, "GND": 2}

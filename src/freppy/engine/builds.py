@@ -74,6 +74,15 @@ class BuildStore(RunStore):
         except (FileNotFoundError, ValueError):
             return None
 
+    def save_approved(self, approved: dict[str, Any]) -> None:
+        write_atomic(self.dir / "approved.json", json.dumps(approved))
+
+    def load_approved(self) -> dict[str, Any] | None:
+        try:
+            return json.loads((self.dir / "approved.json").read_bytes())
+        except FileNotFoundError:
+            return None
+
     def clear(self, *, keep_plan: bool) -> None:
         """Drop the results of an earlier execution, but not the model replies."""
         if not keep_plan:
@@ -155,7 +164,11 @@ class Builder(Jobs[Build]):
     folder = "builds"
     store_type = BuildStore
 
-    def create(self, spec: str, config: BuildConfig | None = None) -> Build:
+    def create(
+        self, spec: str, config: BuildConfig | None = None, *,
+        approved: dict[str, Any] | None = None,
+    ) -> Build:
+        """`approved` is the plan that the user agreed to, as `author.build` takes it."""
         config = self.modules.settle(config or BuildConfig())
         if not spec.strip():
             raise ValueError("the description is empty")
@@ -164,7 +177,10 @@ class Builder(Jobs[Build]):
         check_model(config.model)
         self.modules.make_worker(config)
         self.check_shape(config)
-        return self._create(Build(id=new_run_id(), spec=spec, config=config, created=time.time()))
+        build = self._create(Build(id=new_run_id(), spec=spec, config=config, created=time.time()))
+        if approved:
+            self._store(build.id).save_approved(approved)
+        return build
 
     def check_shape(self, config: BuildConfig | ChatConfig) -> Machine:
         """The machine with the layers that are asked for, or why nobody can make the board."""
@@ -378,7 +394,7 @@ class Builder(Jobs[Build]):
                 worker,
                 on_plan=ctx.store.save_plan,
                 **options,
-                **supported(modules.build, cache=ctx.cache()),
+                **supported(modules.build, cache=ctx.cache(), approved=ctx.store.load_approved()),
             )
         machine = self._as_built(machine, found[0])
         ctx.shelf.settle(found)

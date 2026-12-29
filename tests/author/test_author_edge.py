@@ -24,11 +24,15 @@ from freppy.author.explore import first_size
 from freppy.author.labels import _on_board
 from freppy.author.mouth import read_mouth
 from freppy.author.plan import Plan, PlanPart, size_problem
+from freppy.author.pour import copper_room
 from freppy.author.saved import read_plan
 from freppy.author.schemas import Idea, PartNeed, Rule
+from freppy.author.toolkit import edge_room
 from freppy.frep import BoardProgram, solve
+from freppy.machine import edge_limit, get_machine
 from freppy.models import Board, Design, Outline, Part, PartShape, Placement, Severity
 from freppy.review import FakeWorker
+from freppy.route.router import _rules
 
 ELL = [(0, 0), (40, 0), (40, 15), (20, 15), (20, 30), (0, 30)]
 ROUND = Outline(shape="circle", width=30)
@@ -380,3 +384,9 @@ def test_a_group_at_the_edge_is_still_centred_along_it():
     plan, design = placed_at(Outline(shape="rect", width=40, height=20), {"U1": (0, 1), "U2": (6, 1)})
     moved = centred(plan, design, {"left"}, 0.3)
     assert (moved.part("U1").placement.x, moved.part("U1").placement.y) == pytest.approx((0, 8))
+
+
+def test_search_router_and_copper_areas_keep_the_same_room_on_a_mill():
+    mill = get_machine("mill-1-64")
+    assert edge_room(mill) == copper_room(mill) == edge_limit(mill) == 0.5
+    assert all(r.edge >= 0.5 for r in _rules(mill))

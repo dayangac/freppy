@@ -21,6 +21,7 @@ from ..models import (
     StageResult,
     Usage,
 )
+from ..parts import use_project
 from ..review.fetch import MAX_BYTES, DatasheetError, is_pdf, local_path
 from . import stages, uploads
 from .budget import BudgetWorker
@@ -54,6 +55,7 @@ class Engine(Jobs[Run]):
     def __init__(self, root: Path | str, modules: Modules | None = None) -> None:
         super().__init__(root, modules)
         self.builds = Builder(self.root, self.modules)
+        use_project(self.root)
 
     def list_runs(self) -> list[Run]:
         return self.listing()

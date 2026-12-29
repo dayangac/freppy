@@ -102,7 +102,9 @@ the real part over it.
 - A part number marked "(assumed)" is only an example that the description does not name. Take any \
 listed part that does the same job with the same contacts and enough rating, and give its name in \
 value.
-- If nothing fits, answer -1 and give new search words. Never pick a wrong part to fill a gap."""
+- refused_before says why the last choice for that part failed. The list is now wider: take a real \
+part from it that does the same job, and give its name in value.
+- If nothing fits, answer -1 with new search words, and say in reason what is wrong. Never pick a wrong part to fill a gap."""
 
 
 BLOCKS_IN_NETLIST = """
@@ -137,7 +139,10 @@ it drives must still switch fully there. Meet each requirement that applies here
 - currents: for each supply net, the highest continuous current its loads draw: what the \
 description states, or the sum of what is on the net. volts: \
 its highest normal voltage. Add each other net that carries 0.5 A or more, such as the output to a \
-motor or a heater: the tracks are made as wide as these currents need.
+motor or a heater: the tracks are made as wide as these currents need. A current that the \
+description ties to a load, such as "1 A each", belongs to every output net of that load and to the \
+supply that feeds it. If neither the description nor datasheet_facts gives the current of such an \
+output, leave that net out; never fill in a number from memory.
 - A bus with open-drain lines such as I2C needs its pull-ups on this board, also when the board it \
 plugs into may have some.
 - Name pins as `U1.VCC` or `U1.8`. A name shared by several pads joins them all.

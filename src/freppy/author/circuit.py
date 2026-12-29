@@ -13,6 +13,7 @@ from . import prompts
 from .blocks import Blocks, inside, only_in_one, without
 from .caller import Caller, Metered
 from .copper import islands
+from .currents import settle_currents, unplaced, unstated_drivers
 from .errors import AuthorStop, finding
 from .heat import heat, heat_findings, missing_loads
 from .plan import (
@@ -36,6 +37,7 @@ from .schemas import (
     Supply,
 )
 from .sizes import forgotten, in_text, is_upper_limit, mismatch, pitch
+from .symbols import SymbolHit
 from .toolkit import Toolkit, place_pads
 
 SYMBOLS, FOOTPRINTS = 6, 8
@@ -150,6 +152,51 @@ def _search(toolkit: Toolkit, need: PartNeed) -> tuple[list, list]:
     return list(symbols.values()), list(footprints.items())[: 2 * FOOTPRINTS]
 
 
+# Library words for a kind of part, for when the words of the model found nothing that fits.
+COMMON = {
+    "SW": (["SW_SPDT", "SW_SPST"], ["SW_SPDT", "slide switch"]),
+    "J": (["Conn_01x02", "Conn_01x04"], ["PinHeader_2.54mm Vertical", "TerminalBlock"]),
+    "Q": (["Q_NMOS", "Q_NPN"], ["SOT-23"]),
+    "D": (["D_Schottky", "LED"], ["D_SOD-123", "LED_0805"]),
+}
+STAND_IN = {
+    n: (f"Connector_Generic:Conn_01x0{n}", f"Connector_PinHeader_2.54mm:PinHeader_1x0{n}_P2.54mm_Vertical")
+    for n in (2, 3)
+}  # fmt: skip
+_TWO_PINS = re.compile(r"push|button|tactile|momentary|spst|reset", re.IGNORECASE)
+
+
+def _wider(toolkit: Toolkit, need: PartNeed) -> tuple[list, list]:
+    """The search of `need` and then one by its role and the usual parts of its kind."""
+    symbols, footprints = _search(toolkit, need)
+    kind = need.ref.rstrip("0123456789")
+    names, shapes = COMMON.get(kind, ([], []))
+    more = need.model_copy(
+        update={"symbol_queries": [need.role, *names], "footprint_queries": [need.role, *shapes]}
+    )
+    extra, others = _search(toolkit, more)
+    seen, shown = {s.source for s in symbols}, {source for source, _ in footprints}
+    return (
+        symbols + [s for s in extra if s.source not in seen],
+        footprints + [f for f in others if f[0] not in shown],
+    )
+
+
+def _stand_in(toolkit: Toolkit, machine: Machine, need: PartNeed) -> PlanPart | None:
+    """A pin header in the place of a switch that the library does not have."""
+    if need.ref.rstrip("0123456789") not in ("SW", "S"):
+        return None
+    symbol, footprint = STAND_IN[2 if _TWO_PINS.search(f"{need.role} {need.value}") else 3]
+    pick = Pick(ref=need.ref, symbol=0, footprint=0, reason="", symbol_queries=[], footprint_queries=[],
+                value="Pin header for a switch")  # fmt: skip
+    hit = SymbolHit(source=symbol, name=symbol, description="")
+    part, _, _ = _take(toolkit, machine, need, pick, [hit], [(footprint, {})])
+    if part:
+        part.stand_in = True
+        part.role = f"{need.role}: pin header for a switch on wires, the library has no such switch"
+    return part
+
+
 async def choose_parts(
     caller: Caller, toolkit: Toolkit, machine: Machine, needs: list[PartNeed], text: str = ""
 ) -> list[PlanPart]:
@@ -160,15 +207,19 @@ async def choose_parts(
     found: dict[str, tuple[list, list]] = {}
     chosen: dict[str, PlanPart] = {}
     refused: set[tuple[str, str]] = set()
+    why: dict[str, str] = {}
+    worn_out = False
 
     async def search() -> list[dict]:
         for ref, need in wanted.items():
             if ref not in found:
-                found[ref] = await asyncio.to_thread(_search, toolkit, need)
+                look = _wider if ref in why else _search
+                found[ref] = await asyncio.to_thread(look, toolkit, need)
         return [
             {
                 "ref": ref,
                 "role": need.role,
+                **({"refused_before": why[ref]} if ref in why else {}),
                 "value": need.value + ("" if _named(text, need) else " (assumed)"),
                 "stated_sizes": [
                     f"{d.kind} {d.mm:g} mm{'' if in_text(text, d.mm) else ' (assumed)'}"
@@ -187,15 +238,19 @@ async def choose_parts(
     for _ in range(3):
         listing = await search()
         again: dict[str, list[str]] = {}
+        failed: dict[str, str] = {}
 
-        def check(reply: PickReply, again=again) -> list[str]:
+        def check(reply: PickReply, again=again, failed=failed) -> list[str]:
             again.clear()
+            failed.clear()
             errors = []
             picks = {p.ref: p for p in reply.picks}
             for ref in picks.keys() - wanted.keys():
                 errors.append(f"{ref!r} is not one of the parts asked for")
             for ref, need in wanted.items():
+                chosen.pop(ref, None)
                 if ref not in picks:
+                    failed[ref] = "no choice given"
                     errors.append(f"{ref}: no choice given")
                     continue
                 part, problem, retry = _take(toolkit, machine, need, picks[ref], *found[ref])
@@ -204,6 +259,7 @@ async def choose_parts(
                     # An assumed size may itself be wrong, so a second equal choice stands.
                     if mismatch(part, sure) or (ref, part.source) not in refused:
                         refused.add((ref, part.source))
+                        failed[ref] = f"footprint {part.shape.name} does not fit: {wrong}"
                         errors.append(
                             f"{ref}: footprint {part.shape.name} does not fit: {wrong}. Choose "
                             "another, or answer -1 with new search words. If only the assumed "
@@ -215,12 +271,23 @@ async def choose_parts(
                     chosen[ref] = part
                 elif retry:
                     again[ref] = retry
+                    failed[ref] = picks[ref].reason
                 else:
+                    failed[ref] = problem
                     errors.append(problem)
             return errors
 
-        reply = await caller.ask("parts", prompts.pick(listing), PickReply, check)
-        if not again:
+        try:
+            reply = await caller.ask("parts", prompts.pick(listing), PickReply, check)
+        except AuthorStop as e:
+            if e.rule != "author.parts" or not failed:
+                raise
+            why |= failed
+            if worn_out:
+                break
+            worn_out, reply = True, PickReply(picks=[])
+        why |= failed
+        if not failed:
             return [chosen[n.ref] for n in needs]
         for pick in reply.picks:
             if pick.ref in again:
@@ -231,11 +298,18 @@ async def choose_parts(
                         "footprint_queries": pick.footprint_queries or need.footprint_queries,
                     }
                 )
-                del found[pick.ref]
         for ref in list(wanted):
-            if ref not in again:
+            found.pop(ref, None)
+            if ref not in failed:
                 del wanted[ref]
-    names = ", ".join(f"{n.ref} ({n.value}: {n.role})" for n in wanted.values())
+    for ref, need in wanted.items():
+        if ref not in chosen and (part := _stand_in(toolkit, machine, need)):
+            chosen[ref] = part
+    if all(n.ref in chosen for n in needs):
+        return [chosen[n.ref] for n in needs]
+    names = ", ".join(
+        f"{n.ref} ({n.value}: {n.role}): {why[n.ref]}" for n in wanted.values() if n.ref not in chosen
+    )
     raise AuthorStop("author.parts", "No library part fits", names)
 
 
@@ -246,9 +320,7 @@ def _take(
     ref = need.ref
     if pick.symbol == -1 or pick.footprint == -1:
         queries = [*pick.symbol_queries, *pick.footprint_queries]
-        if not queries:
-            return None, f"{ref}: nothing chosen, so give new search words", []
-        return None, "", queries
+        return None, "", queries or [need.role]
     for kind, n, options in (
         ("symbol", pick.symbol, symbols),
         ("footprint", pick.footprint, footprints),
@@ -416,6 +488,15 @@ async def write_circuit(
         checks = [
             *toolkit.circuit_check(netlist_design(plan), plan.facts), *heat_findings(plan)
         ]
+        if forgot := unplaced(plan, text):
+            checks.append(
+                finding(
+                    FORGOTTEN, f"The description names a current, but no current is given for "
+                    f"{', '.join(forgot)}"[:200],
+                    "Give it in currents if the description ties it to that load; else leave it out.",
+                    Severity.warning, locations=[{"net": n} for n in forgot],
+                )
+            )  # fmt: skip
         circuit = describe(plan)
         reply = await caller.ask(
             "refute",
@@ -447,7 +528,13 @@ async def write_circuit(
         finding("author.note", f"Designer's note: {n}"[:160], n, Severity.info, key=str(k))
         for k, n in enumerate(previous.notes)
     ]
-    return plan, [*standing, *facts.gaps, *said, *with_supplies(plan, supplies)[1]]
+    standing = [f for f in standing if f.rule != FORGOTTEN]
+    sheets = {
+        ref: await toolkit.read_sheet(plan.facts[ref].source, cache)
+        for ref in unstated_drivers(plan, text) if ref in plan.facts
+    }  # fmt: skip
+    plan, lost = with_supplies(settle_currents(plan, text, sheets), supplies)
+    return plan, [*standing, *facts.gaps, *said, *lost]
 
 
 def _places(found: Finding) -> list[tuple[str | None, str | None, str | None]]:
@@ -497,6 +584,7 @@ class _Facts:
 
 
 MAX_FACTS = 45
+FORGOTTEN = "author.forgotten-current"
 
 
 def facts_data(plan: Plan, skip: Iterable[str] = ()) -> dict:
@@ -526,6 +614,7 @@ def with_supplies(plan: Plan, supplies: Sequence[Supply]) -> tuple[Plan, list[Fi
     amps, volts, lost = dict(plan.currents), dict(plan.volts), []
     for s in supplies:
         near = {n for n, pins in plan.nets.items() if any(r in s.refs for r, _ in pins)}
+        ground = {n for n in near if is_ground(n)}
         near = {n for n in near if not is_ground(n)}
         known = {n: volts.get(n) or supply(n)[1] for n in near}
         same = [n for n, v in known.items() if v and s.volts and abs(v - s.volts) <= 0.1 * abs(v)]
@@ -535,6 +624,10 @@ def with_supplies(plan: Plan, supplies: Sequence[Supply]) -> tuple[Plan, list[Fi
             amps[net] = max(amps.get(net, 0), s.amps)
             if s.volts:
                 volts.setdefault(net, s.volts)
+        # What goes in comes back through the ground of the same part.
+        if found and len(ground) == 1:
+            net = ground.pop()
+            amps[net] = max(amps.get(net, 0), s.amps)
         if s.amps and not found:
             name = s.name or ", ".join(s.refs)
             lost.append(
