@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from engine_helpers import World, claim, connect, design, floating
+from engine_helpers import World, claim, connect, design, floating, set_value
 from typer.testing import CliRunner
 
 from freppy import cli
@@ -120,3 +120,67 @@ def test_design_outside_the_workspace(call, tmp_path_factory):
 def test_missing_datasheets_are_in_the_summary(call):
     result = call(World(design=design(en="VCC")), "check", "tiny.kicad_sch")
     assert "Not checked against a datasheet:\n  U1: no datasheet facts <b>" in result.output
+
+
+def test_demo_help_says_that_it_starts_a_web_server(call):
+    text = " ".join(call(World(), "demo", "--help").output.replace("│", " ").split())
+    assert "starts a web server on this computer" in text
+    assert "--terminal" in text
+
+
+def test_native_errors_are_counted_not_streamed(call):
+    from freppy.models import Finding, Location
+
+    gaps = [
+        Finding(id=f"g{i}", rule="drc_clearance", severity="error", title=f"Gap 0.{i} mm",
+                detail="", origin="native", locations=[Location(ref="U4")])
+        for i in range(1, 6)
+    ]  # fmt: skip
+    out = call(World(design=design(en="VCC"), native=gaps), "check", "tiny.kicad_sch").output
+    assert out.count("Gap 0.") == 1
+    assert "ERROR Gap 0.1 mm (x5)" in out
+
+
+def test_a_claim_that_only_the_model_makes_is_marked_and_can_be_asked_about(call, monkeypatch):
+    world = World(design=design(en="VCC"), claims=[claim()], proposals=[set_value("100k")])
+    world.proof = "model"
+    result = call(world, "check", "tiny.kicad_sch", "--yes")
+    assert "ERROR R1 is too small (Only the model says so)" in result.output
+    run_id = result.output.split()[-1]
+    assert f"freppy resume {run_id} --ask" in result.output
+
+    async def yes():
+        return "y"
+
+    monkeypatch.setattr(cli, "interactive", lambda: True)
+    monkeypatch.setattr(cli, "read_line", yes)
+    again = call(world, "resume", run_id, "--ask")
+    assert "only the model says so" in again.output
+    assert "1 repaired on a copy" in again.output
+    assert world.worker.calls.count("review") == 1
+
+
+def test_chat_is_a_command(call):
+    assert "Talk about the boards" in call(World(), "--help").output
+    assert "--resume" in call(World(), "chat", "--help").output
+
+
+def test_server_ends_the_chats_before_the_engine(tmp_path, monkeypatch):
+    import asyncio
+
+    import uvicorn
+
+    order = []
+
+    def noted(name):
+        async def shutdown(self, *args, **kw):
+            order.append(name)
+
+        return shutdown
+
+    monkeypatch.setattr("freppy.chat.Chats.shutdown", noted("chats"))
+    monkeypatch.setattr(Engine, "shutdown", noted("engine"))
+    monkeypatch.setattr(uvicorn.Server, "shutdown", noted("server"))
+    monkeypatch.setattr(uvicorn.Server, "run", lambda self, sockets: asyncio.run(self.shutdown()))
+    cli.serve(Engine(tmp_path, World().modules()), 0, False)
+    assert order == ["chats", "engine", "server"]

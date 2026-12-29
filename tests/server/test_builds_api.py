@@ -1,8 +1,10 @@
 import asyncio
+import contextlib
 import os
 import signal
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import httpx
@@ -10,7 +12,6 @@ import pytest
 from build_helpers import Author, candidate
 from typer.testing import CliRunner
 
-from conftest import HOST
 from freppy import cli
 from freppy.engine import Engine
 from freppy.server import create_app
@@ -24,7 +25,7 @@ def author():
 async def test_build_over_http(tmp_path, author):
     engine = Engine(tmp_path, author.modules())
     app = create_app(engine, dist=tmp_path / "dist")
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=HOST) as http:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://127.0.0.1:8000") as http:
         made = await http.post(
             "/api/builds", json={"spec": "a blinky", "config": {"candidates": 2}}
         )
@@ -83,7 +84,9 @@ async def test_stop_over_http(tmp_path, author):
 
 
 SEARCH = """
-import asyncio, subprocess, sys
+import asyncio, signal, subprocess, sys
+# A shell starts background jobs with SIGINT ignored, and then no Ctrl-C would ever arrive.
+signal.signal(signal.SIGINT, signal.default_int_handler)
 sys.path.insert(0, sys.argv[2])
 from pathlib import Path
 from build_helpers import Author, candidate
@@ -108,24 +111,38 @@ cli.app(["maxx", "a blinky"])
 """
 
 
+@pytest.mark.parametrize("inherited", [signal.default_int_handler, signal.SIG_IGN])
 @pytest.mark.parametrize(("presses", "code", "word"), [(1, 0, "PASSED"), (2, 2, "CANCELLED")])
-def test_ctrl_c_stops_the_search_and_then_cancels(tmp_path, presses, code, word):
+def test_ctrl_c_stops_the_search_and_then_cancels(tmp_path, presses, code, word, inherited):
     helpers = str(Path(__file__).parents[1] / "engine")
-    proc = subprocess.Popen(
-        [sys.executable, "-c", SEARCH, str(tmp_path), helpers, str(presses)],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
-    )  # fmt: skip
+    before = signal.signal(signal.SIGINT, inherited)
+    try:
+        proc = subprocess.Popen(
+            [sys.executable, "-c", SEARCH, str(tmp_path), helpers, str(presses)],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
+        )  # fmt: skip
+    finally:
+        signal.signal(signal.SIGINT, before)
+
+    def end():
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(proc.pid, signal.SIGKILL)
+
+    # Reading the pipe has no time limit of its own, so a stuck search is ended from outside.
+    watchdog = threading.Timer(90, end)
+    watchdog.start()
+    out = ""
     try:
         for line in proc.stdout:
-            if line.strip() in ("searching", "child None"):
+            out += line
+            if presses and line.strip() in ("searching", "child None"):
                 os.killpg(proc.pid, signal.SIGINT)
                 presses -= 1
-                if not presses:
-                    break
-        out, err = proc.communicate(timeout=20)
+        proc.wait()
     finally:
-        proc.kill()
-    assert proc.returncode == code, err
+        watchdog.cancel()
+        end()
+        proc.stdout.close()
+    assert proc.returncode == code, out
     assert word in out
-    if code == 0:
-        assert "child None" in out
+    assert "child None" in out

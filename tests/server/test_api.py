@@ -107,6 +107,25 @@ async def test_resume(api, tmp_path_factory):
     assert (await a.http.post(f"/api/runs/{foreign.id}/resume")).status_code == 400
 
 
+async def test_resume_can_go_deep_and_keeps_the_review(api):
+    world = World(design=design(en="VCC"))
+    a = api(world)
+    run_id = await a.start()
+    assert not (await a.engine.wait(run_id)).config.deep
+    url = f"/api/runs/{run_id}/resume"
+    assert (await a.http.post(url, json={"deep": "maybe"})).status_code == 422
+    assert (await a.http.post(url, json={"dep": True})).status_code == 422
+    reply = await a.http.post(url, json={"deep": True})
+    assert (reply.status_code, reply.json()["config"]["deep"]) == (200, True)
+    await a.engine.wait(run_id)
+    calls = world.worker.calls
+    assert (calls.count("review"), calls.count("facts")) == (1, 2)
+    # A deep run stays deep, whatever a later call leaves out.
+    for body in ({}, {"deep": False}):
+        assert (await a.http.post(url, json=body)).json()["config"]["deep"]
+        await a.engine.wait(run_id)
+
+
 async def test_health_and_bench(api, tmp_path):
     a = api()
     health = (await a.http.get("/api/health")).json()

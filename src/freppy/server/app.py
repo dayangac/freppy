@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 
 from .. import __version__
+from ..chat import Chats
 from ..engine import TERMINAL, Conflict, Engine, NotFound
 from ..engine.fills import without_fills
 from ..engine.jobs import Jobs
@@ -30,6 +31,8 @@ from ..models import (
     Run,
     RunConfig,
 )
+from .chats import chat_router, design_router
+from .fields import field_router
 from .multipart import parse_files
 
 REPO = Path(__file__).resolve().parents[3]
@@ -53,6 +56,10 @@ class CreateBuild(Body):
 
 class Approval(Body):
     approve: bool
+
+
+class Resume(Body):
+    deep: bool = False
 
 
 class Dismissal(Body):
@@ -166,15 +173,19 @@ def create_app(
     origins: Iterable[str] = (),
     on_start: Callable[[], object] | None = None,
 ) -> FastAPI:
+    chats = Chats(engine)
+
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
         if on_start:
             on_start()
         yield
+        await chats.shutdown()
         await engine.shutdown()
 
     app = FastAPI(title="freppy", version=__version__, lifespan=lifespan, docs_url=None,
                   redoc_url=None, openapi_url=None)  # fmt: skip
+    app.state.chats = chats
     allowed = frozenset(origins)
 
     @app.middleware("http")
@@ -231,10 +242,13 @@ def create_app(
         return await engine.cancel(run_id)
 
     @app.post("/api/runs/{run_id}/resume")
-    async def resume(run_id: str) -> Run:
+    async def resume(run_id: str, body: Resume | None = None) -> Run:
+        run = engine.get(run_id)
         # A run made on the command line may point outside the workspace.
-        engine.resolve_design(engine.get(run_id).design_path)
-        return engine.start(run_id)
+        engine.resolve_design(run.design_path)
+        if body and body.deep:
+            run.config.deep = True
+        return engine.start(run_id, run.config)
 
     @app.post("/api/runs/{run_id}/approvals/{finding_id}")
     async def approve(run_id: str, finding_id: str, body: Approval) -> Run:
@@ -316,6 +330,10 @@ def create_app(
         build_id: str, after: int = 0, last_event_id: str | None = Header(None)
     ) -> Response:
         return _stream(engine.builds, build_id, after, last_event_id)
+
+    app.include_router(chat_router(chats, _with_pings))
+    app.include_router(design_router(engine))
+    app.include_router(field_router(engine))
 
     @app.get("/api/bench")
     def bench() -> Any:

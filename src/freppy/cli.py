@@ -13,10 +13,11 @@ from typing import Annotated
 
 import typer
 
+from .chat.terminal import chat
 from .engine import Conflict, Engine, NotFound
 from .engine.builds import Builder
 from .engine.findings import UNRESOLVED, faults
-from .engine.report import counts, headline, offer, step
+from .engine.report import ask, counts, doubt, headline, offer, step
 from .models import (
     Build,
     BuildConfig,
@@ -34,6 +35,7 @@ app = typer.Typer(no_args_is_help=True, add_completion=False, help="Check a PCB 
 
 EXIT = {RunStatus.passed: 0, RunStatus.failed: 1}
 DEFAULT_PORT = 8000
+YES = "Try repairs unasked, except those that rest only on the word of a model."
 DEEP = "Read the datasheet of every chip, not only of those that a finding names."
 
 Workspace = Annotated[Path, typer.Option("--workspace", "-w", help="Folder that holds .freppy.")]
@@ -89,7 +91,7 @@ def show(event: Event) -> None:
         if event.stage == StageName.repair and finding.status == "open":
             return
         # Native tools repeat themselves; the stage summary and the report count these.
-        if finding.origin == "native" and finding.severity != "error":
+        if finding.origin == "native":
             return
         status = "" if finding.status == "open" else f" [{finding.status.replace('_', ' ')}]"
         typer.echo(
@@ -111,7 +113,9 @@ async def decide(engine: Engine, event: Event, *, prompt: bool) -> None:
         typer.echo("It is tried on a copy; your files stay as they are. Try it? [y/N] ", nl=False)
         approve = (await read_line()).strip().lower() in ("y", "yes")
     else:
-        typer.echo("repair not approved: no terminal to ask on, use --yes to approve", err=True)
+        finding = next(f for f in engine.get(event.run_id).findings if f.id == finding_id)
+        hint = "only the model says so" if finding.proof == "model" else "use --yes to approve"
+        typer.echo(f"repair not approved: no terminal to ask on; {hint}", err=True)
     try:
         engine.approve(event.run_id, finding_id, approve)
     except Conflict:
@@ -228,7 +232,7 @@ def finish(engine: Engine, run: Run, as_json: bool) -> typer.Exit:
         typer.echo(counts(run))
         for group in left:
             times = f" (x{len(group)})" if group[0].origin == "native" and group[1:] else ""
-            typer.echo(f"  {group[0].severity.upper()} {plain(group[0].title)}{times}")
+            typer.echo(f"  {group[0].severity.upper()} {plain(group[0].title)}{times}{doubt(group)}")
         if run.needs_repairs:
             typer.echo(
                 "It passes only with the repairs in the report. Your files still have the faults."
@@ -241,7 +245,7 @@ def finish(engine: Engine, run: Run, as_json: bool) -> typer.Exit:
                 typer.echo(f"  {plain(note)}")
             if len(notes) > 5:
                 typer.echo(f"  and {len(notes) - 5} more, see the report")
-        if more := offer(run):
+        for more in filter(None, (offer(run), ask(run))):
             typer.echo(more)
         if run.error:
             typer.echo(plain(run.error))
@@ -266,7 +270,7 @@ def check(
         bool, typer.Option("--json", help="Print the finished run as JSON.")
     ] = False,
     repair: Annotated[bool, typer.Option(help="Look for repairs and test them on a copy.")] = True,
-    yes: Annotated[bool, typer.Option("--yes", "-y", help="Try every repair unasked.")] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help=YES)] = False,
     model: Annotated[str | None, typer.Option(help="Model name.")] = None,
     max_cost: Annotated[float | None, typer.Option(help="Spending cap in USD.")] = None,
     deep: Annotated[bool, typer.Option("--deep", help=DEEP)] = False,
@@ -360,6 +364,9 @@ def resume(
     as_json: Annotated[bool, typer.Option("--json")] = False,
     max_cost: Annotated[float | None, typer.Option(help="New total spending cap in USD.")] = None,
     deep: Annotated[bool, typer.Option("--deep", help=DEEP)] = False,
+    ask_me: Annotated[
+        bool, typer.Option("--ask", help="Ask about each repair, also after a run with --yes.")
+    ] = False,
     workspace: Workspace = Path(),
 ) -> None:
     """Continue an interrupted, stopped or outdated run; unchanged stages are reused.
@@ -369,8 +376,8 @@ def resume(
     engine = make_engine(workspace)
     try:
         if build := find_build(engine, run_id):
-            if deep:
-                raise ValueError("--deep is for runs, not for builds")
+            if deep or ask_me:
+                raise ValueError("--deep and --ask are for runs, not for builds")
             if max_cost is not None:
                 build.config.max_cost_usd = max_cost
             raise execute_build(engine.builds, build, as_json)
@@ -378,6 +385,7 @@ def resume(
         if max_cost is not None:
             run.config.max_cost_usd = max_cost
         run.config.deep = run.config.deep or deep
+        run.config.require_approval = run.config.require_approval or ask_me
     except (NotFound, ValueError) as exc:
         raise fail(exc) from None
     raise execute(engine, run, as_json)
@@ -425,22 +433,25 @@ def serve(engine: Engine, port: int | None, browser: bool, **options) -> None:
 
     from .server import create_app
 
+    web = create_app(engine, **options)
+
     class Server(uvicorn.Server):
         async def shutdown(self, sockets=None) -> None:
-            # Event streams end only once their runs stop, and the server waits for them.
+            # Event streams end only once their chats and runs stop, and the server waits for them.
+            await web.state.chats.shutdown()
             await engine.shutdown()
             await super().shutdown(sockets)
 
     sock = bind(port)
     url = f"http://127.0.0.1:{sock.getsockname()[1]}/"
-    config = uvicorn.Config(
-        create_app(engine, **options), log_level="warning", timeout_graceful_shutdown=2
-    )
+    config = uvicorn.Config(web, log_level="warning", timeout_graceful_shutdown=2)
     typer.echo(f"freppy is at {url} (Ctrl-C stops it)")
     if browser:
         webbrowser.open(url)
     Server(config).run(sockets=[sock])
 
+
+app.command()(chat)
 
 Port = Annotated[int | None, typer.Option(min=0, max=65535, help="Port on 127.0.0.1.")]
 Browser = Annotated[bool, typer.Option(help="Open a browser window.")]
@@ -464,13 +475,17 @@ def gui(
 @app.command()
 def demo(
     terminal: Annotated[
-        bool, typer.Option("--terminal", help="Run here, without the GUI.")
+        bool, typer.Option("--terminal", help="Run here, without a web server.")
     ] = False,
-    yes: Annotated[bool, typer.Option("--yes", "-y", help="Try every repair unasked.")] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help=YES)] = False,
     port: Port = None,
     browser: Browser = True,
 ) -> None:
-    """Run a bundled design with scripted model replies; needs no model and no KiCad."""
+    """Run a bundled design with scripted model replies; needs no model and no KiCad.
+
+    It starts a web server on this computer (127.0.0.1) and shows the run in the browser until
+    you press Ctrl-C. With --terminal it runs here instead and ends by itself.
+    """
     import tempfile
 
     from .engine.demo import create_demo
