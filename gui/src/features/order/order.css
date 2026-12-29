@@ -1,0 +1,30 @@
+.order { display: flex; flex-direction: column; gap: 22px; }
+.order section { min-width: 0; }
+.order h3 { margin-bottom: 8px; }
+.order-list li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 4px 10px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.order-list li:last-child { border-bottom: 0; }
+.order-list b { font-weight: 550; }
+.order-list p { color: var(--soft); font-size: 13px; overflow-wrap: anywhere; }
+.order-list button, .order-again button { font-size: 13px; padding: 3px 10px; }
+.order-files li { padding: 3px 0; overflow-wrap: anywhere; font-size: 14px; }
+.order-files + .order-files, .order-files + p { margin-top: 8px; }
+.order-can { display: flex; flex-wrap: wrap; gap: 8px; }
+.order-can li { padding: 4px 11px; border: 1px solid var(--line-strong); border-radius: 8px; font-size: 13.5px; }
+.order-can b { font-weight: 500; }
+.order-cannot { padding: 12px 0 14px; border-bottom: 1px solid var(--line); }
+.order-cannot:last-child { border-bottom: 0; }
+.order-again { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 6px; }
+.order-turn { display: inline-flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-family: var(--sans); }
+.order-turn button { font-size: 13px; padding: 3px 10px; }
+.order-drawing { margin-top: 12px; }
+.order-drawing svg { display: block; width: 100%; max-height: 60vh; background: var(--board-bg); border: 1px solid var(--line); border-radius: 10px; }
+.order-drawing path { fill: var(--cu-front); }
+.order-drawing .line { fill: none; stroke: var(--cu-front); stroke-linecap: round; }
+.order-drawing .fault { fill: none; stroke: var(--board-fault); }
+.order-3d { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.order-stage { position: relative; flex: 1; min-height: 260px; display: flex; }
+.order-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.order-stage canvas:active { cursor: grabbing; }
+.order-stage canvas:focus-visible { outline-offset: -2px; }
+.order-missing { padding: 9px 24px; border-top: 1px solid var(--line); font-size: 13px; color: var(--soft); max-height: 30%; overflow-y: auto; }
+.order-missing b { font-weight: 550; color: var(--ink); }
