@@ -8,7 +8,7 @@ import { featureJson, featureUrl, sourceQuery } from '../api'
 import type { TabProps } from '../registry'
 import { Check } from './Check'
 import { Files } from './Files'
-import { betterTool, keep, kept, startSetup, type Spot } from './lib'
+import { betterTool, fresh, keep, lasting, kept, startSetup, type Spot } from './lib'
 import { Preview } from './Preview'
 import { Settings } from './Settings'
 import type { Made, Options, Setup } from './types'
@@ -22,7 +22,7 @@ function Sources({ options, setup }: { options: Options; setup: Setup }) {
   const place = options.machines.find((m) => m.id === setup.machine)!
   const tool = options.tools.find((t) => t.id === setup.tool)
   const cutter = options.cutters.find((t) => t.id === setup.cutter)
-  const label: Record<string, string> = { passes: 'Passes', depth: 'Trace depth', hole_step: 'Hole step', cut_step: 'Outline step', below: 'Depth below the board', tabs: 'Tabs', lift: 'Lift', dpi: 'Picture', laser: 'Beam' }
+  const label: Record<string, string> = { passes: 'Passes', depth: 'Trace depth', hole_step: 'Hole step', cut_step: 'Outline step', below: 'Depth below the board', tabs: 'Tabs', lift: 'Lift', limits: 'Limits', dpi: 'Picture', laser: 'Beam' }
   const rows: [string, string][] = [
     ...(tool ? [[tool.name, tool.source] as [string, string]] : []),
     ...(cutter && place.kind === 'mill' ? [[cutter.name, cutter.source] as [string, string]] : []),
@@ -44,7 +44,7 @@ function Bench({ options, source, design, build }: { options: Options } & Pick<T
   const [spot, setSpot] = useState<Spot | null>(null)
   const last = useRef<Made | null>(null)
   useEffect(() => {
-    keep({ setup })
+    keep({ setup: lasting(setup) })
     const timer = setTimeout(() => setAsked(setup), PAUSE)
     return () => clearTimeout(timer)
   }, [setup])
@@ -64,8 +64,8 @@ function Bench({ options, source, design, build }: { options: Options } & Pick<T
   const stale = !data || asked !== setup
   return (
     <div className="make">
-      <Settings options={options} setup={setup} onChange={change} />
-      {error ? <Failed error={error} onRetry={retry} /> : !made ? <Loading>Making the files</Loading> : (
+      <Settings options={options} setup={setup} used={stale ? undefined : made?.used} thickness={design.board!.thickness} onChange={change} />
+      {error ? <><Failed error={error} onRetry={retry} /><div className="make-row make-fresh"><button type="button" onClick={() => change(fresh(options, setup))}>Starting values</button></div></> : !made ? <Loading>Making the files</Loading> : (
         <div className="make-body" aria-busy={stale}>
           <Preview id={JSON.stringify(about)} design={drawn} made={made} spot={spot} onEscape={() => setSpot(null)} />
           <div className="scroll make-list">

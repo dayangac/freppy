@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { betterTool, cutWidth, handOver, headline, minutes, modsAddress, modsLink, onMachine, placeAt, pressText, readKept, startSetup, wayOf } from '../src/features/make/lib'
+import { betterTool, cutWidth, fresh, handOver, headline, minutes, modsAddress, modsLink, onMachine, placeAt, pressText, readKept, startSetup, wayOf } from '../src/features/make/lib'
 import type { Options, Place, Reach, Setup, Shown, Tool } from '../src/features/make/types'
 
 const place = (id: string, more: Partial<Place> = {}): Place => ({ id, title: id, kind: 'mill', program: 'programs/a b/c', writes: null, presets: true, feed: 1, plunge: 1, spindle: 0, profile: 'p', source: '', ...more })
 const tool = (id: string, diameter: number, angle = 0): Tool & { id: string } => ({ id, name: id, kind: angle ? 'vbit' : 'flat', diameter, angle, source: '' })
-const defaults: Setup = { machine: 'srm-20', tool: '1/64', cutter: '1/32', passes: 4, depth: 0.1, bite: 0, tabs: 4, hole_step: 0.25, cut_step: 0.6, dpi: 1000, feed: null, plunge: null, spindle: null }
+const defaults: Setup = { machine: 'srm-20', tool: '1/64', cutter: '1/32', passes: 4, depth: 0.1, bite: 0, tabs: 4, hole_step: 0.25, cut_step: 0.6, thickness: null, dpi: 1000, feed: null, plunge: null, spindle: null }
 const options: Options = {
   mods: 'https://modsproject.org/', defaults, sources: {}, cutters: [tool('1/32', 0.79)],
   machines: [place('srm-20'), place('laser', { kind: 'laser' })],
@@ -49,6 +49,10 @@ describe('make', () => {
     expect(placeAt(job, way, 0.75).at).toEqual([0, 10, -2])
     expect(placeAt(job, way, 1).at).toEqual([0, 15, -2])
     expect(placeAt({ ...job, runs: [] }, { ends: [], length: 0 }, 1).at).toBeNull()
+  })
+  it('never takes the thickness of one board to the next', () => {
+    expect(startSetup(options, { ...defaults, thickness: 25, passes: 2 })).toMatchObject({ thickness: null, passes: 2 })
+    expect(fresh(options, { ...defaults, thickness: 25, machine: 'laser' })).toMatchObject({ thickness: null, machine: 'laser' })
   })
   it('keeps settings, but not what it cannot read', () => {
     expect(readKept('x')).toEqual({})

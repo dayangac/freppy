@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import math
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 MODS = "https://modsproject.org/"
 READ = "read 2026-12-29"
@@ -14,20 +14,30 @@ RASTER = f"{_SOURCE}/modules/processes/mill%20raster/2D.js, {READ}"
 GCODE = f"{_SOURCE}/modules/path/formats/g-code.js, {READ}"
 CUT = f"{_SOURCE}/modules/processes/cut/raster.js, {READ}"
 SRM20 = f"https://www.rolanddga.com/products/3d/srm-20-small-milling-machine, {READ}"
+KYOCERA = (
+    f"https://www.kyoceraprecisiontools.com/pcb/end-mills/pcb_end_mills_series1660.html, {READ}"
+)
+THIN_COPPER = 0.035
+USUAL = (0.4, 3.2)
+# mm/s for each mm of diameter: the 2 mm/s that mods starts with for 10 mil.
+GENTLE = 2 / 0.254
 OWN = "chosen for freppy, no published source"
 
 
 class Form(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
 
 class Tool(Form):
-    """A flat end mill of `diameter`, or a V-bit with a flat `diameter` at its tip."""
+    """A flat end mill of `diameter`, or a V-bit with a flat `diameter` at its tip.
+
+    `length` is how deep the tool can cut."""
 
     name: str = Field(max_length=60)
     kind: Literal["flat", "vbit"] = "flat"
     diameter: float = Field(ge=0.0, le=6.35)
     angle: float = Field(0, ge=0, lt=170)
+    length: float | None = Field(None, gt=0, le=50)
     source: str = ""
 
     @model_validator(mode="after")
@@ -37,6 +47,10 @@ class Tool(Form):
         if self.kind == "vbit" and not 5 <= self.angle:
             raise ValueError("a V-bit needs the full angle of its tip, 5 degrees or more")
         return self
+
+    @property
+    def reach(self) -> float:
+        return self.length or 3 * self.diameter
 
     def width(self, depth: float) -> float:
         """Width of the cut at the surface when the tip is `depth` below it."""
@@ -56,48 +70,88 @@ TRACE_TOOLS = {
     "laser": Tool(name="laser beam, 0.254 wide", diameter=0.254, source=CUT),
 }  # fmt: skip
 CUT_TOOLS = {
-    "1/32": Tool(name='1/32" flat', diameter=0.0312 * 25.4, source=DEFAULTS),
+    "1/32": Tool(
+        name='1/32" flat',
+        diameter=0.0312 * 25.4,
+        length=2.36,
+        source=f"{DEFAULTS}; cutting length 2.36 mm of a 0.80 mm end mill: {KYOCERA}",
+    ),
     "1/16": Tool(name='1/16" flat', diameter=0.0625 * 25.4, source=DEFAULTS),
 }
 
 
-def parse_tool(text: str, table: dict[str, Tool]) -> str | Tool:
-    """A tool by its key, a flat one as its diameter in mm, or a V-bit as v<angle>/<tip in mm>."""
+def parse_tool(text: str, table: dict[str, Tool], length: float | None = None) -> str | Tool:
+    """A tool by its key, a flat one as its diameter in mm, or a V-bit as v<angle>/<tip in mm>.
+
+    `length` replaces the cutting length."""
     if text in table:
-        return text
+        return table[text].model_copy(update={"length": length}) if length else text
     try:
-        if text.startswith("v"):
-            angle, tip = text[1:].split("/")
-            return Tool(name=f"{angle}° V-bit, {tip} tip", kind="vbit", diameter=tip, angle=angle)
-        return Tool(name=f"{text} mm flat", diameter=text)
+        angle, size = map(float, text[1:].split("/")) if text.startswith("v") else (0, float(text))
     except ValueError:
         raise ValueError(
             f"unknown tool {text!r}; known: {', '.join(table)}, or a diameter such as 0.3, or a "
             "V-bit such as v30/0.1"
         ) from None
+    if angle:
+        name, kind = f"{angle:g}° V-bit, {size:g} tip", "vbit"
+    else:
+        name, kind = f"{size:g} mm flat", "flat"
+    if not (0 if angle else 0.05) <= size <= 6.35:
+        raise ValueError(f"a tool must be 0.05 to 6.35 mm wide, not {size:g}")
+    return Tool(name=name, kind=kind, diameter=size, angle=angle, length=length)
+
+
+def _short(value: float) -> str:
+    """Rounded down, so that the shown limit is itself allowed."""
+    digits = 3 if value < 1 else 2 if value < 10 else 0
+    return f"{math.floor(value * 10**digits + 1e-9) / 10**digits:g}"
+
+
+def plain_error(error: ValueError) -> str:
+    if not isinstance(error, ValidationError):
+        return str(error)
+    out = []
+    for e in error.errors():
+        where = ".".join(str(x) for x in e["loc"])
+        text = e["msg"].removeprefix("Value error, ")
+        out.append(text if e["type"] == "value_error" else f"{where}: {text}")
+    return "; ".join(out)
+
+
+def make_setup(**values: Any) -> Setup:
+    try:
+        return Setup(**values)
+    except ValidationError as error:
+        raise ValueError(plain_error(error)) from None
 
 
 class Setup(Form):
     """Millimetres, and millimetres per second. Depths are positive and count downwards."""
 
+    # The limits below refuse these with the allowed range.
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=True)
+
     machine: str = "srm-20"
     tool: str | Tool = "1/64"
     cutter: str | Tool = "1/32"
-    passes: int = Field(4, ge=1, le=20)
-    stepover: float = Field(0.5, gt=0, le=1)
-    depth: float = Field(0.1016, gt=0, le=1)
-    bite: float = Field(0, ge=0, le=0.2)
-    hole_step: float = Field(0.254, gt=0, le=3)
-    cut_step: float = Field(0.6096, gt=0, le=3)
-    below: float = Field(0.2, ge=0, le=2)
-    tabs: int = Field(4, ge=0, le=20)
-    tab_width: float = Field(1.5, gt=0, le=10)
-    tab_height: float = Field(0.5, gt=0, le=3)
-    feed: float | None = Field(None, gt=0, le=100)
-    plunge: float | None = Field(None, gt=0, le=100)
-    spindle: int | None = Field(None, ge=0, le=60_000)
-    lift: float = Field(2.0, ge=0.5, le=20)
-    dpi: int = Field(1000, ge=100, le=4000)
+    passes: int = 4
+    stepover: float = 0.5
+    depth: float = 0.1016
+    bite: float = 0
+    hole_step: float | None = None
+    cut_step: float | None = None
+    below: float = 0.2
+    tabs: int = 4
+    tab_width: float = 1.5
+    tab_height: float = 0.5
+    feed: float | None = None
+    plunge: float | None = None
+    spindle: int | None = None
+    lift: float = 2.0
+    thickness: float | None = None
+    travel: float | None = None
+    dpi: int = 1000
     sides: list[str] | None = Field(None, max_length=2)
 
     @model_validator(mode="after")
@@ -108,11 +162,59 @@ class Setup(Form):
             value = getattr(self, name)
             if isinstance(value, str) and value not in table:
                 raise ValueError(f"unknown {name} {value!r}; known: {', '.join(table)}")
+        if self.spindle is not None and self.place.writes == "rml":
+            raise ValueError("the SRM-20 takes its spindle speed from VPanel, so set it there")
+        for name, (low, high, unit, title) in self.limits().items():
+            value = getattr(self, name)
+            # Written so that nan fails too.
+            if value is not None and not low <= value <= high:
+                raise ValueError(
+                    f"{title} must be {low:g} to {_short(high)}{unit and ' ' + unit}, not {value:g}"
+                )
         if self.cut_tool.kind != "flat":
             raise ValueError("holes and outline need a flat end mill")
         if self.bite >= self.trace_tool.width(self.depth) / 2:
             raise ValueError("bite must be less than half the width of the cut")
         return self
+
+    def limits(self) -> dict[str, tuple[float, float, str, str]]:
+        """Lowest and highest value, unit and name of each setting, for the chosen tools."""
+        trace, cut = self.trace_tool, self.cut_tool
+        most = min(
+            self.fastest(t) for t in ((trace, cut) if self.place.kind == "mill" else (trace,))
+        )
+        step = min(cut.diameter, 3)
+        return {
+            "passes": (1, 20, "", "the number of passes"),
+            "stepover": (0.1, 1, "", "the stepover"),
+            "depth": (THIN_COPPER, min(trace.diameter, 1) if trace.kind == "flat" else 1, "mm",
+                      f"the trace depth with this tool ({trace.name})"),
+            "bite": (0, 0.2, "mm", "the cut into tracks"),
+            "hole_step": (0.01, step, "mm", f"the hole step with this cutter ({cut.name})"),
+            "cut_step": (0.01, step, "mm", f"the outline step with this cutter ({cut.name})"),
+            "below": (0, 1, "mm", "the depth below the board"),
+            "tabs": (0, 20, "", "the number of tabs"),
+            "tab_width": (0.5, 10, "mm", "the width of a tab"),
+            "tab_height": (0.1, 3, "mm", "the height of a tab"),
+            "feed": (0.1, most, "mm/s", "the feed with these tools"),
+            "plunge": (0.1, most, "mm/s", "the plunge speed with these tools"),
+            "spindle": (1000, 60000, "rpm", "the spindle speed"),
+            "lift": (0.5, 20, "mm", "the lift above the board"),
+            "thickness": (0.1, 20, "mm", "the board thickness"),
+            "travel": (5, 500, "mm", "the up and down travel of the machine"),
+            "dpi": (100, 4000, "", "the resolution of the pictures"),
+        }  # fmt: skip
+
+    def fastest(self, tool: Tool) -> float:
+        """Highest feed for a tool, in mm/s."""
+        return min(self.place.most, 10 if tool.kind == "vbit" else 20 * tool.diameter)
+
+    def step(self, job: Literal["holes", "outline"]) -> float:
+        """Depth of one pass. Thinner cutters take smaller steps in the same proportion."""
+        size = self.cut_tool.diameter
+        if job == "holes":
+            return min(0.254, 0.325 * size) if self.hole_step is None else self.hole_step
+        return min(0.6096, 0.77 * size) if self.cut_step is None else self.cut_step
 
     @property
     def trace_tool(self) -> Tool:
@@ -126,9 +228,13 @@ class Setup(Form):
     def place(self) -> Place:
         return MACHINES[self.machine]
 
-    def speed(self, name: Literal["feed", "plunge", "spindle"]) -> float:
+    def speed(self, name: Literal["feed", "plunge", "spindle"], tool: Tool | None = None) -> float:
         value = getattr(self, name)
-        return getattr(self.place, name) if value is None else value
+        if value is not None:
+            return value
+        start = getattr(self.place, name)
+        fine = tool and name != "spindle" and tool.kind == "flat" and tool.diameter < 0.39
+        return min(start, GENTLE * tool.diameter) if fine else start
 
     def margin(self) -> float:
         """Room around the board, so that every cut and every picture has the same corner."""
@@ -151,6 +257,8 @@ class Place(Form):
     feed: float = 2.5
     plunge: float = 2.5
     fast: float = 10
+    most: float = 30
+    travel: float = 40
     spindle: int = 11000
     profile: str = "mill-1-64"
     source: str = ""
@@ -166,8 +274,8 @@ MACHINES: dict[str, Place] = {
     "srm-20": Place(
         title="Roland SRM-20", kind="mill", presets=True, writes="rml", size=(203.2, 152.4),
         program="programs/machines/Roland/SRM-20 mill/mill 2D PCB",
-        feed=4, plunge=4, fast=30, spindle=0,
-        source=f"feed and plunge 4 mm/s: {DEFAULTS}; travel and 30 mm/s fast moves: {SRM20}",
+        feed=4, plunge=4, fast=30, spindle=0, travel=60.5,
+        source=f"feed and plunge 4 mm/s: {DEFAULTS}; travel 203.2 x 152.4 x 60.5 mm and 30 mm/s fast moves: {SRM20}",
     ),
     "grbl": Place(
         title="GRBL mill (G-code)", kind="mill", presets=True, writes="gcode",
@@ -195,6 +303,8 @@ SOURCES = {
     "hole_step": f"0.010 in with the 1/32 in tool: {DEFAULTS}",
     "cut_step": f"0.024 in with the 1/32 in tool: {DEFAULTS}",
     "below": f"cuts this far into the bed: {OWN}",
+    "limits": f"steps up to the width of the cutter, feeds up to 20 widths a second and 30 mm/s, "
+    f"cutting length of 3 widths and 40 mm travel if nothing else is known: {OWN}",
     "tabs": OWN,
     "lift": GCODE,
     "dpi": f"mods draws its own SVG boards at 1000 dpi for this mill: {_SOURCE}/programs/machines/"

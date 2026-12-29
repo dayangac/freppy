@@ -119,7 +119,7 @@ def steps(total: float, each: float) -> list[float]:
 
 def drill(work: Work, setup: Setup) -> Job:
     tool, turned = setup.cut_tool, work.turned
-    depths = steps(work.thickness + setup.below, setup.hole_step)
+    depths = steps(work.thickness + setup.below, setup.step("holes"))
     r = tool.diameter / 2
     small, stacks = [], []
     for hole in work.board.drills:
@@ -180,7 +180,7 @@ def cut_out(work: Work, setup: Setup) -> Job:
         raise ValueError("this board has no closed outline")
     r = tool.diameter / 2
     total = work.thickness + setup.below
-    depths = steps(total, setup.cut_step)
+    depths = steps(total, setup.step("outline"))
     top = work.thickness - setup.tab_height
     runs, notes, found = [], [], []
     for loop in contours(work.board.outline, 0.05, r):
@@ -191,8 +191,12 @@ def cut_out(work: Work, setup: Setup) -> Job:
         if (area > 0) != outer:
             loop = loop[::-1]
         found.append((outer, work.frame.place(close(loop, FINE), turned)[:: -1 if turned else 1]))
+    if not setup.tabs:
+        notes.append("no tabs are set, so the board comes loose at the end")
     if setup.tabs and top <= 0:
-        notes.append("the tabs would be as thick as the board, so there are none")
+        notes.append(
+            "the tabs would be as thick as the board, so there are none and the board comes loose at the end"
+        )
     for wanted in (False, True):
         for path in ordered([p for outer, p in found if outer == wanted]):
             spots = tab_spots(path, setup.tabs, setup.tab_width + tool.diameter) if top > 0 else []

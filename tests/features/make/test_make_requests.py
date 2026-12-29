@@ -112,3 +112,58 @@ def test_action(shop):
     with pytest.raises(ActionError, match="unknown machine"):
         asyncio.run(mill_board(agent, MillBoard(machine="x")))
     assert ACTIONS["mill_board"].free and not ACTIONS["mill_board"].job
+
+
+def test_the_same_limits_hold_for_command_page_and_chat(shop):
+    d = two_sided()
+    d.board.thickness = 25
+    write_kicad_pcb(d, shop / "thick.kicad_pcb")
+
+    async def board(source):
+        return d, None
+
+    agent = SimpleNamespace(
+        board=board, engine=Engine(shop), focus=lambda: "check",
+        chat=SimpleNamespace(design_path="thick.kicad_pcb"),
+    )  # fmt: skip
+    run = lambda *more: CliRunner().invoke(
+        cli,
+        [
+            "make",
+            str(shop / "thick.kicad_pcb"),
+            "--machine",
+            "grbl",
+            "--out",
+            str(shop / "x"),
+            *more,
+        ],
+    )
+    for setup, words, says in (
+        ({}, [], "0.4 to 3.2 mm"),
+        ({"thickness": 60}, ["--thickness", "60"], "0.1 to 20 mm"),
+        (
+            {"thickness": 1.6, "spindle": 0},
+            ["--thickness", "1.6", "--spindle", "0"],
+            "1000 to 60000",
+        ),
+    ):
+        told = run(*words)
+        assert told.exit_code == 2 and says in told.output and "[type=" not in told.output
+        assert not (shop / "x").exists()
+        (got,) = ask(shop, order("thick.kicad_pcb", machine="grbl", **setup))
+        assert 400 <= got.status_code < 500 and says in got.json()["detail"]
+        if "spindle" not in setup:
+            with pytest.raises(ActionError, match=says):
+                asyncio.run(mill_board(agent, MillBoard(machine="grbl", **setup)))
+    assert run("--thickness", "1.6").exit_code == 0
+    done = asyncio.run(mill_board(agent, MillBoard(machine="grbl", thickness=1.6)))
+    assert "4 of 4 nets" in done.summary
+    short = CliRunner().invoke(
+        cli, ["make", str(shop / "good.kicad_pcb"), "--cutter", "0.4", "--out", str(shop / "y")]
+    )
+    assert short.exit_code == 2 and "--cutter-length" in short.output
+    fine = CliRunner().invoke(
+        cli, ["make", str(shop / "good.kicad_pcb"), "--cutter", "0.4", "--cutter-length", "3",
+              "--out", str(shop / "y")],
+    )  # fmt: skip
+    assert fine.exit_code == 0, fine.output

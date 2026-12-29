@@ -10,7 +10,7 @@ from ...models import Target
 from .commands import report
 from .job import make
 from .router import folder
-from .setup import CUT_TOOLS, MACHINES, TRACE_TOOLS, Setup, parse_tool
+from .setup import CUT_TOOLS, MACHINES, TRACE_TOOLS, make_setup, parse_tool, plain_error
 
 
 class MillBoard(Args):
@@ -26,6 +26,12 @@ class MillBoard(Args):
         "v<angle>/<tip in mm> for a V-bit",
     )
     cutter: str = Field("1/32", description=f"for holes and outline: {', '.join(CUT_TOOLS)}, or mm")
+    cutter_length: float | None = Field(
+        None, description="how deep the cutter can cut, in mm; only a number that the user gave"
+    )
+    thickness: float | None = Field(
+        None, description="board thickness in mm; only a number that the user measured or gave"
+    )
     bite: float = Field(
         0, ge=0, le=0.2,
         description="mm that the tool may cut into tracks to pass a narrow gap; only if the user "
@@ -39,13 +45,14 @@ class MillBoard(Args):
 async def mill_board(agent, args: MillBoard) -> Outcome:
     design, _ = await agent.board(args.source)
     try:
-        setup = Setup(
+        setup = make_setup(
             machine=args.machine, tool=parse_tool(args.tool, TRACE_TOOLS), bite=args.bite,
-            cutter=parse_tool(args.cutter, CUT_TOOLS),
+            cutter=parse_tool(args.cutter, CUT_TOOLS, args.cutter_length),
+            thickness=args.thickness,
         )  # fmt: skip
         made = await asyncio.to_thread(make, design, setup, folder(agent.engine))
     except ValueError as error:
-        raise ActionError(str(error)) from error
+        raise ActionError(plain_error(error)) from error
     total = sum(r.total for r in made.reach)
     good = sum(r.ok for r in made.reach)
     data = {

@@ -60,6 +60,11 @@ export function onMachine(o: Options, setup: Setup, id: string): Setup {
   return { ...setup, machine: id, feed: null, plunge: null, spindle: null, tool: fits ? setup.tool : toolsFor(o, place)[0]!.id }
 }
 
+export const fresh = (o: Options, setup: Setup) => onMachine(o, o.defaults, setup.machine)
+
+// The thickness belongs to one board and must not reach the next one.
+export const lasting = (setup: Setup): Setup => ({ ...setup, thickness: null })
+
 export function betterTool(o: Options, place: Place, setup: Setup, reach: Reach[]) {
   const failing = reach.filter((r) => r.joined.length)
   if (!failing.length || failing.some((r) => r.fits === null)) return null
@@ -148,5 +153,5 @@ export function startSetup(o: Options, old?: Setup): Setup {
   const mine = Object.fromEntries(Object.keys(o.defaults).map((k) => [k, old[k as keyof Setup] ?? o.defaults[k as keyof Setup]])) as unknown as Setup
   if (typeof mine.tool === 'string' && !o.tools.some((t) => t.id === mine.tool)) mine.tool = o.defaults.tool
   if (typeof mine.cutter === 'string' && !o.cutters.some((t) => t.id === mine.cutter)) mine.cutter = o.defaults.cutter
-  return mine
+  return lasting(mine)
 }

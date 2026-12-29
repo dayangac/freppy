@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict
 from ...engine import Engine, NotFound
 from ..source import Source, load_source
 from .job import Made, make
-from .setup import CUT_TOOLS, MACHINES, MODS, SOURCES, TRACE_TOOLS, Setup
+from .setup import CUT_TOOLS, MACHINES, MODS, SOURCES, TRACE_TOOLS, Setup, make_setup
 
 TYPES = {".png": "image/png", ".nc": "text/plain", ".rml": "text/plain", ".txt": "text/plain"}
 
@@ -22,7 +22,7 @@ class Order(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     source: Source
-    setup: Setup = Setup()
+    setup: dict[str, Any] = {}
 
 
 def folder(engine: Engine) -> Path:
@@ -47,9 +47,10 @@ def make_router(engine: Engine) -> APIRouter:
 
     @router.post("")
     async def order(body: Order) -> Made:
+        setup = make_setup(**body.setup)
         design = await load_source(engine, body.source)
         async with turn:
-            return await asyncio.to_thread(make, design, body.setup, folder(engine))
+            return await asyncio.to_thread(make, design, setup, folder(engine))
 
     def find(job: str) -> tuple[Path, Made]:
         place = folder(engine) / job

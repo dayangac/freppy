@@ -7,7 +7,17 @@ from typing import Annotated
 import typer
 
 from .job import Made, make
-from .setup import CUT_TOOLS, MACHINES, MODS, TRACE_TOOLS, Setup, mods_link, parse_tool
+from .setup import (
+    CUT_TOOLS,
+    MACHINES,
+    MODS,
+    TRACE_TOOLS,
+    Setup,
+    make_setup,
+    mods_link,
+    parse_tool,
+    plain_error,
+)
 
 
 def _plain(text: object) -> str:
@@ -44,6 +54,14 @@ def make_commands(app: typer.Typer) -> None:
         cutter: Annotated[
             str, typer.Option(help=f"For holes and outline: {cutters}, or a diameter in mm.")
         ] = "1/32",
+        cutter_length: Annotated[
+            float | None, typer.Option(help="How deep the cutter can cut, in mm.")
+        ] = None,
+        thickness: Annotated[
+            float | None, typer.Option(help="Thickness of the board in mm, instead of the file's.")
+        ] = None,
+        hole_step: Annotated[float | None, typer.Option(help="Depth of one pass in holes.")] = None,
+        cut_step: Annotated[float | None, typer.Option(help="Depth of one pass outside.")] = None,
         passes: Annotated[int, typer.Option(help="Passes around the copper.")] = own.passes,
         depth: Annotated[float, typer.Option(help="Depth of the traces in mm.")] = own.depth,
         bite: Annotated[
@@ -63,10 +81,11 @@ def make_commands(app: typer.Typer) -> None:
         from ...ingest import IngestError, load
 
         try:
-            setup = Setup(
+            setup = make_setup(
                 machine=machine, tool=parse_tool(tool, TRACE_TOOLS), passes=passes, depth=depth,
-                cutter=parse_tool(cutter, CUT_TOOLS), bite=bite, tabs=tabs, feed=feed,
-                plunge=plunge, spindle=spindle, dpi=dpi,
+                cutter=parse_tool(cutter, CUT_TOOLS, cutter_length), bite=bite, tabs=tabs, feed=feed,
+                plunge=plunge, spindle=spindle, dpi=dpi, thickness=thickness,
+                hole_step=hole_step, cut_step=cut_step,
             )  # fmt: skip
             link = mods_link(setup.place.program, mods)
             design = load(board)
@@ -80,7 +99,7 @@ def make_commands(app: typer.Typer) -> None:
                     if path.name != "made.json":
                         shutil.copyfile(path, target / path.name)
         except (ValueError, OSError, IngestError) as error:
-            typer.echo(f"error: {_plain(error)}", err=True)
+            typer.echo(f"error: {_plain(plain_error(error))}", err=True)
             raise typer.Exit(2) from None
         for line in report(made):
             typer.echo(re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", line))

@@ -19,11 +19,11 @@ from ...models import Design
 from . import pictures
 from .board import Frame, Work
 from .paths import Job, cut_out, drill, isolate
-from .setup import SOURCES, Setup
+from .setup import SOURCES, USUAL, Setup
 from .simulate import BadFile, Verdict, dangers, judge, read_gcode, read_rml, removed
 from .write import SUFFIX, gcode, seconds, write
 
-FORM = 3
+FORM = 4
 KEEP = 30
 CHECK = 0.02
 WIRE_LINK = "wire link"
@@ -110,6 +110,7 @@ class Made(BaseModel):
     shown: list[Shown]
     notes: list[str]
     steps: list[str]
+    used: dict[str, float] = {}
     caution: str = CAUTION
 
     @property
@@ -140,7 +141,8 @@ def reach(work: Work, job: Job, setup: Setup, text: str, form: str, links=()) ->
     """What a simulation of the file `text` leaves of the copper."""
     moves = (read_gcode if form == "gcode" else read_rml)(text)
     frame, copper = work.frame, work.conductors[job.side]
-    if wrong := dangers(moves, (frame.width, frame.height), setup.depth):
+    if wrong := dangers(moves, (frame.width, frame.height), setup.depth,
+                        setup.fastest(job.tool)):  # fmt: skip
         raise BadFile(f"the tool path is unsafe and was thrown away: {'; '.join(wrong)}")
     step = max(CHECK, math.sqrt(frame.width * frame.height / 36_000_000))
     wide, high = math.floor(frame.width / step), math.floor(frame.height / step)
@@ -264,7 +266,8 @@ def build(design: Design, setup: Setup, name: str = "") -> tuple[Made, dict[str,
     if not board.copper:
         raise ValueError("this board has no copper yet")
     margin = setup.margin()
-    work = Work(board, Frame.around(board, margin), design.board.thickness)
+    work = Work(board, Frame.around(board, margin), board_thickness(design, setup))
+    _fits_machine(work, setup)
     jobs = plan(work, setup)
     stem, place = safe_name(design.name), setup.place
     files: list[File] = []
@@ -297,12 +300,12 @@ def build(design: Design, setup: Setup, name: str = "") -> tuple[Made, dict[str,
         else:
             moves = (read_gcode if form == "gcode" else read_rml)(text)
             size = work.frame.width, work.frame.height
-            if job.runs and (wrong := dangers(moves, size, deepest)):
+            if job.runs and (wrong := dangers(moves, size, deepest, setup.fastest(job.tool))):
                 raise BadFile(f"the tool path is unsafe and was thrown away: {'; '.join(wrong)}")
         notes += job.notes
         if not place.writes or not job.runs:
             continue
-        took = float(seconds(job.runs, setup))
+        took = float(seconds(job, setup))
         keep("path", job, text.encode("ascii"), SUFFIX[form], tool=job.tool.name, seconds=took)
         back = [work.frame.back(run.points[:, :2], job.mirrored) for run in job.runs]
         shown.append(Shown(
@@ -320,8 +323,8 @@ def build(design: Design, setup: Setup, name: str = "") -> tuple[Made, dict[str,
     made = Made(
         id=name, title=design.name, setup=setup, margin=margin,
         size=(round(f.width, 3), round(f.height, 3)), frame=(f.x0, f.y0, f.width, f.height),
-        files=files, reach=checks, shown=shown, notes=list(dict.fromkeys(notes)),
-        steps=_steps(jobs, setup) + _solder(work, links, jobs[0].mirrored),
+        used=_used(setup, work), files=files, reach=checks, shown=shown, notes=list(dict.fromkeys(notes)),
+        steps=_steps(jobs, setup, work) + _solder(work, links, jobs[0].mirrored),
     )  # fmt: skip
     data[f"{stem}-steps.txt"] = _sheet(made).encode()
     return made, data
@@ -335,12 +338,56 @@ def _compare(job: Job, setup: Setup, work: Work, shape: tuple[int, int]) -> str:
         return size
     if job.kind == "traces":
         return f"tool {job.tool.width(setup.depth):.3f} mm, depth {setup.depth:.3f} mm, {size}"
-    each = setup.hole_step if job.kind == "holes" else setup.cut_step
+    each = setup.step(job.kind)
     deepest = work.thickness + setup.below
     return (
         f"tool {job.tool.diameter:.3f} mm, depth {each:.3f} mm for each pass, "
         f"{deepest:.2f} mm in all, {size}"
     )
+
+
+def board_thickness(design: Design, setup: Setup) -> float:
+    """The file is only believed if it names a usual thickness, because cuts go as deep as that."""
+    if setup.thickness is not None:
+        return setup.thickness
+    found, (low, high) = design.board.thickness, USUAL
+    if low <= found <= high:
+        return found
+    if setup.place.kind == "laser":
+        return 1.6
+    raise ValueError(
+        f"the file says the board is {found:g} mm thick, but boards are usually {low:g} to "
+        f"{high:g} mm. Measure it and set the board thickness yourself (--thickness)"
+    )
+
+
+def _fits_machine(work: Work, setup: Setup) -> None:
+    f, place, tool = work.frame, setup.place, setup.cut_tool
+    if place.kind == "laser":
+        return
+    if place.size and (f.width > place.size[0] or f.height > place.size[1]):
+        raise ValueError(
+            f"the job is {f.width:.0f} x {f.height:.0f} mm, but the {place.title} reaches only "
+            f"{place.size[0]:.0f} x {place.size[1]:.0f} mm"
+        )
+    if setup.depth > work.thickness / 2:
+        raise ValueError(
+            f"the traces would be cut {setup.depth:g} mm deep, more than half of the "
+            f"{work.thickness:g} mm board"
+        )
+    deep = work.thickness + setup.below
+    if (work.board.drills or work.board.outline) and deep > tool.reach + 1e-9:
+        raise ValueError(
+            f"holes and outline are {deep:.2f} mm deep, but the cutter ({tool.name}) cuts only "
+            f"{tool.reach:.2f} mm. Take a longer cutter, or set its cutting length if you know it "
+            "(--cutter-length)"
+        )
+    travel = setup.travel or place.travel
+    if deep + setup.lift > travel:
+        raise ValueError(
+            f"cut and lift need {deep + setup.lift:.1f} mm up and down, but the machine moves only "
+            f"{travel:.1f} mm"
+        )
 
 
 def _without_specks(design: Design) -> tuple[Design, int]:
@@ -368,12 +415,6 @@ def _warnings(design: Design, work: Work, setup: Setup):
         for c in work.board.copper for layer in c.layers
     ):  # fmt: skip
         yield "Copper on inner layers cannot be made on this machine and is left out"
-    size, f = setup.place.size, work.frame
-    if size and (f.width > size[0] or f.height > size[1]):
-        yield (
-            f"The job is {f.width:.0f} x {f.height:.0f} mm, more than the {size[0]:.0f} x "
-            f"{size[1]:.0f} mm that the machine can reach"
-        )
     if len(work.sides) == 2:
         yield "Two sides are a trial: nothing checks that the turned board lies in the right place"
         count = sum(d.plated for d in work.board.drills)
@@ -384,10 +425,20 @@ def _warnings(design: Design, work: Work, setup: Setup):
             )
 
 
-def _steps(jobs: list[Job], setup: Setup) -> list[str]:
+def _steps(jobs: list[Job], setup: Setup, work: Work) -> list[str]:
     laser = setup.place.kind == "laser"
     out = [
         "Fix the copper clad flat, with waste material below it.",
+        *(
+            []
+            if laser
+            else [
+                (
+                    f"Measure the board. The cuts are made for one that is {work.thickness:.2f} mm thick and "
+                    f"go {work.thickness + setup.below:.2f} mm deep."
+                )
+            ]
+        ),
         "Set X and Y zero at the lower left corner of the job. Never change them until the end.",
     ]
     tool = None
@@ -421,6 +472,16 @@ def _solder(work: Work, links, mirrored: bool) -> list[str]:
             "the job, seen from the first milled side."
         )
     ]
+
+
+def _used(setup: Setup, work: Work) -> dict[str, float]:
+    """The starting values that stand for the settings left open."""
+    tool = setup.trace_tool
+    return {
+        "hole_step": setup.step("holes"), "cut_step": setup.step("outline"),
+        "feed": setup.speed("feed", tool), "plunge": setup.speed("plunge", tool),
+        "thickness": work.thickness, "length": setup.cut_tool.reach,
+    }  # fmt: skip
 
 
 def _sheet(made: Made) -> str:

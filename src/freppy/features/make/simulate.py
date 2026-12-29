@@ -40,7 +40,7 @@ class _Tape:
 
 def read_gcode(text: str) -> Moves:
     tape, now = _Tape(), {"X": 0.0, "Y": 0.0, "Z": np.inf}
-    motion, spin, feed, ended = None, False, 0.0, False
+    motion, on, turns, feed, ended = None, False, 0.0, 0.0, False
     ready = set()
     for number, line in enumerate(text.splitlines(), 1):
         code = re.sub(r"\([^()]*\)", "", line).strip()
@@ -61,12 +61,14 @@ def read_gcode(text: str) -> Moves:
             elif letter == "G" and v == 4:
                 dwell = True
             elif letter == "M" and v in (3, 5, 30):
-                spin, ended = v == 3, v == 30
+                on, ended = v == 3, v == 30
             elif letter == "F":
                 feed = v
             elif letter in "XYZ":
                 target[letter] = v
-            elif letter not in "SP":
+            elif letter == "S":
+                turns = v
+            elif letter != "P":
                 raise BadFile(f"line {number}: {letter}{value} is not expected here")
         if target and not dwell:
             if motion is None or not {17, 21, 90, 94} <= ready:
@@ -74,7 +76,7 @@ def read_gcode(text: str) -> Moves:
             if motion == 1 and feed <= 0:
                 raise BadFile(f"line {number}: a cut without a feed")
             now |= target
-            tape.go(now["X"], now["Y"], now["Z"], motion == 0, spin, feed / 60)
+            tape.go(now["X"], now["Y"], now["Z"], motion == 0, on and turns > 0, feed / 60)
     if not ended:
         raise BadFile("the file has no end")
     return tape.done()
@@ -118,7 +120,9 @@ def read(text: str, form: str) -> Moves:
     return read_gcode(text) if form == "gcode" else read_rml(text)
 
 
-def dangers(moves: Moves, size: tuple[float, float], deepest: float) -> list[str]:
+def dangers(
+    moves: Moves, size: tuple[float, float], deepest: float, fastest: float = np.inf
+) -> list[str]:
     """What must never happen, whatever the board."""
     p, out = moves.points, []
     low = np.minimum(p[:-1, 2], p[1:, 2])
@@ -129,6 +133,9 @@ def dangers(moves: Moves, size: tuple[float, float], deepest: float) -> list[str
         out.append("the tool enters the material without the spindle")
     if (p[1:, 2] < -deepest - 0.006).any():
         out.append("a cut is deeper than asked for")
+    # Files round their speeds to 0.1 mm/s.
+    if (~moves.fast & (moves.speed > fastest + 0.06)).any():
+        out.append("a cut is faster than the tool allows")
     x, y = p[:, 0], p[:, 1]
     if min(x.min(), y.min()) < -0.006 or x.max() > size[0] + 0.006 or y.max() > size[1] + 0.006:
         out.append("a move leaves the job")

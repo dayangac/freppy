@@ -4,7 +4,7 @@ import itertools
 
 import numpy as np
 
-from .paths import Job, Run
+from .paths import Job
 from .setup import Setup
 
 SUFFIX = {"gcode": ".nc", "rml": ".rml"}
@@ -18,7 +18,7 @@ def _plain(text: str) -> str:
 
 def gcode(job: Job, setup: Setup, title: str) -> str:
     """G-code as GRBL 1.1 reads it: millimetres, absolute, feed per minute, Z zero on the copper."""
-    feed, plunge = 60 * setup.speed("feed"), 60 * setup.speed("plunge")
+    feed, plunge = (60 * setup.speed(n, job.tool) for n in ("feed", "plunge"))
     up = f"Z{setup.lift:.3f}"
     lines = [
         f"({_plain(title)}, {_plain(job.name)})",
@@ -59,7 +59,7 @@ def rml(job: Job, setup: Setup) -> str:
 
     `Z` cuts at the !VZ speed, `PU` lifts to the second !PZ height and moves there.
     """
-    feed, plunge = _number(setup.speed("feed")), _number(setup.speed("plunge"))
+    feed, plunge = (_number(setup.speed(n, job.tool)) for n in ("feed", "plunge"))
     lift = round(setup.lift * RML_UNITS)
     out = [f"PA;PA;VS{feed};!VZ{plunge};!PZ0,{lift};!MC1;"]
     for run in job.runs:
@@ -87,11 +87,13 @@ def write(job: Job, setup: Setup, title: str) -> str:
     return rml(job, setup) if form == "rml" else gcode(job, setup, title)
 
 
-def seconds(runs: tuple[Run, ...], setup: Setup) -> float:
+def seconds(job: Job, setup: Setup) -> float:
     """Path lengths over speeds. Speeding up and slowing down is left out, so it takes longer."""
-    feed, plunge, fast = setup.speed("feed"), setup.speed("plunge"), setup.place.fast
+    feed, plunge, fast = (
+        setup.speed("feed", job.tool), setup.speed("plunge", job.tool), setup.place.fast
+    )  # fmt: skip
     total, at = 0.0, np.zeros(2)
-    for run in runs:
+    for run in job.runs:
         p = run.points
         total += float(np.hypot(*(p[0, :2] - at))) / fast + setup.lift / fast
         total += (setup.lift - p[0, 2]) / plunge

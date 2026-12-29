@@ -2,7 +2,7 @@ import type { Point } from '../../api/types'
 
 export type Side = 'top' | 'bottom'
 export type JobKind = 'traces' | 'holes' | 'outline'
-export interface Tool { name: string; kind: 'flat' | 'vbit'; diameter: number; angle: number; source: string }
+export interface Tool { name: string; kind: 'flat' | 'vbit'; diameter: number; angle: number; length?: number | null; source: string }
 export interface Place { id: string; title: string; kind: 'mill' | 'laser'; program: string; writes: 'rml' | 'gcode' | null; presets: boolean; feed: number; plunge: number; spindle: number; profile: string; source: string }
 export interface Setup {
   machine: string
@@ -12,8 +12,9 @@ export interface Setup {
   depth: number
   bite: number
   tabs: number
-  hole_step: number
-  cut_step: number
+  hole_step: number | null
+  cut_step: number | null
+  thickness: number | null
   dpi: number
   feed: number | null
   plunge: number | null
@@ -40,4 +41,5 @@ export interface Reach {
 }
 export type Move = [x: number, y: number, z: number]
 export interface Shown { job: JobKind; side: Side; width: number; seconds: number; runs: Move[][] }
-export interface Made { id: string; size: [number, number]; frame: [x0: number, y0: number, width: number, height: number]; files: MadeFile[]; reach: Reach[]; shown: Shown[]; notes: string[]; steps: string[]; caution: string }
+export type Used = Record<'hole_step' | 'cut_step' | 'feed' | 'plunge' | 'thickness' | 'length', number>
+export interface Made { id: string; size: [number, number]; frame: [x0: number, y0: number, width: number, height: number]; files: MadeFile[]; reach: Reach[]; shown: Shown[]; notes: string[]; steps: string[]; used: Used; caution: string }
