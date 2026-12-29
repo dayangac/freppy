@@ -216,6 +216,7 @@ class Desk:
         return {
             "width": made.picture.width,
             "height": made.picture.height,
+            "bounds": made.picture.bounds,
             "shapes": [asdict(s) for s in made.picture.shapes],
             "symbols": [asdict(s) for s in made.symbols],
             "pins": [{"ref": r, "number": n, "at": at} for r, n, at in made.pins],

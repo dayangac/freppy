@@ -40,6 +40,8 @@ class Picture:
     height: float
     shapes: list[Shape] = field(default_factory=list)
     left_out: int = 0
+    # Around everything that is drawn: x0, y0, x1, y1.
+    bounds: tuple[float, float, float, float] | None = None
 
 
 def _short(value: float) -> str:
@@ -112,6 +114,8 @@ def read_picture(text: str) -> Picture:
     last: tuple | None = None
     parts: list[str] = []
     pen: tuple[str, str] | None = None
+    xs: list[float] = []
+    ys: list[float] = []
 
     def close() -> None:
         if last and parts:
@@ -145,11 +149,16 @@ def read_picture(text: str) -> Picture:
                     continue
                 parts.append(letter + " ".join(shown))
                 pen = spot
+                if numbers:
+                    xs.append(numbers[-2])
+                    ys.append(numbers[-1])
         for child in item:
             visit(child, style)
 
     visit(root, {})
     close()
+    if xs:
+        made.bounds = tuple(round(v, 2) for v in (min(xs), min(ys), max(xs), max(ys)))
     return made
 
 

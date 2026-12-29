@@ -2,20 +2,26 @@ from __future__ import annotations
 
 import asyncio
 import io
+import re
 import shutil
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
+from freppy.chat.actions import ActionError
 from freppy.engine import Engine
 from freppy.engine.modules import Modules
+from freppy.features.schematic.actions import ShowSchematic, show_schematic
 from freppy.features.schematic.picture import read_picture
 from freppy.features.schematic.service import roles
+from freppy.features.schematic.sheet import draw
+from freppy.features.schematic.sheets import read_sheets
 from freppy.server import create_app
 
-from .conftest import FIXTURES, night
+from .conftest import FIXTURES, chip, design, night
 
 TINY = Path(__file__).parents[2] / "ingest" / "fixtures" / "tiny"
 kicad = pytest.mark.skipif(not Modules().kicad(), reason="KiCad is not installed")
@@ -108,3 +114,48 @@ def test_command_writes_a_project_and_never_overwrites(tmp_path):
     assert "same netlist" in first.output
     assert len(list((tmp_path / "out").rglob("*.kicad_*"))) == 3
     assert again.exit_code == 2 and "already exists" in again.output
+
+
+@kicad
+def test_a_sheet_used_twice_shows_the_parts_of_each_use(tmp_path):
+    parts = [chip(f"U{i}", ("A", "output", "N"), ("G", "power_in", "GND")) for i in (1, 2)]
+    sheet = draw(design(parts[0], name="child"))
+    child = sheet.text
+    root_id, first, second = (f"00000000-0000-0000-0000-00000000000{i}" for i in (1, 2, 3))
+    own = re.search(r'\(path "([^"]+)"\s*\(reference "U1"\)', child)[1]
+    uses = "".join(
+        f'(path "/{root_id}/{s}" (reference "{r}") (unit 1))'
+        for s, r in ((first, "U1"), (second, "U2"))
+    )
+    child = re.sub(
+        r'\(path "' + re.escape(own) + r'"\s*\(reference "U1"\)\s*\(unit 1\)\s*\)', uses, child
+    )
+    (tmp_path / "child.kicad_sch").write_text(child.replace('(project "child"', '(project "top"'))
+    boxes = "".join(
+        f'(sheet (at {x} 50) (size 20 20) (uuid "{s}") (property "Sheetname" "{name}" (at 0 0 0))'
+        f' (property "Sheetfile" "child.kicad_sch" (at 0 0 0)))'
+        for x, s, name in ((50, first, "left / one"), (90, second, "right?"))
+    )
+    top = tmp_path / "top.kicad_sch"
+    top.write_text(
+        f'(kicad_sch (version 20250114) (generator "eeschema") (uuid "{root_id}") (paper "A4")'
+        f" (lib_symbols) {boxes})"
+    )
+    (tmp_path / "top.kicad_pro").write_text("{}")
+    found = read_sheets(top, design(*parts))
+    assert [s.use.title for s in found] == ["Main", "left / one", "right?"]
+    assert [{x.ref for x in s.symbols} for s in found] == [set(), {"U1"}, {"U2"}]
+
+
+@kicad
+def test_the_chat_can_show_a_part(tmp_path):
+    for s in ("pcb", "pro"):
+        shutil.copy(FIXTURES / f"night.kicad_{s}", tmp_path)
+    agent = SimpleNamespace(
+        engine=Engine(tmp_path), focus=lambda: "check", active_design=lambda: "night.kicad_pcb"
+    )
+    made = asyncio.run(show_schematic(agent, ShowSchematic(ref="U1")))
+    assert made.data["kicad_says_same_netlist"]
+    assert (made.targets[0].tab, made.targets[0].refs) == ("x-schematic", ["U1"])
+    with pytest.raises(ActionError):
+        asyncio.run(show_schematic(agent, ShowSchematic(net="nowhere")))

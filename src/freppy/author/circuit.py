@@ -337,6 +337,7 @@ def _take(
     shape.pin_names = {n: p.name for n, p in pins.items() if p.name}
     part = PlanPart(
         ref=ref, value=pick.value.strip() or need.value, role=need.role, source=source, shape=shape,
+        symbol=symbols[pick.symbol].source,
         pin_types={n: p.etype for n, p in pins.items()},
         datasheet="" if symbol.datasheet == "~" else symbol.datasheet,
         mouth=toolkit.find_mouth(source) if ref[0] in "JP" else None,

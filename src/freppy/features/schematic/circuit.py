@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from ...checks.names import is_auto, is_ground, leaf, supply
 from ...models import Design, Part
-from .library import Drawing, drawing_of
+from .library import Drawing, drawing_of, is_wire_link
 
 _CONNECTOR = re.compile(r"J|P|CN|CON|X|K")
 _SOURCES = re.compile(r"J|P|CN|CON|BT|L|F|FB|D|USB|TP|K")
@@ -399,7 +399,8 @@ def blocks_of(circuit: Circuit, apart: frozenset[str] = frozenset()) -> list[Blo
     """`apart` names parts that need a block of their own."""
     parts = sorted(circuit.design.parts, key=lambda p: natural(p.ref))
     loose = [p for p in parts if not p.pins]
-    free = {p.ref: p for p in parts if p.pins}
+    wires = [p for p in parts if is_wire_link(p) and p.ref not in apart]
+    free = {p.ref: p for p in parts if p.pins and p not in wires}
     crystals = _crystals(circuit, free)
     links = [k for p in free.values() if (k := circuit.link(p))]
     linked = {k.part.ref for k in links}
@@ -477,6 +478,8 @@ def blocks_of(circuit: Circuit, apart: frozenset[str] = frozenset()) -> list[Blo
             if home is None:
                 blocks.append(home := Block())
         home.anchors.append(part)
+    for i in range(0, len(wires), 6):
+        blocks.append(Block(wires[i : i + 6]))
     if loose:
         blocks.append(Block(loose=loose))
     _give_flags(circuit, blocks)
@@ -529,6 +532,8 @@ def _give_flags(circuit: Circuit, blocks: list[Block]) -> None:
 
 
 def _title(circuit: Circuit, block: Block) -> str:
+    if block.anchors and is_wire_link(block.anchors[0]):
+        return "Wire links"
     if block.anchors:
         first = block.anchors[0]
         about = circuit.titles.get(first.ref, "").strip()

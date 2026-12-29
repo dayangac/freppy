@@ -19,7 +19,9 @@ def test_an_unknown_footprint_asks_for_nothing():
     assert find_gaps("No_Such:Thing") == {} and find_gaps("bad") == {}
 
 
-@pytest.mark.parametrize(("net", "gap", "bad"), [("B", 0.16, True), ("B", 0.2, False), ("A", 0.16, False)])
+@pytest.mark.parametrize(
+    ("net", "gap", "bad"), [("B", 0.16, True), ("B", 0.2, False), ("A", 0.16, False)]
+)
 def test_copper_too_near_to_such_a_pad_is_an_error(net, gap, bad):
     pads = [Pad(ref="U1", number=n, net=k, x=x, y=0, width=1, height=1, layers=["F.Cu"])
             for n, k, x in (("1", "A", 0), ("2", "C", 1.1))]  # fmt: skip
@@ -29,3 +31,11 @@ def test_copper_too_near_to_such_a_pad_is_an_error(net, gap, bad):
     design = Design(name="t", format="kicad", source="t", board=board)
     found = crowded(design, {("U1", "1"): 0.2}, _pairs)
     assert [f.rule for f in found] == (["author.own-clearance"] if bad else [])
+
+
+def test_copper_over_a_pad_that_asks_for_nothing_is_left_to_the_other_checks():
+    pad = Pad(ref="C1", number="1", net="A", x=5, y=0, width=1, height=1, layers=["F.Cu"])
+    track = Track(net="B", x1=4, y1=0, x2=6, y2=0, width=0.2, layer="F.Cu")
+    design = Design(name="t", format="kicad", source="t", board=Board(pads=[pad], tracks=[track]))
+    assert crowded(design, {("U1", "1"): 0.2}, _pairs) == []
+    assert len(crowded(design, {("C1", "1"): 0.2}, _pairs)) == 1

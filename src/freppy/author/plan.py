@@ -34,6 +34,7 @@ class PlanPart(Model):
     value: str
     role: str = ""
     source: str
+    symbol: str = ""
     shape: PartShape
     pin_types: dict[str, str] = Field(default_factory=dict)
     joined: list[list[str]] = Field(default_factory=list)
@@ -248,6 +249,7 @@ def design_part(part: PlanPart, owner: dict[tuple[str, str], str]) -> Part:
     return Part(
         ref=part.ref,
         value=part.value,
+        lib_id=part.symbol or None,
         mpn=part.shape.mpn,
         datasheet=part.datasheet or None,
         joined=part.joined,

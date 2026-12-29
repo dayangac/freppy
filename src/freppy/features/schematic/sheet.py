@@ -7,7 +7,7 @@ import uuid
 from dataclasses import dataclass, field
 
 from ...export.sexpr import Raw, dump, n
-from ...models import Design
+from ...models import Design, Part
 from .circuit import Block, Circuit, blocks_of, natural
 from .library import GRID, OWN, Drawing
 from .place import NoRoom, Picture, paint
@@ -482,7 +482,7 @@ class _Writer:
             ref = part.ref
             own = self._uuid("part", ref, s.unit)
             rows = [("Reference", ref, s.texts[0]), ("Value", part.value, s.texts[1])]
-            fields = {"Footprint": part.footprint or "", "Datasheet": part.datasheet or "",
+            fields = {"Footprint": self._footprint(part), "Datasheet": part.datasheet or "",
                       "Description": self._described(s.drawing)}  # fmt: skip
             if part.mpn:
                 fields["MPN"] = part.mpn
@@ -520,6 +520,12 @@ class _Writer:
         )
         item = next(found, None)
         return item[2] if item else ""
+
+    def _footprint(self, part: Part) -> str:
+        """A part without a library footprint, like a wire link, is on the board under its value."""
+        if part.footprint or self.design.board is None or part.placement is None:
+            return part.footprint or ""
+        return f"freppy:{part.value or part.ref}"
 
     def _field(self, spread: Spread, s: Placed, key: str, value: str, text) -> list:
         if text is None:

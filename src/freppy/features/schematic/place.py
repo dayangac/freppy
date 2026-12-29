@@ -33,6 +33,7 @@ from .shapes import (
 
 WIRE_LIMIT = 60.0
 TRIES = 7
+LONG_ROW = 10
 LONE = 36.0
 
 
@@ -283,7 +284,24 @@ class Painter:
                 rest.append((spot, net))
         for (net, out, _), spots in sorted(upright.items(), key=lambda i: (i[0][0], i[0][2])):
             rest += [(s, net) for s in self._rail_pins(net, out, spots)]
-        self.todo = rest
+        self.todo = [t for t in rest if not self._straight(*t, pending, here)]
+
+    def _straight(self, spot: Spot, net: str, pending: dict[str, int], here: dict) -> bool:
+        """On a long row of pins a name goes straight out, before supplies take its place."""
+        if self.plain or not spot.out[0] or self.circuit.is_rail(net):
+            return False
+        if pending[net] or here[net] > 1 or net in self.wide:
+            return False
+        if sum(s.x == spot.x and s.out == spot.out for s, _ in self.todo) < LONG_ROW:
+            return False
+        x = spot.x + spot.out[0] * (snap(text_width(net)) + 1 + self.columns.get(spot.out, 0))
+        group = Group(labels=[Label(net, x, spot.y, (-spot.out[0], 0))])
+        if not self._free(group, 0.0):
+            return False
+        group.wires = [Wire(net, spot.x, spot.y, x, spot.y)]
+        self._put(group)
+        self.canvas.served({(spot.x, spot.y)})
+        return True
 
     def _rail_pins(self, net: str, out: Dir, spots: list[Spot]) -> list[Spot]:
         """One power symbol for neighbouring pins. Returns the pins that found no room."""

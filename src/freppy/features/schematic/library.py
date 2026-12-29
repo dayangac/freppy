@@ -12,6 +12,7 @@ from ...models import Part
 
 GRID = 1.27
 OWN = "freppy"
+BRIDGE = "Jumper:Jumper_2_Bridged"
 _UNIT = re.compile(r"_(\d+)_(\d+)$")
 _GENERIC = {
     "R": ["Device:R"],
@@ -273,6 +274,12 @@ def _known_pins(source: str) -> dict[str, tuple[str, str]]:
     }
 
 
+def is_wire_link(part: Part) -> bool:
+    """A wire over a one-layer board: two pads of one net."""
+    nets = {p.net for p in part.pins}
+    return _prefix(part.ref) == "W" and len(part.pins) == 2 and len(nets) == 1 and None not in nets
+
+
 def find_symbol(part: Part) -> tuple[str, bool] | None:
     """The library symbol of this part, and whether it has every pin that the part has."""
     if part.lib_id and part.lib_id in _symbols():
@@ -280,6 +287,8 @@ def find_symbol(part: Part) -> tuple[str, bool] | None:
         wanted = {p.number for p in part.pins}
         if pins.keys() <= wanted or not wanted:
             return part.lib_id, wanted <= pins.keys()
+    if is_wire_link(part) and {p.number for p in part.pins} == {"1", "2"} and BRIDGE in _symbols():
+        return BRIDGE, True
     ours = {p.number: ("" if p.name in ("~", p.number) else p.name, p.etype) for p in part.pins}
     best = None
     for rank, source in enumerate(_candidates(part)):

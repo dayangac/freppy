@@ -343,8 +343,8 @@ def corner_text(circuit: Circuit, placed: Placed) -> None:
         placed.texts = [Text(ref, cx, y0 - 0.9, "center"), Text(value, cx, y1 + 0.9, "center")]
         if text_width(value) > x1 - x0 + 3 and len(pins) > 12:
             placed.texts = [
-                Text(ref, cx, y0 - 0.9 - LINE, "center"),
-                Text(value, cx, y0 - 0.9, "center"),
+                Text(ref, cx, y0 - 1.9 - LINE, "center"),
+                Text(value, cx, y0 - 1.9, "center"),
             ]
     elif not right:
         mid = (y0 + y1) / 2

@@ -64,7 +64,7 @@ def crowded(design: Design, gaps: OwnGaps, pairs) -> list[Finding]:
             # Pads of one part keep the distance their maker drew.
             if other.kind == "pad" and other.ref == pad.ref:
                 continue
-            if gap < gaps.get(key, 0) - 1e-3 and gap < worst.get(key, (9.0,))[0]:
+            if key in gaps and gap < gaps[key] - 1e-3 and gap < worst.get(key, (9.0,))[0]:
                 worst[key] = (gap, other.label, pad.net)
     return [
         finding(

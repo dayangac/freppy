@@ -14,7 +14,7 @@ from .sheet import Schematic, escape
 
 Pin = tuple[str, str]
 # These say something about the circuit; every other message is about how it was drawn.
-CIRCUIT_RULES = {"power_pin_not_driven", "pin_not_driven", "pin_to_pin", "footprint_link_issues"}
+CIRCUIT_RULES = {"power_pin_not_driven", "pin_not_driven", "pin_to_pin"}
 
 
 @dataclass
@@ -150,6 +150,9 @@ def judge(design: Design, schematic: Schematic, root: Path) -> Verdict:
     verdict = Verdict(compare(design, schematic, names), pins=len(names), names=names, paths=paths)
     alone = {escape(circuit.shown[net]) for net, pins in _groups(design).items() if len(pins) == 1}
     for violation in erc(root):
+        # Which footprint libraries are installed says nothing about this drawing.
+        if violation.get("type") == "footprint_link_issues":
+            continue
         about_circuit = violation.get("type") in CIRCUIT_RULES or _lonely(violation, alone)
         (verdict.circuit if about_circuit else verdict.problems).append(said(violation))
     return verdict

@@ -23,7 +23,7 @@ from freppy.author.edge import (
 from freppy.author.explore import first_size
 from freppy.author.labels import _on_board
 from freppy.author.mouth import read_mouth
-from freppy.author.plan import Plan, PlanPart, size_problem
+from freppy.author.plan import Plan, PlanPart, netlist_design, size_problem
 from freppy.author.pour import copper_room
 from freppy.author.saved import read_plan
 from freppy.author.schemas import Idea, PartNeed, Rule
@@ -390,3 +390,19 @@ def test_search_router_and_copper_areas_keep_the_same_room_on_a_mill():
     mill = get_machine("mill-1-64")
     assert edge_room(mill) == copper_room(mill) == edge_limit(mill) == 0.5
     assert all(r.edge >= 0.5 for r in _rules(mill))
+
+
+async def test_a_built_part_names_its_library_symbol():
+    saved = await plan_of()
+    plan = read_plan(saved, f.MACHINE).plan
+    assert {p.ref: p.symbol for p in plan.parts}["R1"] == "Lib:R"
+    assert netlist_design(plan).part("U1").lib_id == "Lib:MCU"
+    found = await relayout(saved, f.MACHINE, toolkit=f.toolkit(), jobs=0)
+    assert found[0].design.part("R1").lib_id == "Lib:R"
+
+
+async def test_a_plan_saved_before_symbols_were_kept_still_loads():
+    saved = await plan_of()
+    for part in saved["plan"]["parts"]:
+        del part["symbol"]
+    assert netlist_design(read_plan(saved, f.MACHINE).plan).part("R1").lib_id is None

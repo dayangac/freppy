@@ -9,13 +9,14 @@ import pytest
 
 from freppy.author.symbols import symbol_dirs
 from freppy.engine.modules import Modules
+from freppy.export import write_kicad_pcb
 from freppy.export.sexpr import Raw, dump, node, nodes, parse
 from freppy.features.schematic.judge import judge, write_files
 from freppy.features.schematic.library import drawing_of
 from freppy.features.schematic.measure import measure
 from freppy.features.schematic.project import make_project, moved, unlinked
 from freppy.features.schematic.sheet import draw
-from freppy.models import Design, Pin
+from freppy.models import Board, Design, Pad, Pin, Placement
 
 from .conftest import FIXTURES, chip, design, night, plug, two
 
@@ -117,6 +118,29 @@ def test_a_slash_in_a_name_keeps_the_board_linked(tmp_path):
     (tmp_path / "b.kicad_pcb").write_text(board)
     project = make_project(made, tmp_path / "b.kicad_pcb")
     assert project.ok, project.verdict.problems + project.parity + project.changed
+
+
+def test_a_wire_link_of_a_one_layer_board_keeps_its_place(tmp_path):
+    link = two("W1", "wire link", "GND", "GND")
+    made = design(link, plug("J1", "GND", "A"), plug("J2", "GND", "A"))
+    spots = {"W1": 5, "J1": 15, "J2": 25}
+    made.board = Board(
+        outline=[[(0, 0), (30, 0), (30, 20), (0, 20)]],
+        layers=["F.Cu", "B.Cu"],
+        pads=[
+            Pad(ref=p.ref, number=q.number, net=q.net, x=spots[p.ref], y=5 + 5 * int(q.number),
+                width=1.7, height=1.7, shape="circle", drill=1, layers=["*.Cu", "*.Mask"])
+            for p in made.parts for q in p.pins
+        ],
+    )  # fmt: skip
+    for part in made.parts:
+        part.placement = Placement(x=spots[part.ref], y=10)
+        part.fields = {}
+    write_kicad_pcb(made, tmp_path / "b.kicad_pcb")
+    project = make_project(made, tmp_path / "b.kicad_pcb")
+    assert project.ok, project.verdict.problems + project.parity + project.changed
+    assert not [c for c in project.verdict.circuit if "footprint_link" not in c]
+    assert not project.schematic.own_symbols
 
 
 def test_a_changed_value_breaks_parity(tmp_path):
