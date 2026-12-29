@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
+import os
 import tempfile
 from collections.abc import AsyncIterator, Iterable
 from dataclasses import dataclass, field
@@ -46,7 +48,10 @@ class Side(Source):
 
 @dataclass
 class Loaded:
-    """`path` is a file that the checks can read; without one, `machine` has the limits."""
+    """`path` is a file that the checks can read; without one, `machine` has the limits.
+
+    `digest` tells the content of the files as they were when the design was read.
+    """
 
     name: str
     design: Design
@@ -54,6 +59,7 @@ class Loaded:
     settings: Settings = field(default_factory=Settings)
     notes: list[str] = field(default_factory=list)
     machine: Machine | None = None
+    digest: str | None = None
 
 
 def load_file(engine: Engine, path: Path, name: str) -> Loaded:
@@ -63,7 +69,25 @@ def load_file(engine: Engine, path: Path, name: str) -> Loaded:
         raise ValueError(f"{name} cannot be read: {exc}") from exc
     settings, notes = read_settings(_file_of(design, path))
     notes += [f"{name}: {w}" for w in design.warnings if w.startswith("The schematic could not")]
-    return Loaded(name, design, path, settings, notes)
+    return Loaded(name, design, path, settings, notes, digest=files_digest(design, path))
+
+
+def files_digest(design: Design, path: Path) -> str | None:
+    """The content of every file that the checks read, or None if that is not known."""
+    from ...ingest.kicad_files import project_files
+
+    if (source := _file_of(design, path)) is None:
+        return None
+    found = hashlib.sha256()
+    try:
+        for file in project_files(source) if design.format == "kicad" else [source]:
+            # The folder does not matter, so a copy from git finds the result of the file itself.
+            name = Path(os.path.relpath(file, source.parent)).as_posix()
+            content = hashlib.sha256(file.read_bytes()).hexdigest()
+            found.update(f"{name}\0{content}\0".encode())
+    except OSError:
+        return None
+    return found.hexdigest()
 
 
 def _file_of(design: Design, path: Path) -> Path | None:

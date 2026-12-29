@@ -83,6 +83,40 @@ def top_of(folder: Path) -> Path:
     return Path(_git(folder, "rev-parse", "--show-toplevel").decode().rstrip("\n"))
 
 
+def files_at(top: Path, commit: str) -> dict[str, str]:
+    """The plain files of a commit, each with the id of its content."""
+    listed = _git(top, "ls-tree", "-r", "-z", "--full-tree", commit)
+    return _entries(listed, ("100644", "100755"), 2)
+
+
+def files_now(top: Path) -> dict[str, str]:
+    """What git holds or would add now, links too. Files that git does not hold have no id."""
+    found = _entries(_git(top, "ls-files", "-s", "-z"), ("100644", "100755", "120000"), 1)
+    others = _git(top, "ls-files", "-z", "--others", "--exclude-standard")
+    return found | {n: "" for n in others.decode("utf-8", "surrogateescape").split("\0") if n}
+
+
+def _entries(listed: bytes, modes: tuple[str, ...], at: int) -> dict[str, str]:
+    out = {}
+    for line in listed.decode("utf-8", "surrogateescape").split("\0"):
+        head, _, name = line.partition("\t")
+        fields, parts = head.split(), PurePosixPath(name).parts
+        if fields and fields[0] in modes and not name.startswith("/") and ".." not in parts:
+            out[name] = fields[at]
+    return out
+
+
+def blob(top: Path, name: str) -> bytes:
+    return _git(top, "show", "--no-textconv", "--no-ext-diff", name)
+
+
+def exists_at(path: Path, revision: str) -> bool:
+    root, inside = _place(path)
+    commit = commit_of(root, revision)
+    listed = _git(root, "ls-tree", "-z", "--full-tree", commit, "--", inside.as_posix())
+    return listed.startswith((b"100644 blob", b"100755 blob"))
+
+
 def read_file(path: Path, revision: str) -> bytes:
     """One file as it was at a revision."""
     root, inside = _place(path)
