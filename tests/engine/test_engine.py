@@ -353,6 +353,28 @@ async def test_link_swapped_after_creation_is_refused(bench, tmp_path_factory):
     assert "load" not in bench.world.counts
 
 
+@pytest.mark.parametrize("suffix", [".kicad_pcb", ".kicad_sch", ".kicad_dru"])
+def test_the_other_files_of_a_design_cannot_be_links_out(tmp_path, suffix):
+    outside, root = tmp_path / f"secret{suffix}", tmp_path / "ws"
+    outside.write_text(f"({suffix[1:]})")
+    (root / "p").mkdir(parents=True)
+    (root / "p" / "p.kicad_pro").write_text("{}")
+    (root / "p" / f"p{suffix}").symlink_to(outside)
+    engine = Engine(root)
+    for named in ("p/p.kicad_pro", "p"):
+        with pytest.raises(ValueError, match="link out of the workspace"):
+            engine.resolve_design(named)
+    assert engine.resolve_design("p/p.kicad_pro", confine=False).name == "p.kicad_pro"
+
+
+def test_links_inside_the_workspace_still_work(tmp_path):
+    (tmp_path / "p").mkdir()
+    (tmp_path / "board.kicad_pcb").write_text("(kicad_pcb)")
+    (tmp_path / "p" / "p.kicad_pro").write_text("{}")
+    (tmp_path / "p" / "p.kicad_pcb").symlink_to(tmp_path / "board.kicad_pcb")
+    assert Engine(tmp_path).resolve_design("p/p.kicad_pro").name == "p.kicad_pro"
+
+
 @pytest.mark.parametrize("bad", ["../../etc", "nope", "20260101-000000-abcdef", ""])
 def test_unknown_run_ids(bench, bad):
     with pytest.raises(NotFound):

@@ -58,8 +58,9 @@ class Worker(Protocol):
 # freppy.export:  new_erc(source: Path, folder: Path) -> list[Finding]               (ERC messages that only the patched sheets have)
 # freppy.machine: get_machine(name: str) -> Machine; list_machines(); check_machine(design, machine) -> list[Finding]
 # freppy.route:   route(design: Design, machine: Machine, *, seed=0, timeout=60, nets: list[str] | None = None,
-#                       jumpers=False, widths: dict[str, float] | None = None, bodies=()) -> RouteResult
-#                       (jumpers: wire links on one layer; bodies: boxes that parts cover, no link ends there; widths: smallest track per net in mm; planes need a refill and a new check)
+#                       jumpers=False, widths: dict[str, float] | None = None, bodies=(),
+#                       own_gaps: dict[(ref, pin), mm] | None = None) -> RouteResult
+#                       (jumpers: wire links on one layer; bodies: boxes that parts cover, no link ends there; widths: smallest track per net in mm; own_gaps: pads that ask for more room than the machine; planes need a refill and a new check)
 # freppy.author:  build(spec, machine, worker, *, candidates=1, on_event=None, on_candidate=None, seed=0, jobs=None,
 #                       max_calls=40, max_cost_usd=None, tries=3, layout_rounds=2,
 #                       toolkit=None, cache=None, stop=..., outline=None, layers=None, on_plan=None)

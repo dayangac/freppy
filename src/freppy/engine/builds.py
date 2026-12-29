@@ -395,9 +395,17 @@ class Builder(Jobs[Build]):
         ctx.log("Checking the best board with KiCad DRC")
         return await self._judge(ctx, found, machine), None
 
+    def machine_of(self, build_id: str, design: Design) -> Machine:
+        """The limits by which a layout of this build is judged."""
+        config = self._store(build_id).load_run(full=False).config
+        return self._limits(self.check_shape(config), design)
+
     def _as_built(self, machine: Machine, best: Candidate) -> Machine:
+        return self._limits(machine, best.design)
+
+    def _limits(self, machine: Machine, design: Design | None) -> Machine:
         """The description can ask for more layers than the profile has."""
-        copper = _copper_layers(best.design.board) if best.design else 0
+        copper = _copper_layers(design.board) if design else 0
         if copper <= machine.max_layers:
             return machine
         return self.modules.with_layers(machine, copper)
@@ -459,6 +467,8 @@ class Builder(Jobs[Build]):
         """Why KiCad would not accept a board, and everything it said."""
         if candidate.unrouted:
             return [f"{len(candidate.unrouted)} connections are not routed"], []
+        # A folder of this build, named after the candidate.
+        shutil.rmtree(path.parent, ignore_errors=True)
         try:
             findings, _ = await asyncio.to_thread(
                 export_and_check, self.modules, candidate.design, path, machine

@@ -45,7 +45,7 @@ def export(
     project: Path | None = None,
     original: Design | None = None,
 ) -> list[str]:
-    """Export a design into a fresh folder and fill its zones. Returns the exporter's notes.
+    """Export a design into a new or empty folder and fill its zones. Returns the exporter's notes.
 
     With `original`, the design as it was loaded, only the differences are patched into a copy of
     its board file. Without it the whole board is written anew.
@@ -53,8 +53,10 @@ def export(
     The settings of `project`, a KiCad file, outrank the machine, and its libraries are put
     beside the board.
     """
-    shutil.rmtree(path.parent, ignore_errors=True)
-    path.parent.mkdir(parents=True)
+    folder = path.parent
+    if folder.exists() and any(folder.iterdir()):
+        raise FileExistsError(f"{folder.resolve()} already holds files; export needs a new folder")
+    folder.mkdir(parents=True, exist_ok=True)
     raw = path.with_name("unfilled.kicad_pcb") if original or design.board.zones else path
     rules = _project_rules(project) if project else []
     if project:

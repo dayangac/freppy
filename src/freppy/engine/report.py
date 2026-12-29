@@ -321,6 +321,9 @@ def _remaining(run: Run) -> str:
     return f"{text}, {who} only the model says so"
 
 
+HIDING = {f"{tool}_{what}" for tool in ("drc", "erc") for what in ("rules_off", "excluded")}
+
+
 def headline(run: Run) -> str:
     """The result, which must not suggest that more was checked than really was."""
     missed = len(run.unchecked_parts)
@@ -330,6 +333,8 @@ def headline(run: Run) -> str:
         tail = ": your source design still has the faults"
     elif run.status == RunStatus.passed and not missed and not unresolved(run.findings):
         tail = ": no faults found"
+        if any(f.rule in HIDING for f in run.findings):
+            tail += ", but the project hides some KiCad findings"
     elif run.status in (RunStatus.failed, RunStatus.error):
         tail = _remaining(run)
     head += " (deep check)" if run.config.deep else " (standard check)"

@@ -7,6 +7,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ..ingest import IngestError
+from ..ingest.kicad_files import PROJECT_SUFFIXES, locate
 from ..models import (
     Design,
     EventType,
@@ -74,7 +76,23 @@ class Engine(Jobs[Run]):
             raise ValueError("design_path must be inside the workspace")
         if confine and ".freppy" in path.relative_to(self.root).parts:
             raise ValueError("design_path must be a design, not engine data")
+        if confine:
+            self._refuse_links_out(path)
         return path
+
+    def _refuse_links_out(self, path: Path) -> None:
+        """The board, schematic and rules beside a design must lie in the workspace too."""
+        try:
+            project = locate(path)
+        except IngestError:
+            return  # A folder with several designs; reading it reports that.
+        source = project.source if project else None
+        if source is None or source.is_dir():
+            return
+        for suffix in PROJECT_SUFFIXES:
+            beside = source.with_suffix(suffix)
+            if not beside.resolve().is_relative_to(self.root):
+                raise ValueError(f"{beside.name} is a link out of the workspace")
 
     def designs(self) -> list[dict[str, str]]:
         """Designs under the workspace, with paths relative to it."""

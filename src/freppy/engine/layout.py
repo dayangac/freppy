@@ -229,12 +229,17 @@ class Layout:
         # One file name for both, because KiCad may repeat it in messages.
         return self.folder / name / "board.kicad_pcb"
 
+    def _fresh(self, name: str) -> Path:
+        path = self._board(name)
+        shutil.rmtree(path.parent, ignore_errors=True)
+        return path
+
     async def _drc(self, design: Design, machine: Machine, name: str) -> Counter:
         """Violations of the board file, written the same way for both boards."""
         return await asyncio.to_thread(self._drc_sync, design, machine, name)
 
     def _refill(self, design: Design, machine: Machine) -> Design:
-        path = self._board("opened")
+        path = self._fresh("opened")
         try:
             self._opened_notes = export(
                 self.ctx.modules, design, path, machine, self._project(), self._original()
@@ -250,7 +255,7 @@ class Layout:
             found, self._notes = export_and_check(
                 self.ctx.modules,
                 design,
-                self._board(name),
+                self._fresh(name),
                 machine,
                 self._project(),
                 self._original(),
