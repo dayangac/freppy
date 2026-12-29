@@ -200,6 +200,7 @@ class _Task:
                 self.pinned[i] = True
                 self.home[i] = c.x, c.y, -math.radians(c.rotation)
                 self.allowed[i] = self.home[i, 2:]
+        self.same_turns = all(np.array_equal(a, self.allowed[0]) for a in self.allowed)
         self.fixed_refs = {p.ref for p, pin in zip(parts, self.pinned, strict=True) if pin}
 
         if isinstance(program.outline, BoardSize):
@@ -399,8 +400,11 @@ class _Task:
         for side in ("top", "bottom"):
             used = sum(
                 _area(p.courtyard) if p.courtyard and not self.boxes else 4 * b[4] * b[5]
-                for b, s, p in zip(self.body, self.sides, self.program.parts, strict=True)
-                if s == side and not p.overhang
+                for b, s, p, pin in zip(
+                    self.body, self.sides, self.program.parts, self.pinned, strict=True
+                )
+                # Fixed parts may overlap each other or the edge, so their area proves nothing.
+                if s == side and not p.overhang and not pin
             )
             if used > room > 0:
                 return (
@@ -431,11 +435,13 @@ class _Task:
     def _place(pose: np.ndarray, rows: np.ndarray) -> Boxes:
         """Boxes in part frames moved to poses; leading shapes broadcast."""
         c, s = np.cos(pose[..., 2]), np.sin(pose[..., 2])
-        x, y, u, v, a, b, r = np.moveaxis(rows, -1, 0)
-        shape = np.broadcast_shapes(c.shape, x.shape)
+        x, y, u, v, a, b, r = (rows[..., n] for n in range(7))
+        if c.shape != x.shape:
+            shape = np.broadcast_shapes(c.shape, x.shape)
+            a, b, r = (np.broadcast_to(t, shape) for t in (a, b, r))
         return Boxes(
             pose[..., 0] + c * x - s * y, pose[..., 1] + s * x + c * y, c * u - s * v, s * u + c * v,
-            *(np.broadcast_to(t, shape) for t in (a, b, r)),
+            a, b, r,
         )  # fmt: skip
 
     @staticmethod
@@ -470,7 +476,8 @@ class _Task:
         some = slice(None) if only is None else self.pairs_of[only]
         if rules_only:
             some = self.ruled_pairs
-        s, i, j, k, need = self._near(poses, some, slack)
+        centres = self._centres(poses)
+        s, i, j, k, need = self._near(poses, some, slack, centres)
         if len(k):
             one, two = poses[s, i], poses[s, j]
             g = gap(self._place(one, self.box_i[k]), self._place(two, self.box_j[k]))
@@ -483,7 +490,7 @@ class _Task:
 
         edge = self.program.edge_clearance
         if not rules_only:
-            x, y = self._centres(poses)
+            x, y = centres
             edge_room = np.full(x.shape, -math.inf)
             near = slice(None) if only is None else [only]
             edge_room[:, near] = self._edge_field(x[:, near], y[:, near])[0] + self.radius[near]
@@ -635,11 +642,11 @@ class _Task:
         x, y = self.body[:, 0], self.body[:, 1]
         return poses[..., 0] + c * x - s * y, poses[..., 1] + s * x + c * y
 
-    def _near(self, poses, some, slack):
+    def _near(self, poses, some, slack, centres):
         """Box pairs worth measuring: part circles first, then every box pair inside them."""
         pi, pj = self.pi[some], self.pj[some]
         need = self.need[some] + slack
-        x, y = self._centres(poses)
+        x, y = centres
         reach = self.radius[pi] + self.radius[pj] + need
         dx, dy = x[:, pi] - x[:, pj], y[:, pi] - y[:, pj]
         start, pair = np.nonzero(dx * dx + dy * dy < reach * reach)
@@ -659,9 +666,12 @@ class _Task:
         if self.plain:
             x0, y0, x1, y1 = self.frame
             sides = np.stack([x0 - x, x - x1, y0 - y, y - y1])
-            k = np.argmax(sides, axis=0)
-            d = np.take_along_axis(sides, k[None], axis=0)[0]
-            return d, np.array([-1.0, 1.0, 0.0, 0.0])[k], np.array([0.0, 0.0, -1.0, 1.0])[k]
+            k = sides.argmax(axis=0)
+            return (
+                sides.max(axis=0),
+                np.array([-1.0, 1.0, 0.0, 0.0])[k],
+                np.array([0.0, 0.0, -1.0, 1.0])[k],
+            )
         return self.outline.gradient(x, y)
 
     def gradient_search(self, rng: np.random.Generator, deadline: float) -> np.ndarray:
@@ -712,6 +722,10 @@ class _Task:
         return (total.reshape(-1, nets) / self.net_size)[:, self.net_id]
 
     def _nearest_turn(self, turn: np.ndarray) -> np.ndarray:
+        if self.same_turns:
+            allowed = self.allowed[0]
+            off = (turn[..., None] - allowed + math.pi) % math.tau - math.pi
+            return allowed[np.abs(off).argmin(axis=-1)]
         out = np.empty_like(turn)
         for i, allowed in enumerate(self.allowed):
             off = (turn[:, i, None] - allowed + math.pi) % math.tau - math.pi

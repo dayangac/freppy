@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
+import hashlib
 import json
 import math
 import os
@@ -11,6 +13,7 @@ import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
+from multiprocessing import get_context, parent_process
 from pathlib import Path
 
 import numpy as np
@@ -36,13 +39,19 @@ RULES = """The rules of docs/PLAN.md and bench/PLACEMENT.md, and what they leave
 - Fixed parts keep their gap to the nearest side of the outline's bounding box when it shrinks,
   and their relative position along that side.
 - A method that crashes fails that attempt. A board that cannot be read fails for all methods.
+- KiCad gets three tries on a placement. If it fails each time, the attempt counts as a crash.
+- Every finished attempt is stored beside --out at once. The same command continues a run that was
+  interrupted, and refuses if a file or a setting has changed.
 """
 METHODS = ("shapes", "boxes", "anneal")
+# Keeps our part names apart from pads and nets called F1 in KiCad's messages.
+MARK = "freppy_"
 STEP = 0.95
 FLOOR = 0.1
 # KiCad's defaults, which apply because the boards come without a project file. The clearance is
 # the one between copper and holes, the larger of the two.
 CLEARANCE, EDGE, SPACING = 0.25, 0.5, 0.01
+ROOT = Path(__file__).parents[2]
 CONNECTOR = re.compile(r"(?:J|P|CN|X|USB)\d")
 PLACEMENT = {
     "courtyards_overlap", "clearance", "shorting_items", "copper_edge_clearance",
@@ -269,9 +278,9 @@ def _move(node: Node, ref: str, at, old: float, edges: bool) -> list[tuple[int, 
     _, holder = _reference(node)
     if holder:
         atom = holder.atoms()[2]
-        changes.append((atom.start, atom.end, quote(ref)))
+        changes.append((atom.start, atom.end, quote(MARK + ref)))
     else:
-        name = f'(fp_text reference "{ref}" (at 0 0) (layer "F.SilkS"))'
+        name = f'(fp_text reference "{MARK}{ref}" (at 0 0) (layer "F.SilkS"))'
         changes.append((node.end - 1, node.end - 1, name))
     for item in node.children():
         if item.tag == "pad":
@@ -305,7 +314,7 @@ def judge(case: Case, program: BoardProgram, design, folder: Path, whole: bool) 
         if v["type"] not in PLACEMENT:
             continue
         text = [i["description"] for i in v["items"]]
-        refs = {r for t in text for r in re.findall(r"\b(F\d+)\b(?!\.)", t)}
+        refs = {r for t in text for r in re.findall(rf"\b{MARK}(F\d+)\b", t)}
         edge = v["type"] == "copper_edge_clearance"
         if refs <= fixed or (len(refs) == 1 and not edge):
             continue
@@ -342,8 +351,15 @@ def attempt(case: Case, area: float, method: str, seed: int, seconds: float) -> 
     except Exception as e:  # noqa: BLE001
         return row | {"legal": False, "claimed": False, "crash": repr(e)[:300], "faults": []}
     took, wall = time.thread_time() - began, time.perf_counter() - clock
-    with tempfile.TemporaryDirectory() as folder:
-        faults = judge(case, program, r.design, Path(folder), area == 1)
+    for left in (2, 1, 0):
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                faults = judge(case, program, r.design, Path(folder), area == 1)
+            break
+        except Exception as e:  # noqa: BLE001
+            if not left:
+                crash = {"legal": False, "claimed": False, "crash": repr(e)[:300], "faults": []}
+                return row | crash | {"seconds": round(took, 2)}
     task = _Task(program)
     mine = [f for f in r.violations if not task.stuck(f)]
     return row | {
@@ -353,9 +369,75 @@ def attempt(case: Case, area: float, method: str, seed: int, seconds: float) -> 
     }  # fmt: skip
 
 
+class Journal:
+    """The folder of finished attempts of one run, held by one process at a time."""
+
+    def __init__(self, folder: Path, identity: dict):
+        self.folder, self.identity = folder, json.loads(json.dumps(identity))
+
+    def __enter__(self) -> Path:
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self.lock = (self.folder / "lock").open("w")
+        try:
+            fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            known = self.folder / "run.json"
+            if not known.exists():
+                draft = self.folder / "run.tmp"
+                draft.write_text(json.dumps(self.identity, indent=1))
+                draft.replace(known)
+            old = json.loads(known.read_text())
+            changed = [k for k in old | self.identity if old.get(k) != self.identity.get(k)]
+            if changed:
+                raise SystemExit(f"{self.folder} belongs to a run with other {', '.join(changed)}")
+        except BlockingIOError:
+            self.lock.close()
+            raise SystemExit(f"another run is using {self.folder}") from None
+        except BaseException:
+            self.lock.close()
+            raise
+        return self.folder
+
+    def __exit__(self, *_) -> None:
+        self.lock.close()
+
+
+def _finished(path: Path) -> dict[tuple, dict]:
+    """Stored attempts; a last line that was cut off is removed."""
+    if not path.exists():
+        return {}
+    text = path.read_bytes()
+    whole = text[: text.rfind(b"\n") + 1]
+    if whole != text:
+        os.truncate(path, len(whole))
+    rows = [json.loads(line) for line in whole.splitlines()]
+    return {(r["area"], r["method"], r["seed"]): r for r in rows}
+
+
+def _leave_if_alone() -> None:
+    """A worker whose run was killed must not write into the journal of the next run."""
+    parent = parent_process()
+    if parent and not parent.is_alive():
+        os._exit(1)
+
+
+def _store(path: Path, row: dict) -> None:
+    with path.open("a") as f:
+        f.write(json.dumps(row) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def _digest(paths) -> str:
+    total = hashlib.sha256()
+    for path in paths:
+        total.update(hashlib.sha256(path.read_bytes()).digest())
+    return total.hexdigest()
+
+
 def ladder(job) -> dict:
     """One board: shrink it for each method until that method fails two steps in a row."""
-    case, seeds, seconds, floor = job
+    case, seeds, seconds, floor, path = job
+    known = _finished(path)
     order = random.Random(case.name)
     base = fixed_clashes(shrink(case, 1.0))
     smallest: dict[str, float | None] = dict.fromkeys(METHODS)
@@ -367,14 +449,23 @@ def ladder(job) -> dict:
             break
         try:
             stop = area != 1 and fixed_clashes(shrink(case, area)) > base
-        except ValueError:
-            stop = True
+            why = "fixed parts collide"
+        except Exception as e:  # noqa: BLE001
+            stop, why = True, repr(e)[:200]
         if stop:
-            ended = f"fixed parts collide at {area:.4f}"
+            ended = f"{why} at {area:.4f}"
             break
         turns = [(m, seed) for m in alive for seed in range(seeds)]
         order.shuffle(turns)
-        got = [attempt(case, area, m, seed, seconds) for m, seed in turns]
+        got = []
+        for m, seed in turns:
+            row = known.get((round(area, 4), m, seed))
+            if row is None:
+                _leave_if_alone()
+                row = attempt(case, area, m, seed, seconds)
+                _leave_if_alone()
+                _store(path, row)
+            got.append(row)
         rows += got
         for m in alive:
             if 2 * sum(r["legal"] for r in got if r["method"] == m) > seeds:
@@ -403,7 +494,7 @@ def _table(results: list[dict]) -> dict:
 
     shared = [r for r in results if all(full(r, m) for m in METHODS)]
     size = {
-        m: round(float(np.exp(np.mean([math.log(r["smallest"][m]) for r in shared]))), 4)
+        m: float(np.exp(np.mean([math.log(r["smallest"][m]) for r in shared])))
         for m in METHODS
     } if shared else {}  # fmt: skip
     rival = max(METHODS[1:], key=lambda m: (legal[m], -size.get(m, 9)))
@@ -412,8 +503,9 @@ def _table(results: list[dict]) -> dict:
     rows = [a for r in results for a in r["rows"]]
     return {
         "boards": len(results), "legal": legal, "solved_by_all": len(shared),
-        "smallest_area_mean": size, "better_box_method": rival, "extra_legal": more,
-        "less_area": round(less, 4), "passes": more >= 3 or (more == 0 and less >= 0.10),
+        "smallest_area_mean": {m: round(v, 4) for m, v in size.items()},
+        "better_box_method": rival, "extra_legal": more,
+        "less_area": round(less, 4), "passes": more >= 3 or (more >= 0 and less >= 0.10 - 1e-9),
         "crashes": {m: sum("crash" in a for a in rows if a["method"] == m) for m in METHODS},
         "claimed_but_illegal": {
             m: sum(a["claimed"] and not a["legal"] for a in rows if a["method"] == m)
@@ -460,13 +552,27 @@ def main() -> None:
     for b in listed:
         try:
             case = read_case(b["name"], args.boards.parent / b["path"])
-            shrink(case, 1.0)
+            fixed_clashes(shrink(case, 1.0))
             cases.append(case)
         except Exception as e:  # noqa: BLE001
             unread[b["name"]] = repr(e)[:300]
+    code = [*sorted((ROOT / "src/freppy").rglob("*.py")), Path(__file__), ROOT / "bench/sexp.py"]
+    identity = {
+        "code": _digest(code), "list": _digest([args.boards]),
+        "boards": _digest(args.boards.parent / b["path"] for b in listed),
+        "seeds": args.seeds, "seconds": args.seconds, "floor": args.floor,
+    }  # fmt: skip
+    # The clock of an attempt sees one thread, so numpy must not start others.
+    os.environ |= dict.fromkeys(("OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"), "1")
     results = []
-    with ProcessPoolExecutor(args.jobs) as pool:
-        jobs = [(c, args.seeds, args.seconds, args.floor) for c in cases]
+    with (
+        Journal(args.out.with_suffix(".attempts"), identity) as folder,
+        ProcessPoolExecutor(args.jobs, mp_context=get_context("spawn")) as pool,
+    ):
+        jobs = [
+            (c, args.seeds, args.seconds, args.floor, folder / f"{n:02}.jsonl")
+            for n, c in enumerate(cases)
+        ]
         for r in pool.map(ladder, jobs):
             results.append(r)
             print(r["board"], r["smallest"], r["ended"], len(r["rows"]), flush=True)

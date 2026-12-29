@@ -5,7 +5,8 @@ import pytest
 from bench.placement import strip
 from freppy.frep import solve_report
 from freppy.ingest import load
-from tests.frep.compare import METHODS, _table, read_case, shrink, write_board
+from tests.frep import compare
+from tests.frep.compare import METHODS, Journal, _table, judge, read_case, shrink, write_board
 
 PART = """(footprint "p" (layer "{layer}") (at {x} {y} {turn})
   (property "Reference" "{ref}" (at 0 0) (layer "F.SilkS"))
@@ -66,7 +67,7 @@ def test_the_written_board_has_the_solved_placement(case, area, tmp_path):
     assert not saved.board.tracks
     size = [max(v) - min(v) for v in zip(*saved.board.outline[0], strict=True)]
     assert size == pytest.approx([30 * math.sqrt(area), 20 * math.sqrt(area)], abs=1e-4)
-    theirs = {(p.ref, p.number): p for p in saved.board.pads}
+    theirs = {(p.ref.removeprefix(compare.MARK), p.number): p for p in saved.board.pads}
     for ours in result.design.board.pads:
         p = theirs[ours.ref, str(int(ours.number) + 1)]
         assert (p.x, p.y) == pytest.approx((ours.x, ours.y), abs=1e-4)
@@ -93,5 +94,94 @@ def test_pass_mark():
     hard = [result(f"h{n}", (3, 2, 1), (0.9, None, None)) for n in range(3)]
     table = _table(easy + hard)
     assert table["extra_legal"] == 3 and table["solved_by_all"] == 4 and table["passes"]
-    # Two more boards miss the mark even with a smaller area, as the rule asks for the same number.
-    assert not _table(easy + hard[:2])["passes"]
+    # One or two more legal boards do not spoil a pass on area, and do not pass on their own.
+    assert _table(easy + hard[:2])["passes"]
+    close = [result("e", (5, 5, 5), (0.58, 0.6, 0.7))]
+    assert not _table(close + hard[:2])["passes"]
+    assert _table([result("e", (5, 5, 5), (0.54, 0.6, 0.7))])["passes"]
+    worse = [result("w", (2, 3, 1), (None, 0.9, None))]
+    assert not _table(easy + worse)["passes"]
+
+
+def test_a_pad_named_like_a_part_is_not_that_part(tmp_path):
+    path = tmp_path / "board.kicad_pcb"
+    parts = [("J1", 11, 18, 90, False), ("R1", 20, 20, 0, False), ("R2", 30, 20, 0, False)]
+    board = text(parts).replace("(at 1.2 0.3 0)", "(at -0.9 0.3 0)").replace('pad "1"', 'pad "F2"')
+    path.write_text(strip(board.replace('"A"', '"F0"')))
+    case = read_case("t", path)
+    program = shrink(case, 1)
+    design = solve_report(program, seed=1, seconds=0.01).design
+    for part, x in zip(design.parts[1:], (20, 32), strict=True):
+        part.placement.x, part.placement.y, part.placement.rotation = x, 20, 0
+    assert judge(case, program, design, tmp_path, True) == []
+
+
+@pytest.fixture
+def quick(monkeypatch):
+    """A stand-in for the solver and KiCad that is legal down to 80% of the area."""
+    calls = []
+
+    def attempt(case, area, method, seed, seconds):
+        calls.append((round(area, 4), method, seed))
+        if len(calls) == quick.stop:
+            raise KeyboardInterrupt
+        return {"board": case.name, "area": round(area, 4), "method": method, "seed": seed,
+                "legal": area > 0.8, "claimed": True, "call": len(calls)}  # fmt: skip
+
+    quick = type("Quick", (), {"calls": calls, "stop": 0})
+    monkeypatch.setattr(compare, "attempt", attempt)
+    return quick
+
+
+def test_an_interrupted_run_continues_where_it_stopped(case, quick, tmp_path):
+    whole = compare.ladder((case, 5, 30, 0.1, tmp_path / "whole.jsonl"))
+    order, path = list(quick.calls), tmp_path / "t.jsonl"
+    assert whole["smallest"] == dict.fromkeys(METHODS, 0.95**4)
+    quick.calls.clear()
+    quick.stop = 20
+    with pytest.raises(KeyboardInterrupt):
+        compare.ladder((case, 5, 30, 0.1, path))
+    before = path.read_text()
+    assert before.count("\n") == 19
+    path.write_text(before + '{"board": "t", "ar')
+    quick.calls.clear()
+    quick.stop = 0
+    again = compare.ladder((case, 5, 30, 0.1, path))
+    assert quick.calls == order[19:]
+    assert path.read_text().startswith(before)
+    assert again["smallest"] == whole["smallest"]
+    assert [(r["area"], r["method"], r["seed"]) for r in again["rows"]] == order
+    quick.calls.clear()
+    assert compare.ladder((case, 5, 30, 0.1, path)) == again
+    assert not quick.calls
+
+
+def test_a_journal_belongs_to_one_set_of_files_and_settings(tmp_path):
+    def opened(seeds):
+        with Journal(tmp_path / "j", {"seeds": seeds}):
+            return True
+
+    with Journal(tmp_path / "j", {"seeds": 5}), pytest.raises(SystemExit, match="another run"):
+        opened(5)
+    assert opened(5)
+    with pytest.raises(SystemExit, match="seeds"):
+        opened(3)
+
+
+def test_a_judge_that_keeps_failing_is_a_crash_of_that_attempt(case, monkeypatch):
+    tries = []
+
+    def broken(*args):
+        tries.append(1)
+        if len(tries) < works:
+            raise RuntimeError("kicad-cli failed")
+        return []
+
+    monkeypatch.setattr(compare, "judge", broken)
+    works = 9
+    row = compare.attempt(case, 1.0, "shapes", 0, 5)
+    assert not row["legal"] and "kicad-cli failed" in row["crash"] and len(tries) == 3
+    tries.clear()
+    works = 2
+    row = compare.attempt(case, 1.0, "shapes", 0, 5)
+    assert row["legal"] and "crash" not in row

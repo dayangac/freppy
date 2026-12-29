@@ -90,6 +90,10 @@ def _vertices_in(box: Boxes, other: Boxes):
     cx, cy = other.corners()
     each = Boxes(*(np.asarray(getattr(box, k))[..., None] for k in "xyuvabr"))
     d, gx, gy = each.gradient(cx, cy)
+    if d.ndim == 2:
+        # Much cheaper than take_along_axis on the solver's many small arrays.
+        row, best = np.arange(len(d)), d.argmin(axis=-1)
+        return tuple(t[row, best] for t in (d, gx, gy, cx, cy))
     best = np.argmin(d, axis=-1)[..., None]
     return tuple(np.take_along_axis(t, best, axis=-1)[..., 0] for t in (d, gx, gy, cx, cy))
 

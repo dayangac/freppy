@@ -184,6 +184,17 @@ def test_too_much_for_the_board_is_impossible():
     assert r.violations and all(v.message for v in r.violations)
 
 
+def test_fixed_parts_over_the_edge_or_each_other_do_not_use_up_the_board():
+    fixed = [
+        {"kind": "fixed", "part": f"J{i}", "x": x, "y": 5, "rotation": 0}
+        for i, x in enumerate((0, 0.5, 1))
+    ]
+    big = [chip(f"J{i}", body=(9, 9)) for i in range(3)]
+    p = program([*big, chip("R1")], 14, 10, constraints=fixed)
+    r = solve_report(p, seed=1)
+    assert r.legal_starts and not r.note.startswith("Impossible")
+
+
 def test_area_fits_but_shape_does_not():
     p = program([header("J1", 10)], 20, 5, starts=4)
     r = solve_report(p)
