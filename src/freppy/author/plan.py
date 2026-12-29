@@ -21,6 +21,7 @@ from ..models import (
     PartShape,
     Pin,
 )
+from .blocks import PlacedBlock, close, described, inside, port_pins, without
 from .mouth import Mouth
 from .schemas import Demand, Idea, LayoutReply, NetlistReply, Rule
 
@@ -73,6 +74,7 @@ class Plan(Model):
     outline: Outline = Outline()
     # The largest size the description allows, kept for a later layout with another edge.
     limit: tuple[float, float] | None = None
+    blocks: list[PlacedBlock] = Field(default_factory=list)
 
     def space(self) -> float:
         """Board area in mm² for a stated size or edge."""
@@ -139,7 +141,11 @@ def apply_netlist(plan: Plan, reply: NetlistReply) -> tuple[Plan, list[str]]:
     """The plan with this netlist, and every mistake in it."""
     errors: list[str] = []
     values = {}
+    blocks, held = {b.ref: b for b in plan.blocks}, inside(plan.blocks)
     for item in reply.values:
+        if item.ref in held or item.ref in blocks:
+            errors.append(f"values: {item.ref} belongs to a block, so its value is fixed")
+            continue
         if plan.part(item.ref) is None:
             errors.append(f"values: there is no part {item.ref!r}")
         values[item.ref] = item.value
@@ -147,12 +153,21 @@ def apply_netlist(plan: Plan, reply: NetlistReply) -> tuple[Plan, list[str]]:
     index = {p.ref: p for p in parts}
     owner: dict[tuple[str, str], str] = {}
     nets: dict[str, list[tuple[str, str]]] = defaultdict(list)
+
+    def resolve(text: str) -> tuple[list[tuple[str, str]], str]:
+        ref, _, name = text.strip().partition(".")
+        if ref in blocks:
+            return port_pins(blocks[ref], name)
+        if ref in held:
+            return [], f"{text!r}: {ref} is inside {held[ref]}, so join a port of {held[ref]} instead"
+        return resolve_pin(index, text)
+
     for net in reply.nets:
         if not NET.fullmatch(net.name):
             errors.append(f"net {net.name!r}: use 1 to 40 letters, digits or _ + - . / ~")
             continue
         for text in net.pins:
-            pins, problem = resolve_pin(index, text)
+            pins, problem = resolve(text)
             if problem:
                 errors.append(f"net {net.name}: {problem}")
             for pin in pins:
@@ -162,7 +177,7 @@ def apply_netlist(plan: Plan, reply: NetlistReply) -> tuple[Plan, list[str]]:
                     nets[net.name].append(pin)
     unused = []
     for text in reply.no_connect:
-        pins, problem = resolve_pin(index, text)
+        pins, problem = resolve(text)
         if problem:
             errors.append(f"no_connect: {problem}")
         for pin in pins:
@@ -170,6 +185,7 @@ def apply_netlist(plan: Plan, reply: NetlistReply) -> tuple[Plan, list[str]]:
                 errors.append(f"{pin[0]}.{pin[1]} is on net {owner[pin]} and also in no_connect")
             elif pin not in unused:
                 unused.append(pin)
+    errors += close(plan.blocks, owner, nets, unused)
     for part in parts:
         for group in part.joined:
             if len({owner.get((part.ref, n)) for n in group}) > 1:
@@ -249,10 +265,10 @@ def describe(plan: Plan, nets: bool = True) -> dict:
                 for n in p.numbers
             },
         }
-        for p in plan.parts
+        for p in (plan.parts if nets else without(plan.parts, plan.blocks))
     ]
     if not nets:
-        return {"parts": listed}
+        return {"parts": listed, **({"blocks": described(plan.blocks)} if plan.blocks else {})}
     return {
         "parts": listed,
         "nets": {

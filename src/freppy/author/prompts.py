@@ -46,7 +46,7 @@ def machine_text(machine: Machine, open_layers: bool = False) -> str:
     )
 
 
-def spec(text: str, machine: Machine, open_layers: bool = False) -> str:
+def spec(text: str, machine: Machine, open_layers: bool = False, blocks: str = "") -> str:
     return f"""Turn this board description into requirements and a parts list.
 
 {data("description", text)}
@@ -87,7 +87,7 @@ symbols are named R, C, C_Polarized, L, LED, D, D_Schottky, Conn_01x02, Conn_01x
 SW_Push.
 - footprint_queries search KiCad footprints, for example "R_0603_1608Metric", "LED_0805_2012Metric", \
 "PinHeader_1x03_P2.54mm_Vertical". Leave it empty for an integrated circuit whose symbol carries \
-its own footprint."""
+its own footprint.""" + (f"\n\n{blocks}" if blocks else "")
 
 
 def pick(found: list[dict]) -> str:
@@ -105,10 +105,23 @@ value.
 - If nothing fits, answer -1 and give new search words. Never pick a wrong part to fill a gap."""
 
 
+BLOCKS_IN_NETLIST = """
+- blocks in the parts data are finished circuits that were checked before. Join them by their ports, \
+such as `B1.VOUT`, like the pins of a part. Every port that may not stay open must be in a net. Leave \
+an unused open port out; it needs no entry in no_connect.
+- What is inside a block cannot be changed and is not listed. It has its own capacitors, resistors \
+and protection, so do not add those again.
+- If a block does not fit, replace it with `blocks` or drop it with remove_parts: ["B1"], and add the \
+parts you need instead.
+"""
+
+
 def netlist(
     text: str, spec_reply: dict, circuit: dict, notes: list[str], facts: dict | None = None
 ) -> str:
     extra = f"\nPoints to settle:\n{data('points', notes)}\n" if notes else ""
+    if circuit.get("blocks"):
+        extra += BLOCKS_IN_NETLIST
     return f"""Write the netlist for this board.
 
 {data("description", text)}

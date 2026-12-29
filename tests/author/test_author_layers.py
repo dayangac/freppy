@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import math
 
+import author_fakes as f
 import pytest
 
+from freppy.author import build
+from freppy.author.ampacity import thin_copper, widths_for
 from freppy.author.copper import compare, planes_of, wrong_layers
 from freppy.author.edge import size_of, with_edge
 from freppy.author.errors import finding
@@ -29,6 +32,7 @@ from freppy.models import (
     Via,
     Zone,
 )
+from freppy.review import FakeWorker
 from freppy.route import verify
 
 FAB = get_machine("jlcpcb-2layer")
@@ -244,3 +248,70 @@ def test_a_board_without_the_chosen_layers_is_an_error():
     assert wrong_layers(with_(vias=[via]), one)
     back = Track(net="A", x1=1, y1=1, x2=2, y2=1, width=0.2, layer="B.Cu")
     assert wrong_layers(with_(tracks=[back]), one)
+
+
+async def test_a_circuit_that_one_layer_cannot_carry_says_so():
+    def route(design, machine, **more):
+        done = f.route(design, machine)
+        if machine.max_layers == 1:
+            node = design.nets[0].nodes
+            lost = [("GND", node[0], node[1])]
+            return done.model_copy(update={"complete": False, "unrouted": lost})
+        return done
+
+    worker = FakeWorker(f.replies())
+    found = await build(f.SPEC_TEXT, f.MACHINE, worker, jobs=0, layers=1, layout_rounds=1,
+                        toolkit=f.toolkit(route=route))  # fmt: skip
+    said = [x for x in found[0].findings if x.rule == "author.one-layer"]
+    assert len(said) == 1 and "one copper layer" in said[0].title
+    assert "GND" in said[0].detail and "On two layers it could be laid out" in said[0].detail
+    assert "The board does not meet" not in found[0].lost_because
+
+
+async def test_a_circuit_that_works_on_one_layer_says_nothing():
+    found = await build(f.SPEC_TEXT, f.MACHINE, FakeWorker(f.replies()), jobs=0, layers=1,
+                        toolkit=f.toolkit())  # fmt: skip
+    assert found[0].legal and not [x for x in found[0].findings if x.rule == "author.one-layer"]
+
+
+def heavy_board(amps, *pads):
+    refs = [p.ref for p in pads]
+    plan = Plan(title="t", parts=[part(r, (0, 0)) for r in refs],
+                nets={"GND": [(r, "1") for r in refs]}, currents={"GND": amps})  # fmt: skip
+    parts = [Part(ref=r, value="", pins=[Pin(number="1", net="GND")]) for r in refs]
+    board = Board(outline=[[(0, 0), (30, 0), (30, 14), (0, 14)]], pads=list(pads))
+    design = Design(name="t", format="kicad", source="t", parts=parts, board=board, nets=[])
+    machine = with_layers(FAB, 4)
+    done, joined = add_planes(plan, design, machine, widths_for(plan, machine))
+    return plan, set_planes(done), machine, joined
+
+
+def terminal(ref, x):
+    return Pad(ref=ref, number="1", net="GND", x=x, y=7, width=2.6, height=2.6, drill=1.3,
+               layers=["*.Cu"])  # fmt: skip
+
+
+@pytest.mark.parametrize(("amps", "solid"), [(0.3, False), (3.0, True)])
+def test_a_plane_with_a_strong_current_joins_its_pads_without_spokes(amps, solid):
+    plan, design, machine, joined = heavy_board(amps, terminal("J1", 5), terminal("J2", 25))
+    assert joined == {"GND"}
+    assert [z.solid for z in design.board.zones if z.net == "GND"] == [solid] * 2
+    assert not thin_copper(plan, design, machine, Toolkit())
+
+
+def test_spokes_of_an_inner_plane_do_not_carry_three_amps():
+    plan, design, machine, _ = heavy_board(3.0, terminal("J1", 5), terminal("J2", 25))
+    zones = [z.model_copy(update={"solid": False}) for z in design.board.zones]
+    weak = design.model_copy(update={"board": design.board.model_copy(update={"zones": zones})})
+    assert [f.rule for f in thin_copper(plan, weak, machine, Toolkit())] == ["author.thin-copper"]
+
+
+def test_a_small_pad_reaches_its_plane_by_a_short_neck_or_not_at_all():
+    pin = Pad(ref="U1", number="1", net="GND", x=15, y=7, width=0.3, height=1.4, layers=["F.Cu"])
+    plan, design, machine, joined = heavy_board(2.0, terminal("J1", 4), pin)
+    assert joined == {"GND"}
+    assert not thin_copper(plan, design, machine, Toolkit())
+    wall = [pin.model_copy(update={"ref": f"R{n}", "net": "A", "x": 15 + dx, "width": 2.2, "height": 5.6})
+            for n, dx in enumerate((-1.5, 1.5))]  # fmt: skip
+    _, design, _, joined = heavy_board(2.0, terminal("J1", 4), pin, *wall)
+    assert not joined

@@ -36,6 +36,19 @@ class PartNeed(Model):
     )  # fmt: skip
 
 
+class BlockParam(Model):
+    name: Short
+    value: float
+
+
+class BlockUse(Model):
+    """A ready block from the list, put on the board as B1, B2 and so on."""
+
+    ref: str = Field(pattern=r"^B[1-9]\d?$", description="B1, B2 and so on")
+    block: Short = Field(description="Name from the list of blocks")
+    params: list[BlockParam] = Field(default_factory=list, max_length=8)
+
+
 class SpecReply(Model):
     title: Short
     requirements: list[Text] = Field(min_length=1, max_length=30)
@@ -65,6 +78,30 @@ class SpecReply(Model):
         0, description="Copper layers the description asks for, 0 if it does not say"
     )
     parts: list[PartNeed] = Field(max_length=60)
+
+
+class SpecWithBlocks(SpecReply):
+    blocks: list[BlockUse] = Field(max_length=12, description="Blocks from the list to use")
+
+
+class Supply(Model):
+    """A supply as the user approved it. Its net must carry at least these amps."""
+
+    name: Text = ""
+    refs: list[Ref] = Field(max_length=60)
+    volts: float | None = Field(None, ge=-1000, le=1000)
+    amps: float = Field(ge=0, le=1000)
+
+
+class Approved(Model):
+    """The first step as the user approved it, so that no model is asked for it again."""
+
+    spec: SpecReply
+    supplies: list[Supply] = Field(default_factory=list, max_length=60)
+
+
+class ApprovedWithBlocks(Approved):
+    spec: SpecWithBlocks
 
 
 class Pick(Model):
@@ -112,6 +149,13 @@ class NetlistReply(Model):
     add_parts: list[PartNeed] = Field(max_length=20, description="Parts the circuit still needs")
     remove_parts: list[Ref] = Field(max_length=20)
     notes: list[Text] = Field(max_length=20)
+
+
+class NetlistWithBlocks(NetlistReply):
+    blocks: list[BlockUse] = Field(
+        max_length=12,
+        description="Only to add a block, or to replace the block of the same ref; usually empty",
+    )
 
 
 class Rule(Model):

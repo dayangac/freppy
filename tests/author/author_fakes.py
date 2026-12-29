@@ -172,6 +172,10 @@ async def no_facts(design, worker, cache):
     return {}
 
 
+def no_gaps(source):
+    return {}
+
+
 def toolkit(**changes):
     base = {
         "search_symbols": search_symbols,
@@ -187,6 +191,7 @@ def toolkit(**changes):
         "gather_facts": no_facts,
         "facts_notes": nothing,
         "find_mouth": nothing_there,
+        "find_gaps": no_gaps,
         "silkscreen": nothing,
         "fill": fill_nothing,
         "pairs": pairs,

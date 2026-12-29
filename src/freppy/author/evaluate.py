@@ -8,6 +8,7 @@ from . import copper
 from .ampacity import route_wide, thin_copper, widths_for
 from .edge import body, centred, fit, nearest_pad, slide
 from .errors import finding
+from .gaps import crowded, own_gaps
 from .labels import label, under_parts
 from .plan import Plan
 from .planes import add_planes, set_planes, split_planes
@@ -109,6 +110,8 @@ def _evaluate(
         near = min(plan.outline.margin, nearest_pad(placed))
         limits = machine.model_copy(update={"edge_clearance": max(edge_room(machine), near)})
     options: dict = {"seed": job.variant.seed, "timeout": ROUTE_SECONDS}
+    if gaps := own_gaps(plan, machine, toolkit.find_gaps):
+        options["own_gaps"] = gaps
     joined: set[str] = set()
     if machine.max_layers == 1:
         covered = [body(plan.part(p.ref), p.placement) for p in placed.parts]
@@ -179,6 +182,7 @@ def judge(plan: Plan, design: Design, machine: Machine, toolkit: Toolkit) -> lis
     return [
         *copper.compare(plan, design, toolkit.pairs),
         *copper.wrong_layers(design, machine),
+        *crowded(design, own_gaps(plan, machine, toolkit.find_gaps), toolkit.pairs),
         # The field sees no wires; `compare` proves that the links join these nets.
         *(
             f for f in toolkit.field_check(design, machine)

@@ -22,6 +22,8 @@ from .toolkit import Toolkit
 LIGHT_AMPS = 0.1
 # The longest narrow piece between a small pad and copper of full width.
 NECK_MM = 2.0
+# Inner copper is usually half as thick, and no machine file says otherwise.
+INNER_PART = 0.5
 _SIGNAL = ("input", "tri_state", "open_collector", "no_connect", "free")
 
 
@@ -42,6 +44,12 @@ def widths_for(plan: Plan, machine: Machine) -> dict[str, float]:
         net: math.ceil(max(machine.min_track, width_for(amps, machine.copper_um)) * 100) / 100
         for net, amps in net_amps(plan).items()
     }
+
+
+def inner_width(width: float, machine: Machine) -> float:
+    """The width of inner copper that carries as much as an outer track of this width."""
+    amps = carries(width, machine.copper_um)
+    return width_for(amps, machine.copper_um * INNER_PART, outer=False)
 
 
 def is_light(plan: Plan, net: str, ref: str, pin: str) -> bool:
@@ -266,7 +274,7 @@ class _Net:
             return
         grid = ground.grid
         if layer in INNER:
-            width = width_for(carries(width, self.machine.copper_um), self.machine.copper_um, False)
+            width = inner_width(width, self.machine)
         if loops := area.filled.get(layer, []):
             field = grid.far()
             for loop in loops:

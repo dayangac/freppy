@@ -7,12 +7,12 @@ import numpy as np
 from ..checks.names import is_ground, supply
 from ..machine.current import drill_for
 from ..models import Design, Machine, Track, Via, Zone
-from .ampacity import is_light
+from .ampacity import NECK_MM, inner_width, is_light
 from .copper import INNER, planes_of
 from .errors import finding
 from .plan import Plan
 from .pour import Ground, inset
-from .raster import FAR, STEP, pieces_of
+from .raster import FAR, SPOKE, STEP, pieces_of
 
 STACK = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
 WIDTH = 0.3
@@ -102,12 +102,17 @@ def add_planes(
             target = max(WIDTH, 0 if light else need_mm)
             wide = round(max(machine.min_track, min(target, pad.width, pad.height)), 3)
             need = wide / 2 + fields.clear
+            thin = not light and wide < need_mm
+            reach = min(REACH, NECK_MM + min(pad.width, pad.height) / 2) if thin else REACH
             near = [
                 v for v in vias
-                if v.net == net and math.dist(at, (v.x, v.y)) <= SHARE + max(pad.width, pad.height) / 2
+                if v.net == net
+                and math.dist(at, (v.x, v.y)) <= min(reach, SHARE + max(pad.width, pad.height) / 2)
                 and fields.room(net, layer, at, (v.x, v.y)) >= need
             ]  # fmt: skip
-            spot = (near[0].x, near[0].y) if near else _spot(fields, net, layer, at, half, need, vias)
+            spot = (near[0].x, near[0].y) if near else _spot(
+                fields, net, layer, at, half, need, vias, reach
+            )
             if spot is None:
                 done.discard(net)
                 continue
@@ -122,7 +127,13 @@ def add_planes(
     loop = [(float(x), float(y)) for x, y in board.outline[0]]
     # The solid fill only tells the router what the planes join; KiCad fills them properly later.
     zones = [
-        Zone(net=net, layers=[layer], polygon=loop, filled={layer: [loop]})
+        Zone(
+            net=net,
+            layers=[layer],
+            polygon=loop,
+            filled={layer: [loop]},
+            solid=net in widths and inner_width(widths[net], machine) > 4 * SPOKE,
+        )
         for net, layer in zip(nets, INNER, strict=True)
     ]
     changed = {
@@ -132,11 +143,12 @@ def add_planes(
     return placed.model_copy(update={"board": board.model_copy(update=changed)}), done
 
 
-def _spot(fields: _Fields, net: str, layer: str, at, half: float, need: float, vias: list[Via]):
+def _spot(fields: _Fields, net: str, layer: str, at, half: float, need: float, vias: list[Via],
+          reach: float = REACH):  # fmt: skip
     """The nearest place for a via that a straight track reaches."""
     ground, grid = fields.ground, fields.grid
-    i0, i1 = np.searchsorted(grid.xs, (at[0] - REACH, at[0] + REACH))
-    j0, j1 = np.searchsorted(grid.ys, (at[1] - REACH, at[1] + REACH))
+    i0, i1 = np.searchsorted(grid.xs, (at[0] - reach, at[0] + reach))
+    j0, j1 = np.searchsorted(grid.ys, (at[1] - reach, at[1] + reach))
     x, y = np.meshgrid(grid.xs[i0:i1], grid.ys[j0:j1])
     part = np.s_[j0:j1, i0:i1]
     good = (
@@ -149,7 +161,7 @@ def _spot(fields: _Fields, net: str, layer: str, at, half: float, need: float, v
     away = np.where(good, np.hypot(x - at[0], y - at[1]), FAR * 9)
     for k in np.argsort(away, axis=None)[:400]:
         j, i = np.unravel_index(k, away.shape)
-        if away[j, i] > REACH:
+        if away[j, i] > reach:
             return None
         spot = (round(float(x[j, i]), 3), round(float(y[j, i]), 3))
         if fields.room(net, layer, at, spot) >= need:

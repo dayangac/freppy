@@ -4,6 +4,7 @@ from typing import Any
 
 from ..engine.findings import RANK, UNRESOLVED, faults, unresolved
 from ..engine.report import counts, step
+from ..ingest import NEEDS_REFILLING
 from ..models import (
     Build,
     Candidate,
@@ -408,4 +409,6 @@ def build_brief(build: Build, notes: dict[str, Any], board: Design | None) -> di
     }
     if board:
         data["board"] = design_brief(board) | {"parts_list": parts_list(board)}
+        # KiCad has filled the zones in the board file, only the stored layout has them open.
+        data["board"]["warnings"] = [w for w in board.warnings if NEEDS_REFILLING not in w][:5]
     return data

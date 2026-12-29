@@ -14,9 +14,10 @@ from ..export import ExportError
 from ..interfaces import Worker
 from ..models import Candidate, Finding, Machine, Outline, Severity, Usage
 from . import prompts
-from .ampacity import thin_copper, unknown_currents
+from .ampacity import thin_copper, unknown_currents, widths_for
+from .blocks import Blocks, with_rules
 from .caller import STOPPED, Caller
-from .circuit import choose_parts, read_spec, write_circuit
+from .circuit import check_refs, choose_parts, read_spec, write_circuit
 from .copper import planes_of
 from .edge import edge_conflict, outline_problem, size_of, stated_edge, told, with_edge
 from .errors import AuthorStop, finding
@@ -33,7 +34,7 @@ from .plan import (
     with_demands,
 )
 from .saved import SavedPlan, read_plan
-from .schemas import Idea, LayoutReply, Rule
+from .schemas import Approved, ApprovedWithBlocks, Idea, LayoutReply, Rule
 from .score import why_worse
 from .toolkit import Toolkit
 
@@ -63,6 +64,8 @@ async def build(
     outline: Outline | None = None,
     layers: int | None = None,
     on_plan: Callable[[dict[str, Any]], None] | None = None,
+    blocks: Blocks | None = None,
+    approved: dict[str, Any] | None = None,
 ) -> list[Candidate]:
     """Turn a description into boards, best first.
 
@@ -74,12 +77,22 @@ async def build(
     Datasheets and facts are kept in `cache`.
 
     `outline` and `layers` win over the description. `on_plan` gets the JSON for `relayout` as soon
-    as the circuit and its layout ideas stand, and again if new ideas are made.
+    as the circuit and its layout ideas stand, and again if new ideas are made. `blocks` offers
+    ready circuits to the model; without it nothing about them is said.
+
+    `approved` holds the first step as the user approved it, so the model is not asked for it:
+    `spec` is a SpecReply, and `supplies` lists `{name, refs, volts, amps}` that the copper must
+    carry at least. Raises ValueError if it is not valid.
     """
     run = _Build(
         spec, machine, toolkit or Toolkit(), on_event, on_candidate, candidates, seed, jobs,
-        layout_rounds, stop, cache, outline, layers, on_plan,
+        layout_rounds, stop, cache, outline, layers, on_plan, blocks,
     )  # fmt: skip
+    if approved is not None:
+        kind = Approved
+        if blocks and isinstance(first := approved.get("spec"), dict):
+            kind, approved = ApprovedWithBlocks, approved | {"spec": {"blocks": []} | first}
+        run.approved = kind.model_validate(approved)
     run.caller = Caller(
         worker, run.emit, max_calls=max_calls, max_cost_usd=max_cost_usd, tries=tries, stop=stop
     )
@@ -117,15 +130,17 @@ async def relayout(
 class _Build:
     def __init__(
         self, text, machine, toolkit, on_event, on_candidate, candidates, seed, jobs, rounds, stop,
-        cache, outline, layers, on_plan,
+        cache, outline, layers, on_plan, blocks=None,
     ) -> None:  # fmt: skip
         if candidates < 1:
             raise ValueError("candidates must be 1 or more")
         self.text: str = text
         self.machine: Machine = machine
+        self.asked: Machine = machine
         self.caller: Caller | None = None
         self.toolkit: Toolkit = toolkit
         self.on_event, self.on_candidate, self.on_plan = on_event, on_candidate, on_plan
+        self.blocks: Blocks | None = blocks
         self.candidates: int = candidates
         self.seed: int = seed
         self.jobs: int = default_jobs() if jobs is None else jobs
@@ -136,6 +151,7 @@ class _Build:
         self.layers: int | None = layers
         self.placement: list[str] = []
         self.functional: list[str] = []
+        self.approved: Approved | None = None
         self.began, self.count = time.monotonic(), 0
 
     def emit(self, kind: str, **data) -> None:
@@ -240,8 +256,14 @@ class _Build:
         self.emit("step_started", step="spec")
         if self.layers:
             self.machine = _chosen(self.toolkit, self.machine, self.layers)
-        spec = await read_spec(self.caller, self.text, self.machine, open_layers=not self.layers)
-        self.emit("requirements", **spec.model_dump(exclude={"parts"}))
+        if self.approved:
+            spec = self.approved.spec
+            check_refs(spec, self.blocks)
+        else:
+            spec = await read_spec(
+                self.caller, self.text, self.machine, open_layers=not self.layers, blocks=self.blocks
+            )
+        self.emit("requirements", **spec.model_dump(exclude={"parts", "blocks"}))
         asked = [
             finding("author.question", q[:160], q, Severity.info, key=str(n))
             for n, q in enumerate(spec.questions)
@@ -272,6 +294,9 @@ class _Build:
         self.emit("step_started", step="parts")
         parts = await choose_parts(self.caller, self.toolkit, self.machine, spec.parts, self.text)
         plan = plan.model_copy(update={"parts": parts})
+        if self.blocks and spec.blocks:
+            plan = self.blocks.insert(plan, spec.blocks, self.toolkit, self.machine)
+        parts = plan.parts
         self._must_fit(plan, asked + assumed)
         self.emit(
             "parts",
@@ -284,7 +309,8 @@ class _Build:
         self.emit("step_started", step="netlist")
         plan, standing = await write_circuit(
             self.caller, self.toolkit, self.machine, self.text, spec, plan, self.emit,
-            cache=self.cache,
+            cache=self.cache, blocks=self.blocks,
+            supplies=self.approved.supplies if self.approved else (),
         )
         self._must_fit(plan, asked + assumed)
         # Circuit rules run again on every board, so only our own findings are carried along.
@@ -379,6 +405,8 @@ class _Build:
             self.emit("step_started", step="layout", round=n)
             try:
                 ideas, unmet = (known, []) if known else await self._ideas(plan, trouble)
+                if not known:
+                    ideas = [with_rules(i, plan.blocks) for i in ideas]
             except AuthorStop:
                 # Only a stop gets here, and it keeps the boards of earlier rounds.
                 if not attempts:
@@ -420,9 +448,38 @@ class _Build:
             trouble = failures(ranked)
             self.emit("repair", round=n + 1, failures=trouble)
         notes = notes + unmet + unknown_currents(plan)
+        open_ends = [c for c in attempts if c.step == "route"]
+        if self.machine.max_layers == 1 and open_ends and not any(c.legal for c in attempts):
+            notes = [*notes, await self._one_layer(plan, ideas, len(attempts), open_ends)]
         if not errors_in(notes):
             await self._fill(plan, attempts)
         return self._finish(plan, sorted(attempts, key=_order), notes)
+
+    async def _one_layer(
+        self, plan: Plan, ideas: list[Idea], tried: int, found: list[Candidate]
+    ) -> Finding:
+        """Say that one copper layer did not carry the circuit, and whether two would."""
+        best = min(found, key=lambda c: len(c.unrouted) or 1000)
+        left = ", ".join(sorted({u[0] for u in best.unrouted})[:8])
+        text = f"The nearest of {tried} tries leaves {left or 'some nets'} open, also with wire links."
+        wide = {n: w for n, w in widths_for(plan, self.machine).items() if w > 0.3}
+        if wide:
+            nets = " and ".join(f"{n} ({w:.2f} mm)" for n, w in sorted(wide.items()))
+            text += f" The current needs wide tracks on {nets}, which leaves less room for the rest."
+        if self.asked.max_layers > 1:
+            two = self.toolkit.with_layers(self.asked, 2)
+            search = Search(plan, ideas, two, self.seed)
+            pool = Pool(plan, ideas, two, self.toolkit, self.jobs)
+            try:
+                await explore(
+                    search, pool, 16, lambda *_, **__: None, first_legal=True, stop=self.stop
+                )
+            finally:
+                pool.close()
+            if any(c.legal for c in search.results.values()):
+                text += " On two layers it could be laid out."
+        title = "No layout on one copper layer was found for this circuit"
+        return finding("author.one-layer", title, text)
 
     async def _no_room(self, plan: Plan, ideas: list[Idea], tried: list[Candidate]) -> Finding:
         """Say that the parts do not fit, what is in the way, and a size that does work."""
@@ -491,7 +548,9 @@ class _Build:
             c.findings = [*c.findings, *(f.model_copy() for f in notes)]
             if errors_in(notes):
                 c.legal, c.score, c.step = False, None, "check"
-                c.lost_because = f"The board does not meet the description: {errors_in(notes)[0].title}"
+                first = errors_in(notes)[0]
+                own = first.rule in ("author.no-room", "author.one-layer")
+                c.lost_because = ("" if own else "The board does not meet the description: ") + first.title
         best = found[0] if found[0].legal else None
         for c in found[1:]:
             if c.legal:

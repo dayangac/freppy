@@ -110,6 +110,7 @@ class Toolkit:
     gather_facts: Callable[..., Any] = field(default=_Late("freppy.review", "gather_facts"))
     facts_notes: Callable[..., list[str]] = field(default=_Late("freppy.review", "facts_notes"))
     find_mouth: Callable[..., Any] = field(default=_Late("freppy.author.mouth", "find_mouth"))
+    find_gaps: Callable[..., dict] = field(default=_Late("freppy.author.gaps", "find_gaps"))
     silkscreen: Callable[..., list] = field(default=_Late("freppy.export", "silkscreen"))
     fill: Callable[..., Design] = field(default=_Late("freppy.author.filled", "fill"))
     unjoined: Callable[..., list[str]] = _unjoined

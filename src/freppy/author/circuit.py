@@ -4,11 +4,13 @@ import asyncio
 import contextlib
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
+from ..checks.names import is_ground, supply
 from ..models import Board, Design, Finding, Machine, Placement, Severity
 from . import prompts
+from .blocks import Blocks, inside, only_in_one, without
 from .caller import Caller, Metered
 from .copper import islands
 from .errors import AuthorStop, finding
@@ -22,7 +24,17 @@ from .plan import (
     netlist_design,
     resolve_pin,
 )
-from .schemas import NetlistReply, PartNeed, Pick, PickReply, RefuteReply, SpecReply
+from .schemas import (
+    NetlistReply,
+    NetlistWithBlocks,
+    PartNeed,
+    Pick,
+    PickReply,
+    RefuteReply,
+    SpecReply,
+    SpecWithBlocks,
+    Supply,
+)
 from .sizes import forgotten, in_text, is_upper_limit, mismatch, pitch
 from .toolkit import Toolkit, place_pads
 
@@ -57,15 +69,18 @@ def _bad_refs(needs: list[PartNeed], taken: set[str]) -> list[str]:
 
 
 async def read_spec(
-    caller: Caller, text: str, machine: Machine, open_layers: bool = False
-) -> SpecReply:
+    caller: Caller, text: str, machine: Machine, open_layers: bool = False,
+    blocks: Blocks | None = None,
+) -> SpecReply:  # fmt: skip
     sizes = stated_sizes(text)
 
     def check(reply: SpecReply) -> list[str]:
         if reply.impossible:
             return []
-        errors = _bad_refs(reply.parts, set())
-        if not reply.parts:
+        uses = getattr(reply, "blocks", [])
+        errors = _bad_refs(reply.parts, {u.ref for u in uses})
+        errors += blocks.check(uses) if blocks else []
+        if not reply.parts and not uses:
             errors.append("parts is empty: list every component")
         said = [text, *reply.assumptions, *(f"{p.value}. {p.role}" for p in reply.parts)]
         errors += forgotten("\n".join(said), reply.parts)
@@ -85,7 +100,21 @@ async def read_spec(
             errors.append('size_is: the description gives this size as a limit, so use "at most"')
         return errors
 
-    return await caller.ask("spec", prompts.spec(text, machine, open_layers), SpecReply, check)
+    if blocks is None:
+        return await caller.ask("spec", prompts.spec(text, machine, open_layers), SpecReply, check)
+    prompt = prompts.spec(text, machine, open_layers, blocks.prompt(machine))
+    return await caller.ask("spec", prompt, SpecWithBlocks, check)
+
+
+def check_refs(spec: SpecReply, blocks: Blocks | None = None) -> None:
+    """Stop if an approved first step names parts twice or in a form that cannot be used."""
+    uses = getattr(spec, "blocks", [])
+    errors = _bad_refs(spec.parts, {u.ref for u in uses})
+    errors += blocks.check(uses) if blocks else []
+    if not spec.parts and not uses and not spec.impossible:
+        errors.append("it lists no parts")
+    if errors:
+        raise AuthorStop("author.spec", "The approved plan cannot be used", "; ".join(errors))
 
 
 def _mentions(text: str, size: tuple[float, float]) -> bool:
@@ -125,6 +154,8 @@ async def choose_parts(
     caller: Caller, toolkit: Toolkit, machine: Machine, needs: list[PartNeed], text: str = ""
 ) -> list[PlanPart]:
     """Real library parts for each need, with pins and pads that agree."""
+    if not needs:
+        return []
     wanted = {n.ref: n for n in needs}
     found: dict[str, tuple[list, list]] = {}
     chosen: dict[str, PlanPart] = {}
@@ -302,12 +333,17 @@ def _objections(plan: Plan, reply: RefuteReply) -> tuple[list[Finding], int]:
         if not places:
             dropped += 1
             continue
+        severity = Severity(item.severity)
+        if only_in_one(
+            plan.blocks, [(p.get("ref"), p.get("pin"), p.get("net")) for p in places]
+        ):
+            severity = Severity.warning
         kept.append(
             finding(
                 "author.refuted",
                 item.claim[:160],
                 f"{item.claim} Requirement: {item.requirement}",
-                Severity(item.severity),
+                severity,
                 key=str(len(kept)),
                 locations=places,
                 origin="review",
@@ -359,6 +395,8 @@ async def write_circuit(
     *,
     cache: Path,
     rounds: int = 3,
+    blocks: Blocks | None = None,
+    supplies: Sequence[Supply] = (),
 ) -> tuple[Plan, list[Finding]]:
     """A netlist that passes the pin rules, the circuit checks and a fresh reviewer.
 
@@ -371,8 +409,9 @@ async def write_circuit(
     standing: list[Finding] = []
     for attempt in range(1, rounds + 1):
         plan, previous = await _netlist(
-            caller, toolkit, machine, text, asked, plan, notes, previous, facts
-        )
+            caller, toolkit, machine, text, asked, plan, notes, previous, facts, blocks,
+            supplies,
+        )  # fmt: skip
         emit("netlist", attempt=attempt, **describe(plan))
         checks = [
             *toolkit.circuit_check(netlist_design(plan), plan.facts), *heat_findings(plan)
@@ -396,6 +435,7 @@ async def write_circuit(
         serious = [f for f in standing if f.severity == Severity.error]
         # A gap is a figure nobody has, so another round cannot fill it.
         useful = [f for f in standing if f.severity == Severity.warning and not f.is_gap]
+        useful = [f for f in useful if not only_in_one(plan.blocks, _places(f))]
         if not serious and (attempt > 1 or not useful):
             break
         notes = [f"{f.severity}: {f.title}. {f.detail}"[:700] for f in [*serious, *useful]]
@@ -407,7 +447,11 @@ async def write_circuit(
         finding("author.note", f"Designer's note: {n}"[:160], n, Severity.info, key=str(k))
         for k, n in enumerate(previous.notes)
     ]
-    return plan, [*standing, *facts.gaps, *said]
+    return plan, [*standing, *facts.gaps, *said, *with_supplies(plan, supplies)[1]]
+
+
+def _places(found: Finding) -> list[tuple[str | None, str | None, str | None]]:
+    return [(p.ref, p.pin, p.net) for p in found.locations if p.ref or p.net]
 
 
 class _Facts:
@@ -420,11 +464,13 @@ class _Facts:
 
     async def add(self, plan: Plan) -> Plan:
         chips = [(p.ref, p.value, p.source, p.datasheet) for p in plan.parts]
+        ready = {ref: f for b in plan.blocks for ref, f in b.facts.items()}
+        plain = plan.model_copy(update={"parts": without(plan.parts, plan.blocks)})
         if chips == self._known:
             return plan
         self._emit("step_started", step="facts")
         # Datasheets the user adds are looked for beside this path.
-        design = netlist_design(plan).model_copy(update={"source": str(self._cache / "author")})
+        design = netlist_design(plain).model_copy(update={"source": str(self._cache / "author")})
         self._cache.mkdir(parents=True, exist_ok=True)
         found = await self._toolkit.gather_facts(
             design, Metered(self._caller, "facts"), self._cache
@@ -447,18 +493,18 @@ class _Facts:
             missing=notes,
         )  # fmt: skip
         self._known = chips
-        return plan.model_copy(update={"facts": found})
+        return plan.model_copy(update={"facts": {**found, **ready}})
 
 
 MAX_FACTS = 45
 
 
-def facts_data(plan: Plan) -> dict:
+def facts_data(plan: Plan, skip: Iterable[str] = ()) -> dict:
     """Cited limits and needs of each chip, as plain data for a prompt."""
     out = {}
     for ref, facts in plan.facts.items():
         part = plan.part(ref)
-        if part is None:
+        if part is None or ref in skip:
             continue
 
         def at(number: str | None, part=part) -> str:
@@ -475,6 +521,32 @@ def facts_data(plan: Plan) -> dict:
     return out
 
 
+def with_supplies(plan: Plan, supplies: Sequence[Supply]) -> tuple[Plan, list[Finding]]:
+    """The plan with each approved current as the least its net carries, and those without a net."""
+    amps, volts, lost = dict(plan.currents), dict(plan.volts), []
+    for s in supplies:
+        near = {n for n, pins in plan.nets.items() if any(r in s.refs for r, _ in pins)}
+        near = {n for n in near if not is_ground(n)}
+        known = {n: volts.get(n) or supply(n)[1] for n in near}
+        same = [n for n, v in known.items() if v and s.volts and abs(v - s.volts) <= 0.1 * abs(v)]
+        # Without a voltage only a part with a single live net leaves no doubt.
+        found = same or (near if len(near) == 1 else [])
+        for net in found:
+            amps[net] = max(amps.get(net, 0), s.amps)
+            if s.volts:
+                volts.setdefault(net, s.volts)
+        if s.amps and not found:
+            name = s.name or ", ".join(s.refs)
+            lost.append(
+                finding(
+                    "author.supply-not-found", f"No net was found for the approved supply {name}"[:160],
+                    f"Its {s.amps:g} A were not checked against any track.", Severity.warning,
+                    key=name, is_gap=True,
+                )
+            )  # fmt: skip
+    return plan.model_copy(update={"currents": amps, "volts": volts}), lost
+
+
 async def _netlist(
     caller: Caller,
     toolkit: Toolkit,
@@ -485,6 +557,8 @@ async def _netlist(
     notes: list[str],
     previous: NetlistReply | None,
     facts: _Facts,
+    blocks: Blocks | None = None,
+    supplies: Sequence[Supply] = (),
 ) -> tuple[Plan, NetlistReply]:
     points = list(notes)
     if previous:
@@ -494,36 +568,55 @@ async def _netlist(
         current = plan
 
         def check(reply: NetlistReply, current=current) -> list[str]:
-            taken = {p.ref for p in current.parts}
-            errors = _bad_refs(reply.add_parts, taken)
+            uses, held = getattr(reply, "blocks", []), inside(current.blocks)
+            taken = {p.ref for p in current.parts} | {b.ref for b in current.blocks}
+            errors = _bad_refs(reply.add_parts, taken | {u.ref for u in uses})
             errors += [f"remove_parts: no part {r!r}" for r in reply.remove_parts if r not in taken]
-            if errors or reply.add_parts or reply.remove_parts:
+            errors += [
+                f"remove_parts: {r} is inside {held[r]}; only the whole of {held[r]} can go"
+                for r in reply.remove_parts if r in held
+            ]  # fmt: skip
+            errors += blocks.check(uses) if blocks else []
+            if errors or reply.add_parts or reply.remove_parts or uses:
                 return errors
             planned, errors = apply_netlist(current, reply)
-            return errors or missing_loads(planned)
+            if blocks and not errors:
+                planned, errors = blocks.settle(planned)
+            return errors or missing_loads(with_supplies(planned, supplies)[0])
 
         reply = await caller.ask(
             "netlist",
-            prompts.netlist(text, asked, describe(plan, nets=False), points, facts_data(plan)),
-            NetlistReply,
+            prompts.netlist(
+                text, asked, describe(plan, nets=False), points,
+                facts_data(plan, inside(plan.blocks)),
+            ),
+            NetlistWithBlocks if blocks else NetlistReply,
             check,
-        )
-        if not reply.add_parts and not reply.remove_parts:
-            return apply_netlist(plan, reply)[0], reply
+        )  # fmt: skip
+        uses = getattr(reply, "blocks", [])
+        if not reply.add_parts and not reply.remove_parts and not uses:
+            done = apply_netlist(plan, reply)[0]
+            done = blocks.settle(done)[0] if blocks else done
+            return with_supplies(done, supplies)[0], reply
         added = (
             await choose_parts(caller, toolkit, machine, reply.add_parts, text)
             if reply.add_parts
             else []
         )
         values = {v.ref: v.value for v in reply.values}
+        gone = {*reply.remove_parts, *(u.ref for u in uses)}
+        stay = [b for b in plan.blocks if b.ref not in gone]
+        gone |= {ref for ref, b in inside(plan.blocks).items() if b in gone}
         kept = [
             p.model_copy(update={"value": values.get(p.ref, p.value)})
             for p in plan.parts
-            if p.ref not in reply.remove_parts
+            if p.ref not in gone
         ]
-        if not kept + added:
+        if not kept + added and not uses:
             raise AuthorStop("author.netlist", "The netlist step removed every part")
-        plan = plan.model_copy(update={"parts": kept + added})
+        plan = plan.model_copy(update={"parts": kept + added, "blocks": stay})
+        if uses:
+            plan = blocks.insert(plan, uses, toolkit, machine)
         points.append(
             f"The parts list now has your changes (added: {[p.ref for p in added]}, removed: "
             f"{reply.remove_parts}). Your last netlist: {json.dumps(reply.model_dump()['nets'])}. "
