@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import re
 import shutil
+import struct
 import zipfile
 
 import pytest
@@ -13,6 +15,7 @@ from freppy.engine.modules import Modules
 from freppy.features.order.board import bring_models, of_file
 from freppy.features.order.files import layers_of, safe_name, table, write_files
 from freppy.features.order.makers import MAKERS, get_maker
+from freppy.features.order.model3d import read_nodes
 from freppy.features.order.proof import prove
 from freppy.features.order.ready import compare_machines
 from freppy.machine import list_machines
@@ -247,3 +250,19 @@ def test_cells_and_names_are_safe():
     assert table(("a",), [["=cmd()"], ["-5.0"], ["a\nb"]]) == "a\r\n'=cmd()\r\n-5.0\r\na b\r\n"
     assert safe_name("../../Übung 1/ä") == "bung-1"
     assert all(p.read for m in MAKERS.values() for p in m.pages)
+
+
+def test_a_part_with_an_empty_node_has_no_3d_model():
+    tree = {
+        "scenes": [{"nodes": [0]}],
+        "nodes": [
+            {"children": [1, 3, 4]},
+            {"name": "R1", "children": [2]},
+            {"mesh": 0},
+            {"name": "M1"},
+            {"name": "=>[0:1]", "mesh": 0},
+        ],
+    }
+    text = json.dumps(tree).encode()
+    head = b"glTF" + struct.pack("<II", 2, 0) + struct.pack("<I", len(text)) + b"JSON"
+    assert read_nodes(head + text) == ["R1"]

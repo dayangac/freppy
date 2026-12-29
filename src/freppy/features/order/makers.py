@@ -41,6 +41,9 @@ class Maker:
     bom_row: Callable[[int, list[Row]], list[str]]
     cpl: tuple[str, ...]
     cpl_row: Callable[[Row], list[str]]
+    # Which column holds what, to read the finished files back.
+    bom_reads: dict[str, str]
+    cpl_reads: dict[str, str]
     gerber: tuple[str, ...] = ()
     pages: tuple[Page, ...] = ()
     notes: tuple[str, ...] = ()
@@ -71,6 +74,10 @@ JLCPCB = Maker(
              "jlcpart", "jlc"),
     bom=("Comment", "Designator", "Footprint", "JLCPCB Part #"),
     bom_row=lambda i, rows: [rows[0].value, _refs(rows), rows[0].package, rows[0].number],
+    bom_reads={"refs": "Designator", "package": "Footprint", "number": "JLCPCB Part #",
+               "value": "Comment"},
+    cpl_reads={"ref": "Designator", "x": "Mid X", "y": "Mid Y", "side": "Layer",
+               "rotation": "Rotation"},
     cpl=("Designator", "Mid X", "Mid Y", "Layer", "Rotation"),
     cpl_row=lambda r: [r.ref, f"{_mm(r.x)}mm", f"{_mm(r.y)}mm", r.side.capitalize(),
                        _angle(r.rotation)],
@@ -95,6 +102,10 @@ PCBWAY = Maker(
          "Package/Footprint", "Type", "Your Instructions / Notes"),
     bom_row=lambda i, rows: [str(i), _refs(rows), str(len(rows)), "", rows[0].number,
                              rows[0].value, rows[0].package, _kind(rows[0]), ""],
+    bom_reads={"refs": "Designator", "package": "Package/Footprint", "number": "Mfg Part #",
+               "value": "Description / Value", "count": "Qty"},
+    cpl_reads={"ref": "Designator", "x": "Mid X", "y": "Mid Y", "side": "TB",
+               "rotation": "Rotation"},
     cpl=("Designator", "Footprint", "Mid X", "Mid Y", "TB", "Rotation", "Comment"),
     cpl_row=lambda r: [r.ref, r.package, f"{_mm(r.x)}mm", f"{_mm(r.y)}mm",
                        "T" if r.side == "top" else "B", _angle(r.rotation), r.value],
@@ -121,6 +132,10 @@ PLAIN = Maker(
     bom=("Reference", "Quantity", "Value", "Footprint", "Part number"),
     bom_row=lambda i, rows: [_refs(rows), str(len(rows)), rows[0].value, rows[0].package,
                              rows[0].number],
+    bom_reads={"refs": "Reference", "package": "Footprint", "number": "Part number",
+               "value": "Value", "count": "Quantity"},
+    cpl_reads={"ref": "Reference", "x": "X mm", "y": "Y mm", "side": "Side",
+               "rotation": "Rotation"},
     cpl=("Reference", "Value", "Footprint", "X mm", "Y mm", "Rotation", "Side"),
     cpl_row=lambda r: [r.ref, r.value, r.package, _mm(r.x), _mm(r.y), _angle(r.rotation), r.side],
     notes=("The column names are freppy's own, not a maker's.",),

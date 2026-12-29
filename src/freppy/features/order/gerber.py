@@ -23,6 +23,8 @@ class GerberError(ValueError):
 class Gerber:
     blobs: list[Blob] = field(default_factory=list)
     attributes: dict[str, str] = field(default_factory=dict)
+    # Part and pin that the file names for a flash, with its place.
+    pins: list[tuple[str, str, float, float]] = field(default_factory=list)
 
     @property
     def area(self) -> Area:
@@ -166,6 +168,13 @@ def _arc(a, b, centre, clockwise: bool) -> list[tuple[float, float]]:
     return [(cx + r * math.cos(t), cy + r * math.sin(t)) for t in middle] + [b]
 
 
+def _pin(word: str, now: tuple[str, str] | None) -> tuple[str, str] | None:
+    if m := re.match(r"TO\.P,([^,]*),([^,]*)", word):
+        return tuple(re.sub(r"\\u([0-9A-Fa-f]{4})", lambda u: chr(int(u[1], 16)), t)
+                     for t in m.groups())  # fmt: skip
+    return None if word in ("TD", "TD.P") else now
+
+
 def read_gerber(text: str) -> Gerber:
     """The dark image of a Gerber file in millimetres, y down like a KiCad board."""
     if len(text) > MAX_BYTES:
@@ -177,7 +186,7 @@ def read_gerber(text: str) -> Gerber:
     unit, scale = None, None
     at, tool, mode, quadrant = (0.0, 0.0), None, 1, False
     region: list[list[tuple[float, float]]] | None = None
-    ended = False
+    ended, pin = False, None
     clean = text.replace("\r", "").replace("\n", "")
     end = 0
     for m in _TOKENS.finditer(clean):
@@ -196,7 +205,9 @@ def read_gerber(text: str) -> Gerber:
                 if w.startswith("TF"):
                     name, _, value = w[3:].partition(",")
                     out.attributes[name] = value
-                elif w.startswith(("TA", "TO", "TD")) or w == "LPD":
+                elif w.startswith(("TA", "TO", "TD")):
+                    pin = _pin(w, pin)
+                elif w == "LPD":
                     continue
                 elif w == "LPC":
                     raise GerberError("cleared areas")
@@ -220,6 +231,8 @@ def read_gerber(text: str) -> Gerber:
             # KiCad hides attributes in comments when X2 is off.
             if a := re.fullmatch(r"G04 #@! TF\.(\w+),(.*)", w):
                 out.attributes[a[1]] = a[2]
+            elif w.startswith("G04 #@! T"):
+                pin = _pin(w[8:], pin)
             continue
         if not w:
             continue
@@ -298,6 +311,8 @@ def read_gerber(text: str) -> Gerber:
                     for s in _aperture(kind, sizes, macros)
                 ]
             out.blobs += [Blob(s.points + to, s.radius) for s in shapes[tool]]
+            if pin:
+                out.pins.append((*pin, *map(float, to)))
         at = to
     if not ended or end != len(clean):
         raise GerberError("the file ends early")

@@ -16,16 +16,17 @@ from ...export import fill_zones
 from ...ingest import IngestError, native_checks
 from ...machine import UnknownMachineError, get_machine, with_layers
 from ...models import Design, Finding, Machine, Model
-from .area import Area
+from .area import Area, blob
 from .board import RULES, Origin, bring_models, has_zones, read
 from .files import copper_of, layers_of, pack, safe_name, write_files
-from .gerber import read_gerber
+from .gerber import read_drill, read_gerber
+from .lists import check_parts, check_placement
 from .makers import MAKERS, Maker
 from .model3d import ModelInfo, about_model, write_model
-from .proof import Proof, prove
-from .ready import Entry, Turn, ready, turn_key, turns
+from .proof import Proof, proof_of, prove
+from .ready import Entry, Turn, ready, turn_key, turn_proof, turns
 
-VERSION = "1"
+VERSION = "2"
 KEEP = 20
 MAX_TURNS = 5000
 
@@ -213,8 +214,14 @@ class Desk:
                 files = write_files(board, filled, layers, maker, name, work, added)
             wanted = layers_of(filled, layers)
             proof, _ = prove(filled, files.gerbers, files.drills, wanted)
+            turned = turns(filled, plain.rows, maker, known)
+            out_of = files.left_out
+            proof = proof_of([
+                *proof.layers, check_parts(filled, files.parts, maker, out_of),
+                check_placement(filled, files.placement, maker, out_of, added),
+                *turn_proof(turned, maker, files.placement.name),
+            ])  # fmt: skip
             drc, why = self._drc(board)
-            turned = turns(filled, files.rows, maker, known)
             copper = copper_of(filled, layers)
             entries = ready(origin, filled, files, copper, proof, maker,
                             maker_machine(maker, layers), drc, why, turned)  # fmt: skip
@@ -238,7 +245,7 @@ class Desk:
                 FileInfo(name=files.placement.name, about="placement",
                          size=sizes[files.placement.name]),
             ]  # fmt: skip
-            keys = {r.ref: turn_key(maker.name, r) for r in files.rows}
+            keys = {r.ref: turn_key(maker.name, r) for r in plain.rows}
             (work / "keys.json").write_text(json.dumps(keys), encoding="utf-8")
             (work / "order.json").write_text(order.model_dump_json(), encoding="utf-8")
             work.rename(out)
@@ -258,11 +265,13 @@ class Desk:
         """One layer drawn from the file itself, not from the board."""
         order = self.order(origin, maker)
         item = next((i for i in order.proof.layers if i.layer == layer and i.file), None)
-        if item is None or item.compared == "holes":
+        if item is None or item.compared in ("list", "turn"):
             raise ValueError(f"there is no drawing for {layer[:40]}")
-        path = self._out(origin, maker) / item.file
-        area = read_gerber(path.read_text(encoding="utf-8")).area
-        return draw(area)
+        text = (self._out(origin, maker) / item.file).read_text(encoding="utf-8")
+        if item.compared == "holes":
+            holes = read_drill(text)
+            return draw(Area([blob([(h.x, h.y), (h.x2, h.y2)], h.diameter / 2) for h in holes]))
+        return draw(read_gerber(text).area)
 
     # The 3D view.
 

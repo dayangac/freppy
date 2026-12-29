@@ -27,7 +27,7 @@ def test_the_whole_way(tmp_path):
     app = create_app(Engine(tmp_path))
     q = "design_path=b.kicad_pcb&maker=jlcpcb"
     base = "/api/x/order"
-    order, files, drawing, model, parts, makers, turn, wrong, lost, unknown = ask(
+    order, files, drawing, model, parts, makers, turn, wrong, lost, unknown, holes = ask(
         app,
         ("GET", f"{base}?{q}", {}),
         ("GET", f"{base}/files?{q}", {}),
@@ -40,11 +40,13 @@ def test_the_whole_way(tmp_path):
         ("GET", f"{base}?design_path=b.kicad_pcb&maker=nobody", {}),
         ("GET", f"{base}?design_path=../../etc/passwd", {}),
         ("GET", f"{base}/drawing?{q}&layer=../board", {}),
+        ("GET", f"{base}/drawing?{q}&layer=Plated holes", {}),
     )  # fmt: skip
     assert order.status_code == 200, order.text
     assert order.json()["proof"]["ok"]
     assert files.content[:2] == b"PK" and "b-jlcpcb.zip" in files.headers["content-disposition"]
     assert drawing.json()["shapes"] and drawing.json()["lines"]
+    assert holes.json()["lines"]
     assert model.content[:4] == b"glTF" and parts.json()["missing"]
     assert len(makers.json()) >= 10
     assert next(t for t in turn.json()["turns"] if t["ref"] == "Q1")["known"] == "checked"

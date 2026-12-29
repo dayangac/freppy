@@ -31,7 +31,13 @@ def read_nodes(content: bytes) -> list[str]:
     size = struct.unpack("<I", content[12:16])[0]
     tree = json.loads(content[20 : 20 + size])
     top = tree["nodes"][tree["scenes"][0]["nodes"][0]]
-    names = [tree["nodes"][i].get("name", "") for i in top.get("children", [])]
+
+    # KiCad leaves an empty node for a part whose 3D file it could not find.
+    def drawn(index: int) -> bool:
+        item = tree["nodes"][index]
+        return "mesh" in item or any(drawn(i) for i in item.get("children", []))
+
+    names = [tree["nodes"][i].get("name", "") for i in top.get("children", []) if drawn(i)]
     return [n for n in names if n and not n.startswith("=>")]
 
 

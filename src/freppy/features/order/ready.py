@@ -7,12 +7,14 @@ from typing import Literal
 from pydantic import Field
 
 from ...author.copper import WIRE_LINK
+from ...engine.findings import faults
+from ...ingest import IngestError
 from ...machine import check_machine
 from ...models import Design, Finding, Machine, Model, Severity
 from .board import Origin
 from .files import Files
 from .makers import Maker, Row
-from .proof import Proof
+from .proof import LayerProof, Proof
 
 UNCONNECTED = "drc_unconnected_items"
 _POLAR = re.compile(r"(^|[_:-])(CP|C_Pol|D|LED)[_-]|polar|tantal|elec", re.IGNORECASE)
@@ -77,21 +79,25 @@ def symmetric(design: Design, row: Row) -> bool:
     part = design.part(row.ref)
     words = f"{row.package} {row.value} {part.lib_id or '' if part else ''}"
     same = abs(pads[0].width - pads[1].width) + abs(pads[0].height - pads[1].height) < 1e-3
-    return same and not _POLAR.search(words)
+    # Tools disagree on the sign of the angle on the bottom, which only right angles survive.
+    safe = row.side == "top" or row.rotation % 90 < 1e-6
+    return same and safe and not _POLAR.search(words)
 
 
 def turn_key(maker: str, row: Row) -> str:
-    return "|".join((maker, row.package, row.number or row.value, row.side))
+    angle = [f"{row.rotation % 360:g}"] if row.side == "bottom" else []
+    return "|".join((maker, row.package, row.number or row.value, row.side, *angle))
 
 
 def turns(design: Design, rows: list[Row], maker: Maker, known: dict[str, float]) -> list[Turn]:
+    """`rows` as KiCad gives them, before a turn by the user."""
     found = []
     for row in rows:
         key = turn_key(maker.name, row)
         state = "checked" if key in known else "same" if symmetric(design, row) else ""
         found.append(
             Turn(ref=row.ref, package=row.package, number=row.number, side=row.side,
-                 rotation=round(row.rotation % 360, 4), added=known.get(key, 0), known=state)
+                 rotation=round((row.rotation + known.get(key, 0)) % 360, 4), added=known.get(key, 0), known=state)
         )  # fmt: skip
     return found
 
@@ -138,7 +144,9 @@ def _drc(findings: list[Finding] | None, why: str, design: Design) -> list[Entry
                           f"KiCad's rule check: no errors, {many(len(warnings), 'warning')}",
                           text, warnings))  # fmt: skip
     else:
-        out.append(Entry(id="drc", state="fine", title="KiCad's rule check finds nothing"))
+        out.append(Entry(id="drc", state="fine",
+                         title="KiCad finds no other broken rule" if open_
+                         else "KiCad's rule check finds nothing"))  # fmt: skip
     return out
 
 
@@ -185,13 +193,67 @@ def _circuit(origin: Origin) -> Entry:
     bad = [f for f in run.findings if f.severity == "error" and not f.is_gap
            and f.status in ("open", "fix_failed")]  # fmt: skip
     if bad:
-        return _entry("circuit", "stop", f"The check left {many(len(bad), 'open error')}",
-                      "; ".join(f.title for f in bad[:3]), bad)  # fmt: skip
+        left = [group[0] for group in faults(bad)]
+        return _entry("circuit", "stop", f"The check left {many(len(left), 'open error')}",
+                      "; ".join(f.title for f in left[:3]), bad)  # fmt: skip
     count = len(run.unchecked_parts)
     seen = f"{many(count, 'part')} had no datasheet. " if count else ""
     return Entry(id="circuit", state="look", title="The circuit is checked, not proven",
                  detail=f"{seen}Order a few boards first and test one.",
                  refs=run.unchecked_parts)  # fmt: skip
+
+
+def turn_proof(turned: list[Turn], maker: Maker, file: str) -> list[LayerProof]:
+    """The angles that no file can prove, one line for each side of the board."""
+    out = []
+    for side in ("top", "bottom"):
+        mine = [t for t in turned if t.side == side]
+        if not mine:
+            continue
+        open_ = [t.ref for t in mine if t.known != "same" and (side == "bottom" or not t.known)]
+        if not open_:
+            reason = "each part looks the same after a half turn"
+            reason += ", or you compared it" if side == "top" else ""
+        elif side == "top":
+            reason = f"compare {_named(open_)} with the preview of {maker.title}, pin 1 included"
+        else:
+            reason = f"confirm {_named(open_)} with the maker; the preview is no proof here"
+        out.append(LayerProof(layer=f"Rotation, {side}", file=file, ok=True,
+                              compared="turn" if open_ else "list", reason=reason, refs=open_))  # fmt: skip
+    return out
+
+
+def _same_circuit(origin: Origin, filled: Design) -> Entry:
+    """Whether the copper joins the pins that the circuit joins."""
+    unknown = Entry(id="netlist", state="look", title="Not checked: board against circuit",
+                    detail="There is no circuit beside this board to compare it with.")  # fmt: skip
+    if origin.plan and origin.machine:
+        from ...author.copper import compare
+        from ...author.saved import read_plan
+        from ...author.toolkit import Toolkit
+
+        try:
+            found = compare(read_plan(origin.plan, origin.machine).plan, filled, Toolkit().pairs)
+        except (ValueError, KeyError) as exc:
+            detail = f"The saved circuit could not be used: {exc}"
+            return unknown.model_copy(update={"detail": detail})
+        if found:
+            return _entry("netlist", "stop", "The board does not have the planned circuit",
+                          ". ".join(f.title for f in found[:3]) + ".", found)  # fmt: skip
+        return Entry(id="netlist", state="fine", title="The copper joins the pins as planned")
+    if origin.project and origin.project.schematic and origin.project.board:
+        from ...ingest.netlist import compare_board
+
+        try:
+            moved = compare_board(origin.project).moved
+        except IngestError as exc:
+            return unknown.model_copy(update={"detail": f"The schematic could not be read: {exc}"})
+        if moved:
+            return Entry(id="netlist", state="stop", refs=sorted({m.ref for m in moved}),
+                         title="The board does not have the circuit of the schematic",
+                         detail=". ".join(map(str, moved[:3])) + ".")  # fmt: skip
+        return Entry(id="netlist", state="fine", title="Pins have the nets of the schematic")
+    return unknown
 
 
 def _maker_limits(design: Design, maker: Maker, machine: Machine | None) -> list[Entry]:
@@ -228,14 +290,17 @@ def ready(
         if origin.run:
             text += ". The board file may have changed since the check"
         points = [(i.x, i.y) for i in bad if i.x is not None and i.y is not None]
+        refs = sorted({r for i in bad for r in i.refs})
         out.append(Entry(id="proof", state="stop", title="The files do not match the board",
-                         detail=text, points=points))  # fmt: skip
+                         detail=text, points=points, refs=refs))  # fmt: skip
     else:
         worst = max((i.difference or 0 for i in proof.layers if i.compared != "outline"), default=0)
         out.append(Entry(id="proof", state="fine", title="The files match the board",
-                         detail=f"Copper and holes read back, largest difference {worst:.4f} mm."))  # fmt: skip
+                         detail="Copper, holes, parts list and placement read back, largest "
+                         f"difference {worst:.4f} mm."))  # fmt: skip
     out += _drc(drc, drc_error, filled)
     out += _maker_limits(filled, maker, machine)
+    out.append(_same_circuit(origin, filled))
     out.append(_currents(origin, filled))
     out.append(_circuit(origin))
     without = [r.ref for r in files.rows if not r.number]
@@ -248,13 +313,20 @@ def ready(
         out.append(
             Entry(id="numbers", state="fine", title=f"Every part has {_a(maker.number_name)}")
         )
-    open_turns = [t.ref for t in turned if not t.known]
+    open_turns = [t.ref for t in turned if not t.known and t.side == "top"]
+    under = [t.ref for t in turned if t.known != "same" and t.side == "bottom"]
     if open_turns:
         out.append(Entry(id="turns", state="look", refs=open_turns,
                          title=f"Rotation not known to fit for {many(len(open_turns), 'part')}",
                          detail="KiCad and the maker can draw the same part turned differently, "
                          "and then it is soldered on turned. Compare each with the maker's "
-                         "preview."))  # fmt: skip
+                         "preview, and pin 1 with the datasheet of the part."))  # fmt: skip
+    if under:
+        out.append(Entry(id="turns-bottom", state="look", refs=under,
+                         title=f"Rotation not proven for {many(len(under), 'part')} on the bottom",
+                         detail="The file has KiCad's own angle. Tools for makers turn bottom parts "
+                         "in opposite ways, and a preview has looked right when the angle was "
+                         "wrong. Ask the maker to confirm these before they solder."))  # fmt: skip
     if links := wire_links(filled):
         out.append(Entry(id="links", state="look", refs=links,
                          title=f"{many(len(links), 'wire link')} to solder by hand",

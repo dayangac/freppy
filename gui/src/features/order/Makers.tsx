@@ -70,7 +70,7 @@ export function Makers({ source, build, onShow }: { source: FieldSource; build: 
               <ul className="order-list">{m.limits.map((l) => (
                 <li key={l.title}>
                   <SeverityMark severity="error" />
-                  <div><b>{l.title}</b><p>{l.detail}{l.count > 1 ? ` ${l.count - 1} more of this kind.` : ''}</p></div>
+                  <div><b>{l.title}</b><p>{l.detail}{l.count > 1 ? ` ${l.count - 1} more elsewhere on the board.` : ''}</p></div>
                   {hasPlace(l) && <button type="button" onClick={() => onShow({ title: `${m.name}: ${l.title}`, spot: l })}>Show<span className="sr"> on the board: {l.title}</span></button>}
                 </li>
               ))}</ul>

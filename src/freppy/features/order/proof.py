@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
+from pydantic import Field
 
 from ...machine.shapes import board_shapes, copper_layers, fills, on_layers, pad_ring
 from ...models import Design, Model
@@ -14,6 +16,8 @@ from .gerber import Gerber, GerberError, Hole, read_drill, read_gerber
 TOLERANCE = 0.01
 # freppy keeps arcs of the board edge as longer lines than KiCad draws.
 EDGE_TOLERANCE = 0.1
+# KiCad joins the ends of edge lines that are this close.
+JOINED = 0.01
 CELLS = 6_000_000
 FINEST = 0.04
 FUNCTION = {
@@ -36,6 +40,9 @@ class LayerProof(Model):
     step: float | None = None
     shapes: int = 0
     problem: str = ""
+    reason: str = ""
+    refs: list[str] = Field([])
+    state: Literal["pass", "fail", "not checked"] = "fail"
 
 
 class Proof(Model):
@@ -98,9 +105,41 @@ def _outline(design: Design) -> Area:
     return Area([blob([a, b]) for a, b in pairs if a != b])
 
 
+def _misnamed(design: Design, layer: str, gerber: Gerber) -> list[tuple[str, str, float, float]]:
+    """Pads that the file gives the name of another pad."""
+    stack = copper_layers(design.board)
+    pads = [p for p in design.board.pads if layer in on_layers(p.layers, stack)]
+    if not pads or not gerber.pins:
+        return []
+    at = np.array([(p.x, p.y) for p in pads])
+    found = []
+    for ref, number, x, y in gerber.pins:
+        here = [pads[i] for i in np.flatnonzero(np.hypot(*(at - (x, y)).T) < TOLERANCE)]
+        if here and not any((p.ref, p.number) == (ref, number) for p in here):
+            found.append((f"{here[0].ref}.{here[0].number}", f"{ref}.{number}", x, y))
+    return found
+
+
 def _thin(area: Area) -> Area:
     """The middle line of what was drawn; the width of the edge line says nothing."""
     return Area([Blob(b.points, 0.0) for b in area.blobs])
+
+
+def open_end(edge: Area) -> tuple[float, float] | None:
+    """A place where the drawn outline stops: every end must meet another one."""
+    ends = [p for b in edge.blobs if len(b.points) > 1 for p in (b.points[0], b.points[-1])]
+    left: dict[tuple[int, int], list[np.ndarray]] = {}
+    for p in ends:
+        cx, cy = int(p[0] // JOINED), int(p[1] // JOINED)
+        near = [(c, i) for a in (-1, 0, 1) for b in (-1, 0, 1)
+                for c in [left.get((cx + a, cy + b), [])]
+                for i, q in enumerate(c) if math.dist(p, q) <= JOINED]  # fmt: skip
+        if near:
+            cell, i = min(near, key=lambda n: math.dist(p, n[0][n[1]]))
+            cell.pop(i)
+        else:
+            left.setdefault((cx, cy), []).append(p)
+    return next(((float(c[0][0]), float(c[0][1])) for c in left.values() if c), None)
 
 
 def _windows(design: Design, layer: str, area: Area) -> tuple[bool, str]:
@@ -176,6 +215,26 @@ def _text(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="strict")
 
 
+def _reason(item: LayerProof) -> str:
+    if item.compared == "text only read":
+        return "only that it can be read and is the right layer; freppy does not hold its drawing"
+    if item.compared in ("copper", "holes", "outline"):
+        limit = EDGE_TOLERANCE if item.compared == "outline" else TOLERANCE
+        return f"the whole drawing, {limit:g} mm allowed" if item.compared != "holes" else (
+            f"place, size and plating of {item.shapes}, {limit:g} mm allowed")  # fmt: skip
+    if item.compared == "layer not used":
+        return "the board does not use this layer"
+    return f"{item.compared}; the size is not compared"
+
+
+def proof_of(found: list[LayerProof]) -> Proof:
+    for item in found:
+        plain = item.compared in ("text only read", "turn")
+        item.state = "fail" if not item.ok else "not checked" if plain else "pass"
+        item.reason = item.reason or _reason(item)
+    return Proof(ok=all(i.ok for i in found), layers=found)
+
+
 def prove(
     design: Design, gerbers: dict[str, Path], drills: dict[str, Path], wanted: list[str]
 ) -> tuple[Proof, dict[str, Gerber]]:
@@ -213,8 +272,15 @@ def prove(
             gap, at, item.step = compare(made, held)
             item.difference = round(gap, 4)
             item.x, item.y = map(float, at) if at else (None, None)
+            if kind == "outline" and not item.problem and (end := open_end(made)):
+                item.problem, (item.x, item.y) = "the outline is not closed", end
             if gap > (EDGE_TOLERANCE if kind == "outline" else TOLERANCE) and not item.problem:
                 item.problem = f"differs from the board by {gap:.3f} mm"
+            wrong = _misnamed(design, layer, gerber) if kind == "copper" else []
+            if wrong and not item.problem:
+                pad, said, item.x, item.y = wrong[0]
+                item.problem = f"pad {pad} is named {said} in the file"
+                item.refs = sorted({w[0].rpartition(".")[0] for w in wrong})
         elif kind == "openings":
             ok, text = _windows(design, layer, gerber.area)
             item.compared = text if ok else kind
@@ -245,4 +311,4 @@ def prove(
             if gap > TOLERANCE:
                 item.problem = f"differs from the board by {gap:.3f} mm"
         item.ok = not item.problem
-    return Proof(ok=all(i.ok for i in found), layers=found), read
+    return proof_of(found), read

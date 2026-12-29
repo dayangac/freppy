@@ -1,3 +1,5 @@
+.order-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.order-main[hidden] { display: none; }
 .order { display: flex; flex-direction: column; gap: 22px; }
 .order section { min-width: 0; }
 .order h3 { margin-bottom: 8px; }
@@ -28,3 +30,4 @@
 .order-stage canvas:focus-visible { outline-offset: -2px; }
 .order-missing { padding: 9px 24px; border-top: 1px solid var(--line); font-size: 13px; color: var(--soft); max-height: 30%; overflow-y: auto; }
 .order-missing b { font-weight: 550; color: var(--ink); }
+.order-why { display: block; min-width: 220px; white-space: normal; font-family: var(--sans); }

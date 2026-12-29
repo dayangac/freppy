@@ -3,13 +3,20 @@ import type { FieldSource } from '../../api/field-types'
 import { featureJson, featureUrl, sourceQuery } from '../api'
 import { useLoad } from '../../lib/use-load'
 import { sizeText } from '../../lib/download'
-import { Download, Failed, Loading, Notice, Select, Table, Toolbar } from '../../ui/kit'
+import { Download, Failed, Loading, Notice, Select, Table, Toolbar, type Column } from '../../ui/kit'
 import { SeverityMark } from '../../ui/marks'
 import { LayerDrawing } from './LayerDrawing'
-import { differenceText, hasPlace, headline, SEVERITY } from './logic'
+import { differenceText, drawable, hasPlace, headline, RESULT, SEVERITY, tally } from './logic'
 import type { Shown } from './Place'
 import { Turns } from './Turns'
-import type { Order } from './types'
+import type { LayerProof, Order } from './types'
+
+const PROOF: readonly Column<LayerProof>[] = [
+  { key: 'layer', label: 'Checked', cell: (l) => l.layer },
+  { key: 'state', label: 'Result', cell: (l) => <span className={l.state === 'fail' ? 'problem' : undefined}>{RESULT[l.state]}</span> },
+  { key: 'reason', label: 'Why', cell: (l) => <span className="order-why">{l.state === 'fail' ? l.problem : l.reason}</span> },
+  { key: 'difference', label: 'Largest difference', number: true, cell: differenceText },
+]
 
 export function Files({ source, maker, onMaker, onShow }: { source: FieldSource; maker: string; onMaker: (m: string) => void; onShow: (s: Shown) => void }) {
   const query = { ...sourceQuery(source), maker }
@@ -45,15 +52,10 @@ export function Files({ source, maker, onMaker, onShow }: { source: FieldSource;
       </section>
       <section aria-labelledby="order-proof">
         <h3 id="order-proof">Files read back</h3>
-        <Table
-          label="Files read back" rows={order.proof.layers} keyOf={(l) => l.layer} picked={layer} onPick={(l) => setLayer(l.layer === layer || l.compared === 'holes' || !l.file ? null : l.layer)}
-          columns={[
-            { key: 'layer', label: 'Layer', cell: (l) => l.layer },
-            { key: 'state', label: 'Result', cell: (l) => (l.ok ? (l.compared === 'text only read' ? 'Read, not compared' : 'Matches') : <span className="problem">{l.problem}</span>) },
-            { key: 'difference', label: 'Largest difference', number: true, cell: differenceText },
-          ]}
-        />
+        <p className="dim">{tally(order.proof.layers)}</p>
+        <Table label="Drawings and holes" rows={order.proof.layers.filter(drawable)} keyOf={(l) => l.layer} picked={layer} onPick={(l) => setLayer(l.layer === layer ? null : l.layer)} columns={PROOF} />
         {item && <LayerDrawing source={source} maker={maker} item={item} />}
+        <Table label="Lists and rotation" rows={order.proof.layers.filter((l) => !drawable(l))} keyOf={(l) => l.layer} columns={PROOF} />
       </section>
       <section aria-labelledby="order-files">
         <h3 id="order-files">In the zip</h3>

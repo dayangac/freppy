@@ -69,7 +69,7 @@ def number_of(part: Part, maker: Maker) -> str:
     return "" if maker.name == "jlcpcb" else part.mpn or ""
 
 
-def _cell(text: str) -> str:
+def cell(text: str) -> str:
     """A design is untrusted: a spreadsheet must not run a value as a formula."""
     text = re.sub(r"[\x00-\x1f\x7f]+", " ", text)
     return "'" + text if re.match(r"[=@+\-]", text) and not _plain_number(text) else text
@@ -83,7 +83,7 @@ def table(head: tuple[str, ...], rows: list[list[str]]) -> str:
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\r\n")
     writer.writerow(head)
-    writer.writerows([[_cell(c) for c in row] for row in rows])
+    writer.writerows([[cell(c) for c in row] for row in rows])
     return out.getvalue()
 
 
@@ -93,7 +93,9 @@ def _natural(ref: str) -> list:
 
 def _positions(board: Path, folder: Path) -> list[dict[str, str]]:
     made = run_kicad_cli(
-        ["pcb", "export", "pos", "--format", "csv", "--units", "mm"], board, folder / "pos.csv"
+        ["pcb", "export", "pos", "--format", "csv", "--units", "mm", "--exclude-dnp"],
+        board,
+        folder / "pos.csv",
     )
     text = made.read_text(encoding="utf-8")
     made.unlink()

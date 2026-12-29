@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ...ingest import load
-from ...ingest.kicad_files import locate
+from ...ingest.kicad_files import KicadProject, locate
 from ...machine import with_layers
 from ...machine.shapes import copper_layers
 from ...models import Design, Machine
@@ -42,6 +42,7 @@ class Origin:
     run: Run | None = None
     plan: dict | None = None
     machine: Machine | None = None
+    project: KicadProject | None = None
     notes: list[str] = field(default_factory=list)
 
 
@@ -101,7 +102,8 @@ def of_file(engine: Engine, path: Path, design: Design, **more) -> Origin:
     layers = _stack(design)
     project = locate(path) if design.format == "kicad" else None
     if project and project.board:
-        return Origin(design, _copy(project.board), project.board.parent, "", layers, **more)
+        return Origin(design, _copy(project.board), project.board.parent, "", layers,
+                      project=project, **more)  # fmt: skip
     machine = _machine_for(engine, "generic-fab", layers)
     return Origin(
         design, _export(engine, design, machine), None, _key(design, machine), layers, **more

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { focusFor, headline, isGreen, keyMove, missingText, turned, VIEWS, zoomed } from '../src/features/order/logic'
-import type { Entry } from '../src/features/order/types'
+import { drawable, focusFor, headline, isGreen, keyMove, missingText, tally, turned, VIEWS, zoomed } from '../src/features/order/logic'
+import type { Entry, LayerProof } from '../src/features/order/types'
 
 const entry = (state: Entry['state']): Entry => ({ id: state, state, title: '', detail: '', refs: [], nets: [], points: [] })
 
@@ -30,5 +30,10 @@ describe('order', () => {
     expect(isGreen(0.08, 0.2, 0.14)).toBe(true)
     expect(isGreen(0.7, 0.61, 0)).toBe(false)
     expect(isGreen(0.01, 0.011, 0.01)).toBe(false)
+  })
+  it('counts what was not checked beside what passed', () => {
+    const row = (state: LayerProof['state'], compared = 'copper'): LayerProof => ({ layer: 'x', file: 'f', compared, ok: state !== 'fail', difference: null, x: null, y: null, shapes: 0, problem: '', reason: '', refs: [], state })
+    expect(tally([row('pass'), row('not checked'), row('pass')])).toBe('2 pass, 1 not checked')
+    expect([row('pass'), row('pass', 'list'), row('not checked', 'turn')].map(drawable)).toEqual([true, false, false])
   })
 })

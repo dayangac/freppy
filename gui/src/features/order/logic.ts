@@ -20,6 +20,9 @@ export function headline(entries: readonly Entry[]): { state: State; text: strin
   return { state: 'fine', text: 'Ready to order' }
 }
 
+export const RESULT: Record<LayerProof['state'], string> = { pass: 'Pass', fail: 'Fail', 'not checked': 'Not checked' }
+export const drawable = (l: LayerProof) => !!l.file && l.compared !== 'list' && l.compared !== 'turn'
+export const tally = (all: readonly LayerProof[]) => (Object.keys(RESULT) as LayerProof['state'][]).map((s) => [all.filter((l) => l.state === s).length, s] as const).filter(([n]) => n).map(([n, s]) => `${n} ${s}`).join(', ')
 export const differenceText = (l: LayerProof): string => (l.difference === null ? '' : l.difference < 0.0001 ? '0 mm' : `${l.difference.toFixed(4)} mm`)
 
 export function missingText(m: ModelInfo): { why: string; refs: string[] }[] {
@@ -30,7 +33,7 @@ export function missingText(m: ModelInfo): { why: string; refs: string[] }[] {
 
 export type Side = 'top' | 'bottom' | 'front' | 'corner'
 // Angles in radians: around the board, and up from its plane.
-export const VIEWS: Record<Side, readonly [number, number]> = { top: [0, Math.PI / 2], bottom: [0, -Math.PI / 2], front: [0, 0.06], corner: [0.55, 0.75] }
+export const VIEWS: Record<Side, readonly [number, number]> = { top: [0, Math.PI / 2], bottom: [Math.PI, -Math.PI / 2], front: [0, 0.06], corner: [0.55, 0.75] }
 
 export interface Camera { around: number; up: number; zoom: number }
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
