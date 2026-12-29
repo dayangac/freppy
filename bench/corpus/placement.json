@@ -1,0 +1,1733 @@
+{
+ "test": [
+  {
+   "repo": "https://github.com/Bogdan8266/h616-board",
+   "licence": "CERN-OHL-P-2.0",
+   "commit": "dfc66b27cbc241599f4d5563c7b16803d6bd87ea",
+   "board": "Hardware/Debug_Adapter/Debug_Adapter.kicad_pcb",
+   "sha256": "a7a5b5a2e97622fad8efb1b7a697f0269e0f2410821a8cb549146e4456c869b1",
+   "awkward": false
+  },
+  {
+   "repo": "https://github.com/mwrnd/SFP_Plug_Breakout",
+   "licence": "BSD-2-Clause",
+   "commit": "8ae5267c8c756cce433b7b14cacd851f4b539b05",
+   "board": "SFP_Plug_Breakout.kicad_pcb",
+   "sha256": "3abee87d6da0eac3f56444f1941e3b499fc96a45cbabbf6b05f742502cb80215",
+   "awkward": true
+  },
+  {
+   "repo": "https://github.com/justbuchanan/oasis",
+   "licence": "Apache-2.0",
+   "commit": "8ef01f9a2030bda29e12ec7317bae7ea9cbf4ac6",
+   "board": "pcb/fabricated-boards/mainboard-v0.3/kicad/pcb.kicad_pcb",
+   "sha256": "8e7b8974a4be659fa29fa47462d31e2db3d6a8afdba62193da112bae370f7379",
+   "awkward": false
+  },
+  {
+   "repo": "https://github.com/k0swe/mountaineer",
+   "licence": "CC-BY-4.0",
+   "commit": "0555552a2d3ea741fc4acc02a837dffa03b8e9bb",
+   "board": "mountaineer.kicad_pcb",
+   "sha256": "3f814a4296377d23399886756346a430dffb42bb5001089f9e1ba6543ff6ee97",
+   "awkward": false
+  },
+  {
+   "repo": "https://github.com/brianzhibo-design/RealWorldClaw",
+   "licence": "Apache-2.0",
+   "commit": "319f4515e4c5fe5734388fb981e740081485c01e",
+   "board": "hardware/humanoid-a/electronics/port-boards-ab/port-board-a.kicad_pcb",
+   "sha256": "ec63b508f434af4988d5ae77aba33c2e441cf783041ed8a903a9fc6a453a964c",
+   "awkward": true
+  },
+  {
+   "repo": "https://github.com/tmarhguy/alu",
+   "licence": "MIT",
+   "commit": "5545c67f7027008068e7385954e8dc7d158062fc",
+   "board": "schematics/kicad/modules/gates/gate_xor/gate_xor_2in/gate_xor_2in.kicad_pcb",
+   "sha256": "61a19aa3a831acdf122ec9eeabc87225f1da53f22408ef2cfe95205a21711d33",
+   "awkward": false
+  },
+  {
+   "repo": "https://github.com/tscircuit/core",
+   "licence": "MIT",
+   "commit": "da6ca1e91ead2e3c35b8a55fc3c505a721f5c330",
+   "board": "tests/repros/assets/arduino-uno.source.kicad_pcb",
+   "sha256": "1b078b77026f4e8fd5de7cc6c7b6fff3daf454014e5e0873b7a6d0cdd77958f9",
+   "awkward": false
+  },
+  {
+   "repo": "https://github.com/Pakequis/Bad-Thing-of-the-Edge-keyboard",
+   "licence": "MIT",
+   "commit": "5a42c4187b1d3c44519e12d27f5240f13096447a",
+   "board": "Hardware/Main-board/Bad Thing of the Edge Keyboard.kicad_pcb",
+   "sha256": "69ef77a825f552fd37d662e412bcef4caa6ab3e57021aea720b8ad0db5e6fd6b",
+   "awkward": true
+  },
+  {
+   "repo": "https://github.com/galopago/din-rail-circuits",
+   "licence": "CC-BY-4.0",
+   "commit": "5128d0185d0d034358768d7a4182d31165aa4d72",
+   "board": "MODBUS_RTU_MIRROR/88x37x59mm/side/esp32/modbus_rtu_mirror_side_esp32_88x37x59mm.kicad_pcb",
+   "sha256": "925fbb89bc01745cc3025988396784a6f757cb24b1e924f7868a47e65a80381e",
+   "awkward": true
+  },
+  {
+   "repo": "https://github.com/michpro/mikroBUS",
+   "licence": "CERN-OHL-P-2.0",
+   "commit": "ccd97fc32353ec25b23bdbcbc8353c138866b35b",
+   "board": "OpenTherm_Click/OpenTherm_Click.kicad_pcb",
+   "sha256": "841d632075ec30fdbf45ecbccbf16766cd49862606f0d926c0438b3bde10f5dd",
+   "awkward": false
+  },
+  {
+   "repo": "https://github.com/rniwase/tsuraraGB",
+   "licence": "BSD-3-Clause",
+   "commit": "04d25e09f39777cabaa92c77b82b80f0ed53e2da",
+   "board": "pcb/programmer/tGB-prog.kicad_pcb",
+   "sha256": "da8be4c700772a2cebf2ab30f7decd8b3df4101453c7f19be5a549aea9764d17",
+   "awkward": false
+  },
+  {
+   "repo": "https://github.com/zhiayang/mikoto",
+   "licence": "Apache-2.0",
+   "commit": "86318f6c69495b8308354b6393d85229177b26ae",
+   "board": "flashbed/mikoto-flashbed.kicad_pcb",
+   "sha256": "de598cd57fbbc902ff2185959b8de334b1611cff0d82e3c406177a2d569b0627",
+   "awkward": true
+  },
+  {
+   "repo": "https://github.com/Vaaarad07/PCB_Designs",
+   "licence": "MIT",
+   "commit": "34fd3602b26703bab6a83cee57d19a18b5c466e3",
+   "board": "STM32F103_VCU/VCU.kicad_pcb",
+   "sha256": "e0cc45b996df7fbe720cee56243ef17156402b620060ea2acc33b93e91cbe8af",
+   "awkward": false
+  },
+  {
+   "repo": "https://github.com/stack-chan/stack-chan",
+   "licence": "Apache-2.0",
+   "commit": "36f02d1b08aed449124aa5dd5ac8b3f82b15891c",
+   "board": "schematics/m5-pantilt/m5-pantilt.kicad_pcb",
+   "sha256": "946037a645752feb8d29ad74d7c21cc249026218567abd53bfb1030a22018966",
+   "awkward": false
+  },
+  {
+   "repo": "https://github.com/sidstuff/robot",
+   "licence": "MIT",
+   "commit": "4fb53ca7e367ba24c3d6f7cd9f3d91ebfb19bc51",
+   "board": "robot.kicad_pcb",
+   "sha256": "0819d84983783a80a4694b9e0492b1b1ffaeba28e53617bf4d45d6b6f4741793",
+   "awkward": false
+  },
+  {
+   "repo": "https://github.com/Gekkio/gb-hardware",
+   "licence": "CC-BY-4.0",
+   "commit": "b5ade559bd988fd6c4f5941615d4d6d79dec9098",
+   "board": "GB-CARTPP-DIY/GB-CARTPP-DIY.kicad_pcb",
+   "sha256": "03665887bb0f27bc12264eabe7129203ef0a1a8584cc88dbb0decc65faa18e6d",
+   "awkward": false
+  },
+  {
+   "repo": "https://github.com/GuitarML/FunBox",
+   "licence": "MIT",
+   "commit": "c0409dde8e381027688f3cc212951c605247a18f",
+   "board": "hardware/funbox_v1/funbox.kicad_pcb",
+   "sha256": "17f602431a821f73d601b8e253482f0571955fc510c9996d5461b2072f5887e8",
+   "awkward": true
+  },
+  {
+   "repo": "https://github.com/jvedder/Biploar-power-supply-KiCAD",
+   "licence": "CERN-OHL-P-2.0",
+   "commit": "dbc2c6033f98b8297a6a8a4374471db937e0404e",
+   "board": "Bipolar power supply.kicad_pcb",
+   "sha256": "09304caa120a681e38fb71b4ef037b406eb675e3345a28d3bf5ba4c20bcb3128",
+   "awkward": true
+  },
+  {
+   "repo": "https://github.com/Prateek-elec/esp-devboard-prateek",
+   "licence": "MIT",
+   "commit": "b8fe7c9a1ef6622b7300a43c4099eaf278342337",
+   "board": "hardware/kicad/esp32prj.kicad_pcb",
+   "sha256": "4d60ad593fb0079b9fb10f5db84d5a0bf71b964c83408d06379e6750d021dc88",
+   "awkward": false
+  },
+  {
+   "repo": "https://github.com/rwrife/AgentPing",
+   "licence": "MIT",
+   "commit": "fe9bf7a4509608b583f770b96f82c3174a6d4655",
+   "board": "hardware/kicad/agentping-carrier.kicad_pcb",
+   "sha256": "92127f2d8381602eee64ffc4de461a02cefc4f658164d6befd267c7eee2d0057",
+   "awkward": true
+  }
+ ],
+ "practice": [
+  {
+   "repo": "https://github.com/0xSufi/fieldforge",
+   "licence": "Apache-2.0",
+   "commit": "ba45a525a7ef3409e47ec4326b0bdf82d35b09b9",
+   "board": "validation/boards/stickhub/StickHub.kicad_pcb",
+   "sha256": "eee1c88ee02d0101851c50e430fd98b18440ed828d633e6e3973a07cda1d34ce",
+   "awkward": false
+  },
+  {
+   "repo": "https://github.com/ad-astra-et-ultra/R.F.-Transceiver-PCB",
+   "licence": "MIT",
+   "commit": "38563f7d19d784b830bd23035f08f0e76f248f08",
+   "board": "pcb.kicad_pcb",
+   "sha256": "f0575b71bec6865fbd728601d855a46dde2b173776d2c97706ad20493b884404",
+   "awkward": false
+  },
+  {
+   "repo": "https://github.com/siderakb/pmw3610-pcb",
+   "licence": "CERN-OHL-P-2.0",
+   "commit": "02658835a74cb683d0237ab21a1538de79452a9e",
+   "board": "pmw3610_pcb.kicad_pcb",
+   "sha256": "e8a870703d555e3fa4ce88f3f53015165dc6b460bb0dc6bb277ec8ec300d5d46",
+   "awkward": false
+  }
+ ],
+ "withdrawn": [
+  {
+   "repo": "https://github.com/hridaya423/silkreel",
+   "licence": "Apache-2.0",
+   "commit": "bf3bcecf127717257fabdc6de8034cda871eefea",
+   "board": "fixtures/boards/ecc83-pp.kicad_pcb",
+   "sha256": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+   "awkward": true,
+   "reason": "A copy of a KiCad demo board that another part of freppy was tested on. Withdrawn on 2026-12-29, before any placement was run."
+  }
+ ],
+ "log": [
+  [
+   "yaqwsx/PcbDraw",
+   "test/resources/conn.kicad_pcb",
+   "format"
+  ],
+  [
+   "yaqwsx/PcbDraw",
+   "test/resources/ArduinoLearningKitStarter-v10.kicad_pcb",
+   "format"
+  ],
+  [
+   "yaqwsx/PcbDraw",
+   "test/resources/ArduinoLearningKitStarter-v9.kicad_pcb",
+   "courtyards"
+  ],
+  [
+   "yaqwsx/PcbDraw",
+   "examples/resources/ArduinoLearningKitStarter.kicad_pcb",
+   "courtyards"
+  ],
+  [
+   "ucandevices/IO-LINK-Converter",
+   "pcb/IO_LINK.kicad_pcb",
+   "format"
+  ],
+  [
+   "Bogdan8266/h616-board",
+   "Hardware/H616_DDR3/_restore_backup_2026-11-18T17-21-40-807/H616_devboard.kicad_pcb",
+   "format"
+  ],
+  [
+   "Bogdan8266/h616-board",
+   "Hardware/H616_DDR3/_restore_backup_2026-08-17T11-03-23-771/H616_devboard.kicad_pcb",
+   "format"
+  ],
+  [
+   "Bogdan8266/h616-board",
+   "Hardware/H616_DDR3/H616_devboard.kicad_pcb",
+   "format"
+  ],
+  [
+   "Bogdan8266/h616-board",
+   "Hardware/H616_DDR3/_restore_backup_2026-11-03T20-54-06-312/H616_devboard.kicad_pcb",
+   "format"
+  ],
+  [
+   "Bogdan8266/h616-board",
+   "Hardware/H616_DDR3/_restore_backup_2026-08-15T11-41-33-522/H616_devboard.kicad_pcb",
+   "format"
+  ],
+  [
+   "Bogdan8266/h616-board",
+   "Hardware/Debug_Adapter/Debug_Adapter.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "Ottercast/OtterCastAudioV2",
+   "OtterCastAudioV2.kicad_pcb",
+   "part count"
+  ],
+  [
+   "Ottercast/OtterCastAudioV2",
+   "Edgerails/Edgerails.kicad_pcb",
+   "part count"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Interface/SirLevel/TXB0108/TXB0108.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Sensors/SirBlue/BMX055/BMX055.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Breakout/QFN20/QFN20.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Interface/SirUSB/FT230V2/FT230V2.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Breakout/SOIC24/SOIC24.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Sensors/SirBlue/TCA9534/TCA9534.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Breakout/CR1220/CR1220.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Microcontrollers/SirIoT/ESP8266/ESP8266.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Microcontrollers/SirTiny/ATTinyX14/ATTinyX14.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Breakout/USB_C/USBC.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Sensors/SirBlue/LIS3MDL/LIS3MDL.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Sensors/SirBlue/L3G4200/L3G4200.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Sensors/SirBlue/LPS22HB/LPS22HB.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Sensors/SirBlue/BMP280/BMP280.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Breakout/TQFP32/TQFP32.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Microcontrollers/SirMicro/SirMicroDual/SirMicroDual.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Sensors/SirBlue/MCP4725/MCP4725.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Sensors/SirBlue/BME280/BME280.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Breakout/SOIC16/SOIC16.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Interface/SirUSB/CH330N/CH330N.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Microcontrollers/SirIoT/SIM39EAU/SIM39EAU.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Microcontrollers/SirMicro/SirMicroV3/SirMicroV3.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Sensors/SirBlue/LTR_303/LTR_303.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Sensors/SirBlue/HTS221/HTS221.kicad_pcb",
+   "format"
+  ],
+  [
+   "vul-os/sirboard",
+   "Boards/Microcontrollers/SirIoT/ESP32/ESP32.kicad_pcb",
+   "format"
+  ],
+  [
+   "mwrnd/SFP_Plug_Breakout",
+   "SFP_Plug_Breakout.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "Hanqaqa/Easyduino",
+   "ESP32/Easyduino_ESP32.kicad_pcb",
+   "format"
+  ],
+  [
+   "Hanqaqa/Easyduino",
+   "ESP32S3/Easyduino_ESP32S3.kicad_pcb",
+   "format"
+  ],
+  [
+   "Hanqaqa/Easyduino",
+   "Atmega328p Arduino Uno/Easyduino_Atmega.kicad_pcb",
+   "format"
+  ],
+  [
+   "Hanqaqa/Easyduino",
+   "Raspberry Pi Pico 2040/Easyduino_RP2040.kicad_pcb",
+   "format"
+  ],
+  [
+   "Hanqaqa/Easyduino",
+   "STM32F103 Bluepill/Easyduino_STM32F103.kicad_pcb",
+   "format"
+  ],
+  [
+   "Hanqaqa/Easyduino",
+   "Atmega328p Arduino Nano/Easyduino_Atmega_Nano.kicad_pcb",
+   "format"
+  ],
+  [
+   "aderusha/HASwitchPlate",
+   "PCB/HASwitchPlate.kicad_pcb",
+   "format"
+  ],
+  [
+   "briskspirit/Sisu_SSE-9",
+   "subassemblies/debug_pogo_adapter/debug_pogo_adapter.kicad_pcb",
+   "format"
+  ],
+  [
+   "briskspirit/Sisu_SSE-9",
+   "Sisu_SSE-9.kicad_pcb",
+   "format"
+  ],
+  [
+   "cozycactus/sh-101",
+   "sh101-sw-1u/sh101-sw-1u.kicad_pcb",
+   "format"
+  ],
+  [
+   "cozycactus/sh-101",
+   "panels/sh101-panel-3u/sh101-panel-3u.kicad_pcb",
+   "format"
+  ],
+  [
+   "cozycactus/sh-101",
+   "sh101-control/sh-101_control_board.kicad_pcb",
+   "format"
+  ],
+  [
+   "cozycactus/sh-101",
+   "sh101-io-1u/sh101-io-1u.kicad_pcb",
+   "format"
+  ],
+  [
+   "cozycactus/sh-101",
+   "sh101-power/sh101-power.kicad_pcb",
+   "format"
+  ],
+  [
+   "cozycactus/sh-101",
+   "panels/sh101-panel-1u/sh101-panel-1u.kicad_pcb",
+   "format"
+  ],
+  [
+   "cozycactus/sh-101",
+   "sh101-control-orig/sh101-control-orig.kicad_pcb",
+   "format"
+  ],
+  [
+   "cozycactus/sh-101",
+   "sh-101.kicad_pcb",
+   "too large"
+  ],
+  [
+   "cozycactus/sh-101",
+   "panels/sh101-panel-blank/sh101-panel-blank.kicad_pcb",
+   "format"
+  ],
+  [
+   "cozycactus/sh-101",
+   "panels/sh101-panel-io/sh101-panel-io.kicad_pcb",
+   "format"
+  ],
+  [
+   "Bouni/kicad-jlcpcb-tools",
+   "tests/golden/variants/variants.kicad_pcb",
+   "format"
+  ],
+  [
+   "Bouni/kicad-jlcpcb-tools",
+   "examples/impedance/usb-differential-90-ohm.kicad_pcb",
+   "DRC failed"
+  ],
+  [
+   "Bouni/kicad-jlcpcb-tools",
+   "tests/golden/two_layer/two_layer.kicad7.kicad_pcb",
+   "courtyards"
+  ],
+  [
+   "Bouni/kicad-jlcpcb-tools",
+   "tests/golden/four_layer/four_layer.kicad7.kicad_pcb",
+   "part count"
+  ],
+  [
+   "Bouni/kicad-jlcpcb-tools",
+   "tests/fixtures/jlcfootprint/boards/corner_case/blank.kicad_pcb",
+   "format"
+  ],
+  [
+   "Bouni/kicad-jlcpcb-tools",
+   "examples/impedance/single-ended-50-ohm.kicad_pcb",
+   "DRC failed"
+  ],
+  [
+   "Bouni/kicad-jlcpcb-tools",
+   "tests/fixtures/impedance_generators/tuning_patterns.kicad_pcb",
+   "part count"
+  ],
+  [
+   "Bouni/kicad-jlcpcb-tools",
+   "tests/golden/repeated_references/repeated_references.kicad_pcb",
+   "part count"
+  ],
+  [
+   "Bouni/kicad-jlcpcb-tools",
+   "tests/fixtures/jlcfootprint/boards/corner_case/corner_case.kicad_pcb",
+   "format"
+  ],
+  [
+   "Bouni/kicad-jlcpcb-tools",
+   "tests/golden/four_layer/four_layer.kicad_pcb",
+   "part count"
+  ],
+  [
+   "Bouni/kicad-jlcpcb-tools",
+   "tests/fixtures/jlcfootprint/boards/pin_functions_and_marks/pin_functions_and_marks.kicad_pcb",
+   "format"
+  ],
+  [
+   "Bouni/kicad-jlcpcb-tools",
+   "tests/golden/two_layer/two_layer.kicad_pcb",
+   "courtyards"
+  ],
+  [
+   "Bouni/kicad-jlcpcb-tools",
+   "tests/golden/repeated_references/repeated_references.kicad7.kicad_pcb",
+   "part count"
+  ],
+  [
+   "jpconstantineau/ErgoTravel",
+   "PCB_Choc_LED/ErgoTravel.kicad_pcb",
+   "format"
+  ],
+  [
+   "jpconstantineau/ErgoTravel",
+   "PCB_Choc/ErgoTravel.kicad_pcb",
+   "format"
+  ],
+  [
+   "jpconstantineau/ErgoTravel",
+   "InternalPCBCase/TopPlate1U/Top Plate.kicad_pcb",
+   "format"
+  ],
+  [
+   "jpconstantineau/ErgoTravel",
+   "InternalPCBCase/TopPlate1UsquareChoc/Top Plate.kicad_pcb",
+   "format"
+  ],
+  [
+   "jpconstantineau/ErgoTravel",
+   "ExternalPCBCase/TopPlateCombined/Top Plate.kicad_pcb",
+   "format"
+  ],
+  [
+   "jpconstantineau/ErgoTravel",
+   "PCB/ErgoTravel.kicad_pcb",
+   "format"
+  ],
+  [
+   "jpconstantineau/ErgoTravel",
+   "InternalPCBCase/TopPlate2U/Top Plate.kicad_pcb",
+   "format"
+  ],
+  [
+   "jpconstantineau/ErgoTravel",
+   "InternalPCBCase/TopPlate1Usquare/Top Plate.kicad_pcb",
+   "format"
+  ],
+  [
+   "jpconstantineau/ErgoTravel",
+   "ExternalPCBCase/BottomPlate/Bottom Plate.kicad_pcb",
+   "format"
+  ],
+  [
+   "jpconstantineau/ErgoTravel",
+   "InternalPCBCase/TopPlateCombined/Top Plate.kicad_pcb",
+   "format"
+  ],
+  [
+   "jpconstantineau/ErgoTravel",
+   "ExternalPCBCase/TopPlate2U/Top Plate.kicad_pcb",
+   "format"
+  ],
+  [
+   "jpconstantineau/ErgoTravel",
+   "ExternalPCBCase/TopPlate1U/Top Plate.kicad_pcb",
+   "format"
+  ],
+  [
+   "jpconstantineau/ErgoTravel",
+   "PCB_Choc_RGB/ErgoTravel.kicad_pcb",
+   "format"
+  ],
+  [
+   "jpconstantineau/ErgoTravel",
+   "InternalPCBCase/BottomPlate/Bottom Plate.kicad_pcb",
+   "format"
+  ],
+  [
+   "justbuchanan/oasis",
+   "pcb/fabricated-boards/ledboard-v0.3/kicad/ledboard.kicad_pcb",
+   "part count"
+  ],
+  [
+   "justbuchanan/oasis",
+   "pcb/fabricated-boards/mainboard-v0.3/kicad/pcb.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "k0swe/mountaineer",
+   "mountaineer.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "elixpo/falera",
+   "circuit/elixpo/elixpo.kicad_pcb",
+   "format"
+  ],
+  [
+   "hridaya423/silkreel",
+   "fixtures/boards/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+   "part count"
+  ],
+  [
+   "hridaya423/silkreel",
+   "fixtures/boards/glasgow.kicad_pcb",
+   "part count"
+  ],
+  [
+   "hridaya423/silkreel",
+   "fixtures/boards/ecc83-pp.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "akreager/cd_changer_emulator",
+   "hardware/kicad/changer cable breakout/changer cable breakout.kicad_pcb",
+   "part count"
+  ],
+  [
+   "akreager/cd_changer_emulator",
+   "hardware/kicad/emulator hat/emulator hat.kicad_pcb",
+   "format"
+  ],
+  [
+   "brianzhibo-design/RealWorldClaw",
+   "hardware/humanoid-a/electronics/guard-board/guard-board.kicad_pcb",
+   "part count"
+  ],
+  [
+   "brianzhibo-design/RealWorldClaw",
+   "hardware/humanoid-a/electronics/passive-id-board/passive-id-board.kicad_pcb",
+   "part count"
+  ],
+  [
+   "brianzhibo-design/RealWorldClaw",
+   "hardware/humanoid-a/electronics/head-board/head-board.kicad_pcb",
+   "part count"
+  ],
+  [
+   "brianzhibo-design/RealWorldClaw",
+   "hardware/humanoid-a/electronics/port-boards-ab/port-board-a.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "Koppar-AI/koppar-lte-modem",
+   "board/koppar-lte-modem.kicad_pcb",
+   "format"
+  ],
+  [
+   "tmarhguy/alu",
+   "schematics/kicad/modules/gates/gate_xor/gate_xor_8bit/gate_xor_8bit.kicad_pcb",
+   "part count"
+  ],
+  [
+   "tmarhguy/alu",
+   "schematics/kicad/modules/gates/gate_or/gate_or_3in/gate_or_3in.kicad_pcb",
+   "part count"
+  ],
+  [
+   "tmarhguy/alu",
+   "schematics/kicad/boards/led_panel/led_panel_3/led_panel_3.kicad_pcb",
+   "no tracks"
+  ],
+  [
+   "tmarhguy/alu",
+   "schematics/kicad/boards/main_logic/main_logic.kicad_pcb",
+   "part count"
+  ],
+  [
+   "tmarhguy/alu",
+   "schematics/kicad/modules/adder/adder8/adder8.kicad_pcb",
+   "part count"
+  ],
+  [
+   "tmarhguy/alu",
+   "schematics/kicad/boards/led_panel/led_panel_2/led_panel_2.kicad_pcb",
+   "part count"
+  ],
+  [
+   "tmarhguy/alu",
+   "schematics/kicad/modules/gates/gate_nor/gate_nor_2in_8bit/gate_nor_2in_8bit.kicad_pcb",
+   "part count"
+  ],
+  [
+   "tmarhguy/alu",
+   "schematics/kicad/modules/gates/gate_xor/gate_xor_2in/gate_xor_2in.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "duckyb/urchin",
+   "plate-case/switch-plate/switch-plate.kicad_pcb",
+   "part count"
+  ],
+  [
+   "duckyb/urchin",
+   "main.kicad_pcb",
+   "courtyards"
+  ],
+  [
+   "duckyb/urchin",
+   "plate-case/base-plate/base-plate.kicad_pcb",
+   "part count"
+  ],
+  [
+   "yaqwsx/Pinion",
+   "docs/resources/ArduinoLearningKitStarter.kicad_pcb",
+   "courtyards"
+  ],
+  [
+   "Miceuz/ble-soil-moisture-sensor",
+   "ble-soil-moisture-sensor-pannel.kicad_pcb",
+   "format"
+  ],
+  [
+   "Miceuz/ble-soil-moisture-sensor",
+   "ble-soil-moisture-sensor.kicad_pcb",
+   "format"
+  ],
+  [
+   "raeedcho/temper",
+   "case/top-plate/temper-topplate.kicad_pcb",
+   "part count"
+  ],
+  [
+   "raeedcho/temper",
+   "pcb/temper.kicad_pcb",
+   "courtyards"
+  ],
+  [
+   "devbisme/skidl",
+   "tests/examples/netlist_to_skidl/kicad_project/example_kicad_project.kicad_pcb",
+   "no tracks"
+  ],
+  [
+   "devbisme/skidl",
+   "tests/examples/stm32_usb_buck/stm32/stm32.kicad_pcb",
+   "format"
+  ],
+  [
+   "tscircuit/core",
+   "tests/repros/assets/arduino-uno.source.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "Pakequis/Bad-Thing-of-the-Edge-keyboard",
+   "Hardware/Panel-board/panel.kicad_pcb",
+   "part count"
+  ],
+  [
+   "Pakequis/Bad-Thing-of-the-Edge-keyboard",
+   "Hardware/Main-board/Bad Thing of the Edge Keyboard.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "galopago/din-rail-circuits",
+   "INRUSH_CURRENT_LIMITER_SLIM/INRUSH_CURRENT_LIMITER_SLIM.kicad_pcb",
+   "format"
+  ],
+  [
+   "galopago/din-rail-circuits",
+   "POE_INJECTOR_SLIM/DIN_RAIL_POE_INJECTOR_SLIM.kicad_pcb",
+   "format"
+  ],
+  [
+   "galopago/din-rail-circuits",
+   "MODBUS_RTU_MIRROR/88x37x59mm/side/esp32/modbus_rtu_mirror_side_esp32_88x37x59mm.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "pointhi/kicad-color-schemes",
+   "_help/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+   "format"
+  ],
+  [
+   "michpro/mikroBUS",
+   "OpenTherm_Click/OpenTherm_Click.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "tholtman1-del/deadboard",
+   "examples/mods/starter-kit/boards/night-light.kicad_pcb",
+   "part count"
+  ],
+  [
+   "rniwase/tsuraraGB",
+   "pcb/midi/tGB-midi.kicad_pcb",
+   "courtyards"
+  ],
+  [
+   "rniwase/tsuraraGB",
+   "pcb/programmer/tGB-prog.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "ChipCreates/wmd6c-servo",
+   "hardware/kicad/DSR-1/DSR-1.kicad_pcb",
+   "format"
+  ],
+  [
+   "ChipCreates/wmd6c-servo",
+   "hardware/kicad/Power-Board/wm-d6c-power-board/wm-d6c-power-board.kicad_pcb",
+   "format"
+  ],
+  [
+   "zhiayang/mikoto",
+   "mikoto.kicad_pcb",
+   "courtyards"
+  ],
+  [
+   "zhiayang/mikoto",
+   "flashbed/mikoto-flashbed.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "copperheadhq/copperhead",
+   "test/fixtures/zones/fresh.kicad_pcb",
+   "part count"
+  ],
+  [
+   "copperheadhq/copperhead",
+   "test/fixtures/route/grounded.kicad_pcb",
+   "format"
+  ],
+  [
+   "copperheadhq/copperhead",
+   "test/fixtures/pcb-ir/ldo.kicad_pcb",
+   "part count"
+  ],
+  [
+   "copperheadhq/copperhead",
+   "test/fixtures/route/imported-routed.kicad_pcb",
+   "format"
+  ],
+  [
+   "copperheadhq/copperhead",
+   "test/fixtures/open-key/hardware/open-key.kicad_pcb",
+   "part count"
+  ],
+  [
+   "copperheadhq/copperhead",
+   "test/fixtures/route/poured.kicad_pcb",
+   "format"
+  ],
+  [
+   "copperheadhq/copperhead",
+   "test/fixtures/route/masked.kicad_pcb",
+   "format"
+  ],
+  [
+   "copperheadhq/copperhead",
+   "test/fixtures/route/placed.kicad_pcb",
+   "part count"
+  ],
+  [
+   "copperheadhq/copperhead",
+   "test/fixtures/zones/stale.kicad_pcb",
+   "part count"
+  ],
+  [
+   "copperheadhq/copperhead",
+   "test/fixtures/route/planes.kicad_pcb",
+   "format"
+  ],
+  [
+   "copperheadhq/copperhead",
+   "test/fixtures/route/imported-prerouted.kicad_pcb",
+   "format"
+  ],
+  [
+   "copperheadhq/copperhead",
+   "test/fixtures/route/prerouted.kicad_pcb",
+   "part count"
+  ],
+  [
+   "copperheadhq/copperhead",
+   "test/fixtures/zones/unfilled.kicad_pcb",
+   "part count"
+  ],
+  [
+   "copperheadhq/copperhead",
+   "test/fixtures/route/imported-partial.kicad_pcb",
+   "format"
+  ],
+  [
+   "Vaaarad07/PCB_Designs",
+   "STM32F103_VCU/VCU.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "maxlab-io/tokay-lite-pcb",
+   "ai-camera-rev3.1/ai-camera-rev3.1.kicad_pcb",
+   "part count"
+  ],
+  [
+   "maxlab-io/tokay-lite-pcb",
+   "ai-camera-rev3.2/ai-camera-rev3.2.kicad_pcb",
+   "part count"
+  ],
+  [
+   "maxlab-io/tokay-lite-pcb",
+   "ai-camera-rev2/ai-camera-rev2.kicad_pcb",
+   "part count"
+  ],
+  [
+   "maxlab-io/tokay-lite-pcb",
+   "ai-camera-rev3/ai-camera-rev3.kicad_pcb",
+   "part count"
+  ],
+  [
+   "maxlab-io/tokay-lite-pcb",
+   "ai-camera-rev0/ai-camera.kicad_pcb",
+   "part count"
+  ],
+  [
+   "maxlab-io/tokay-lite-pcb",
+   "ai-camera-rev1/ai-camera.kicad_pcb",
+   "part count"
+  ],
+  [
+   "xx0x/badger",
+   "pcb/badger_v2/badger_v2.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "kicad_files/tigard.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "kicad_files/qfn_interior_pads.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "kicad_files/interf_u_unrouted_placed.kicad_pcb",
+   "no tracks"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "tests/fixtures/1777/via-ko-v.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "kicad_files/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+   "part count"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "kicad_files/ulx3s.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "tests/fixtures/1603/edge_sma.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "tests/fixtures/1853/newvia_tight.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "kicad_files/lvds_converter_dualclk_gnd.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "tests/fixtures/1853/newvia_fits.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "tests/fixtures/run25/esp_prog_lap3.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "kicad_files/qfn_diffpair_escape.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "tests/fixtures/run32/placed_v2.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "tests/fixtures/island_semantics/two_islands_via_only.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "tests/fixtures/1853/track_tight.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "tests/fixtures/1777/bridge-ko.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "tests/fixtures/1778/via-ko-nos1.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "tests/fixtures/1853/npth.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "tests/fixtures/1777/nok-three.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "tests/fixtures/1853/track_fits.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "kicad_files/orangecrab_ext_pll.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "tests/fixtures/run23/tigard_placed.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "tests/fixtures/1874/pairs.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "kicad_files/watchy.kicad_pcb",
+   "format"
+  ],
+  [
+   "drandyhaas/KiCadRoutingTools",
+   "tests/fixtures/1778/via-ko.kicad_pcb",
+   "format"
+  ],
+  [
+   "mixelpixx/KiCAD-MCP-Server",
+   "tests/fixtures/placement.kicad_pcb",
+   "part count"
+  ],
+  [
+   "mixelpixx/KiCAD-MCP-Server",
+   "tests/fixtures/tool_contracts.kicad_pcb",
+   "part count"
+  ],
+  [
+   "yaqwsx/KiKit",
+   "test/resources/conn-fail-ignored-v8.kicad_pcb",
+   "part count"
+  ],
+  [
+   "yaqwsx/KiKit",
+   "docs/resources/conn.kicad_pcb",
+   "part count"
+  ],
+  [
+   "yaqwsx/KiKit",
+   "test/resources/conn-fail.kicad_pcb",
+   "part count"
+  ],
+  [
+   "yaqwsx/KiKit",
+   "docs/resources/multiboard.kicad_pcb",
+   "format"
+  ],
+  [
+   "yaqwsx/KiKit",
+   "test/resources/assembly_project_1_KiCAD7/assembly_project_1_KiCAD7.kicad_pcb",
+   "part count"
+  ],
+  [
+   "yaqwsx/KiKit",
+   "test/resources/multiboard.kicad_pcb",
+   "format"
+  ],
+  [
+   "yaqwsx/KiKit",
+   "test/resources/conn.kicad_pcb",
+   "part count"
+  ],
+  [
+   "yaqwsx/KiKit",
+   "test/resources/conn-fail-ignored-v9.kicad_pcb",
+   "part count"
+  ],
+  [
+   "yaqwsx/KiKit",
+   "test/resources/conn-fail-ignored.kicad_pcb",
+   "part count"
+  ],
+  [
+   "yaqwsx/KiKit",
+   "test/resources/assembly_project_1_KiCAD6/assembly_project_1_KiCAD6.kicad_pcb",
+   "part count"
+  ],
+  [
+   "stack-chan/stack-chan",
+   "schematics/m5-pantilt/m5-pantilt.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "nu31hackerspace/prismo",
+   "hardware/main/pcb.kicad_pcb",
+   "format"
+  ],
+  [
+   "nu31hackerspace/prismo",
+   "hardware/DC_normal_close/DC_normal_close.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/circuit-scene-v0.1/scene-region.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/board-ir-v0.2/footprint-front-back-pose.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "benchmarks/audio/fixtures/rc-low-pass-routing-v1.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/route-candidate/tree-star.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/source-to-board-parity/net-mismatch.kicad_pcb",
+   "part count"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/route-candidate/two-pad-segment-outline.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/circuit-scene-v0.1/scene-hostile-text.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/board-ir-v0.5/footprint-cutout.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/board-ir-v0.2/footprint-pose-courtyard.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/route-candidate/zone-fill-stale.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "hardware/coppertone-buffer/coppertone-buffer.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/route-candidate/connected-net.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/placement-v0.1/placement-circle-outline-bracket.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/route-candidate/arc-blocker.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/circuit-scene-v0.1/scene-dense.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/board-ir-v0.1/malformed-unbalanced.kicad_pcb",
+   "unreadable: ValueError('unterminated list')"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/minimal.kicad_pcb",
+   "part count"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/board-ir-v0.2/padless-footprint.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/placement-v0.1/placement-legal.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/placement-v0.1/placement-outside-outline.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/route-candidate/zone-fill-islands.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/route-candidate/zone-fill-fresh.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "benchmarks/routing/fixtures/freerouting-common-two-pad-v1.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/board-ir-v0.2/courtyard-far-side.kicad_pcb",
+   "format"
+  ],
+  [
+   "seunghyukchoe/copper-mcp",
+   "tests/fixtures/route-candidate/diagonal-stub.kicad_pcb",
+   "format"
+  ],
+  [
+   "sidstuff/robot",
+   "robot.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "icelord75/icesio",
+   "hardware/icesio_V2.kicad_pcb",
+   "courtyards"
+  ],
+  [
+   "Gekkio/gb-hardware",
+   "GB-CARTPP-DIY/GB-CARTPP-DIY.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "GuitarML/FunBox",
+   "hardware/funbox_v1/funbox.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "HeyPCB/senswear-kicad",
+   "boards/debug/SensWear-V1R2-Debug.kicad_pcb",
+   "format"
+  ],
+  [
+   "HeyPCB/senswear-kicad",
+   "boards/temperature/SensWear-V1R1-Temperature.kicad_pcb",
+   "format"
+  ],
+  [
+   "HeyPCB/senswear-kicad",
+   "boards/touch/SensWear-V1R1-Touch.kicad_pcb",
+   "format"
+  ],
+  [
+   "HeyPCB/senswear-kicad",
+   "boards/haptic/SensWear-V1R1-Haptic.kicad_pcb",
+   "format"
+  ],
+  [
+   "HeyPCB/senswear-kicad",
+   "boards/debug-v1r1/SensWear-V1R1-Debug.kicad_pcb",
+   "format"
+  ],
+  [
+   "HeyPCB/senswear-kicad",
+   "boards/hub/SensWear-V1R1-MainBoard.kicad_pcb",
+   "format"
+  ],
+  [
+   "HeyPCB/senswear-kicad",
+   "boards/ppg/SensWear-V1R1-PPG.kicad_pcb",
+   "format"
+  ],
+  [
+   "biosshot/kicad-copilot",
+   "examples/dcdc-hierarchical/DCDC_Acceptance.kicad_pcb",
+   "format"
+  ],
+  [
+   "biosshot/kicad-copilot",
+   "tests/fixtures/cap-chain.kicad_pcb",
+   "format"
+  ],
+  [
+   "Milind220/kiutils-rs",
+   "crates/kiutils_kicad/tests/fixtures/sample.kicad_pcb",
+   "format"
+  ],
+  [
+   "Milind220/kiutils-rs",
+   "crates/kiutils_kicad/examples/data/sample.kicad_pcb",
+   "format"
+  ],
+  [
+   "SimonMerrett/SOICbite",
+   "adaptors/SOICbite_USB/SOICbite_USB.kicad_pcb",
+   "format"
+  ],
+  [
+   "SimonMerrett/SOICbite",
+   "adaptors/SOICbite_SWD/SOICbite_SWD.kicad_pcb",
+   "format"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/kicad_to_python/01_simple_resistor/01_simple_resistor_reference/01_simple_resistor_reference.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/kicad/simple_resistor/simple_resistor.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/kicad_to_python/03_dual_hierarchy_connected/test_outputs/connected_net_test/python_output/03_dual_hierarchy_connected_generated/03_dual_hierarchy_connected_generated.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/performance/07_memory_usage/memory_circuit/memory_circuit.kicad_pcb",
+   "no tracks"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/bidirectional/_archive_legacy_tests/42_move_component_between_sheets/multi_sheet_nets/multi_sheet_nets.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/kicad_to_python/03_dual_hierarchy_connected/test_outputs/connected_round_trip_1/python_output/03_dual_hierarchy_connected_generated/03_dual_hierarchy_connected_generated.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/kicad_to_python/03_dual_hierarchy_connected/03_dual_hierarchy_connected/03_dual_hierarchy_connected.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/kicad_to_python/03_dual_hierarchy_connected/03_dual_hierarchy_connected_generated/03_dual_hierarchy_connected_generated.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/kicad_to_python/02_dual_hierarchy/02_dual_hierarchy/02_dual_hierarchy.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/test_data/atomic_references/blank_schematic/blank_schematic.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/test_data/atomic_references/single_resistor/single_resistor.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/bidirectional/_archive_legacy_tests/02_kicad_to_python/blank_kicad_ref/blank.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/kicad_to_python/03_dual_hierarchy_connected/test_outputs/reference_uniqueness_test/python_output/03_dual_hierarchy_connected_generated/03_dual_hierarchy_connected_generated.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/bidirectional/_archive_legacy_tests/42_move_component_between_sheets/multi_sheet_initial/multi_sheet_initial.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/test_data/kicad9/kicad_projects/circuit1/circuit1.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/bidirectional/_archive_legacy_tests/42_move_component_between_sheets/multi_sheet_after/multi_sheet_after.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/test_data/kicad9/resistor_divider/resistor_divider.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/kicad_to_python/03_dual_hierarchy_connected/test_outputs/connected_execution_test/python_output/03_dual_hierarchy_connected_generated/03_dual_hierarchy_connected_generated.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/kicad_to_python/04_esp32_c6_hierarchical/ESP32_C6_Dev_Board_reference/ESP32_C6_Dev_Board.kicad_pcb",
+   "no tracks"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/test_data/kicad9/kicad_projects/circuit5/circuit5.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/bidirectional/_archive_legacy_tests/37_replace_subcircuit_contents/subcircuit_redesign/subcircuit_redesign.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/kicad_to_python/04_esp32_c6_hierarchical/ESP32_C6_Dev_Board_generated_reference/ESP32_C6_Dev_Board_generated.kicad_pcb",
+   "no tracks"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/test_data/atomic_references/two_resistors/two_resistors.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/bidirectional/_archive_legacy_tests/36_copy_paste_component/voltage_divider_instances/voltage_divider_instances.kicad_pcb",
+   "part count"
+  ],
+  [
+   "circuit-synth/circuit-synth",
+   "tests/test_data/kicad9/kicad_projects/circuit2/circuit2.kicad_pcb",
+   "part count"
+  ],
+  [
+   "RemiFM/USB-LiDAR-VL53L9",
+   "pcb/USB-LiDAR-VL53L9.kicad_pcb",
+   "format"
+  ],
+  [
+   "jvedder/Biploar-power-supply-KiCAD",
+   "Bipolar power supply.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "Cimos/kicad-druid",
+   "PCBWay/PCBWay.kicad_pcb",
+   "part count"
+  ],
+  [
+   "Cimos/kicad-druid",
+   "JLCPCB/JLCPCB.kicad_pcb",
+   "part count"
+  ],
+  [
+   "Prateek-elec/esp-devboard-prateek",
+   "hardware/kicad/esp32prj.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "Zektopic/universal-zigbee-sensor-kicad",
+   "zigbee-universal-sensor-kicad.kicad_pcb",
+   "format"
+  ],
+  [
+   "0xSufi/fieldforge",
+   "validation/boards/coupon_diff/coupon_diff.kicad_pcb",
+   "part count"
+  ],
+  [
+   "0xSufi/fieldforge",
+   "validation/boards/microwave/microwave.kicad_pcb",
+   "part count"
+  ],
+  [
+   "0xSufi/fieldforge",
+   "validation/boards/coupon_se/coupon_se.kicad_pcb",
+   "part count"
+  ],
+  [
+   "0xSufi/fieldforge",
+   "validation/boards/stickhub/StickHub.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "Will946/SirGrab",
+   "PCA9685/PCA9685.kicad_pcb",
+   "courtyards"
+  ],
+  [
+   "ad-astra-et-ultra/R.F.-Transceiver-PCB",
+   "pcb.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "LOGSX v2/panel.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "GEOLOCX/Trax.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "STM32L433VCIX_Dev_Board/STM32L433VCIx_Dev_Board.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "Sound Capture Board/Project1.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "XESC v1/XESC.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "Dooms Day Comm/Trax.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "LOGSX/ArmTrax.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "LOGSX v2/ArmTrax_OG.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "Teseo GNSS Breakout/Teseo_Mod.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "Solar Battery Charger Module/backup.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "LOGSX/ArmTrax_OG.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "STM32F103C8T6_Development_Board/X1.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "LOGSX/panel.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "RP2040 Development Card/Schematic/RP2040_Dev_Board.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "Handheld GPS Tracker/Tracker.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "LOGSX v2/ArmTrax.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "Solar Battery Charger/Solar_Battery_Charger.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "BLCx/BLCx.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "Teseo GNSS Breakout/copy1.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "Solar Battery Charger Module/Battery_Charger.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "STM32L433CBT_Developement_Board/STM32L433CBT_Dev_Board.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "Auxiliary Power Board/Slave_Design_Power_v1.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "STM32G473RET6 Development Board/_autosave-Dev_Pro.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "Project X/Project X.kicad_pcb",
+   "format"
+  ],
+  [
+   "embeddedalpha/PCB-Design",
+   "LDO_Board/Protocol Dev.kicad_pcb",
+   "format"
+  ],
+  [
+   "sszczep/Cherry-MX-Breakout-Board",
+   "Cherry MX Breakout Board/Cherry MX Breakout Board (Mill-Max-7305).kicad_pcb",
+   "format"
+  ],
+  [
+   "sszczep/Cherry-MX-Breakout-Board",
+   "Cherry MX Breakout Board/Cherry MX Breakout Board (Kailh Socket).kicad_pcb",
+   "format"
+  ],
+  [
+   "KabukiFlux/VideoSonic-Industrias-Lorenzo-Adapters",
+   "adaptador_videosonic_lorenzo_compacto/adaptador_videosonic_lorenzo_compacto.kicad_pcb",
+   "part count"
+  ],
+  [
+   "KabukiFlux/VideoSonic-Industrias-Lorenzo-Adapters",
+   "adaptador_videosonic_lorenzo_eurostick/adaptador_videosonic_lorenzo_eurostick.kicad_pcb",
+   "part count"
+  ],
+  [
+   "rajdeep13-coder/Astable-Multivibrator-using-555-Timer",
+   "Astable_555_PCB.kicad_pcb",
+   "format"
+  ],
+  [
+   "vanvught/KiCad-GD32FxxxRx-no-PHY",
+   "GD32FxxxRx-no-PHY.kicad_pcb",
+   "format"
+  ],
+  [
+   "siderakb/pmw3610-pcb",
+   "pmw3610_pcb.kicad_pcb",
+   "chosen"
+  ],
+  [
+   "rwrife/AgentPing",
+   "hardware/kicad/agentping-carrier.kicad_pcb",
+   "chosen"
+  ]
+ ]
+}
