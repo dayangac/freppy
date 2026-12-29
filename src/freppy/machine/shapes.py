@@ -10,6 +10,8 @@ import numpy as np
 from ..models import Board, Design, Pad
 
 OUTER = ("F.Cu", "B.Cu")
+# Above this, whole-array tests beat a loop over the edges.
+MANY_EDGES = 24
 _ALIASES = {"top": "F.Cu", "bottom": "B.Cu"}
 
 
@@ -110,14 +112,14 @@ def pad_ring(pad: Pad) -> float:
     core, radius = pad_hole(pad)
     best = -math.inf
     for points, grow in pad_cores(pad):
-        own = edges_of(points)
+        own = np.array(edges_of(points), float)
         hole = np.repeat(np.array(edges_of(core)[:1]), len(own), axis=0)
-        d = float(segment_distance(np.array(own), hole).min())
+        d = float(segment_distance(own, hole).min())
         if len(points) > 2:
-            d = d if _inside(points, *core[0]) else -d
+            d = d if _inside(own, *core[0]) else -d
         else:
             # The far end of a slot decides how deep it sits in a round-ended pad.
-            d = -max(float(_to_segment(x, y, np.array(own)).min()) for x, y in core)
+            d = -max(float(_to_segment(x, y, own).min()) for x, y in core)
         best = max(best, d + grow - radius)
     return best
 
@@ -313,12 +315,21 @@ def segment_distance(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.where(crosses, 0.0, near)
 
 
-def _inside(points, x: float, y: float) -> bool:
+def _inside(edges: np.ndarray, x: float, y: float) -> bool:
+    if len(edges) > MANY_EDGES:
+        ax, ay, bx, by = edges[(edges[:, 1] > y) != (edges[:, 3] > y)].T
+        return bool(np.count_nonzero(x < (bx - ax) * (y - ay) / (by - ay) + ax) % 2)
     inside = False
-    for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1], strict=True):
+    for ax, ay, bx, by in edges.tolist():
         if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
             inside = not inside
     return inside
+
+
+def _span(edges: np.ndarray) -> tuple[np.ndarray, ...]:
+    """Lowest x and y, then highest x and y, of each edge."""
+    ax, ay, bx, by = edges.T
+    return np.minimum(ax, bx), np.minimum(ay, by), np.maximum(ax, bx), np.maximum(ay, by)
 
 
 def close_pairs(shapes: list[Shape], limit: float, want=None) -> list[tuple[int, int, float]]:
@@ -346,29 +357,45 @@ def close_pairs(shapes: list[Shape], limit: float, want=None) -> list[tuple[int,
     if not pairs:
         return []
     pairs.sort()
-    rows = [np.array(edges_of(s.points), float) for s in shapes]
-    sizes = np.array([len(r) for r in rows])
+    edges = [np.array(edges_of(s.points), float) for s in shapes]
+    spans = [_span(e) if len(e) > MANY_EDGES else None for e in edges]
+    pieces, sizes = [], []
+    for i, j in pairs:
+        reach = limit + shapes[i].radius + shapes[j].radius
+        for k, other in ((i, j), (j, i)):
+            part = edges[k]
+            if spans[k] is not None:
+                # Edges out of reach of the other box cannot give a distance below the limit.
+                x0, y0, x1, y1 = boxes[other]
+                low_x, low_y, high_x, high_y = spans[k]
+                part = part[
+                    (low_x < x1 + reach) & (high_x > x0 - reach)
+                    & (low_y < y1 + reach) & (high_y > y0 - reach)
+                ]  # fmt: skip
+            pieces.append(part)
+            sizes.append(len(part))
+    rows = np.concatenate(pieces)
+    sizes = np.array(sizes)
     starts = np.cumsum(sizes) - sizes
-    rows = np.concatenate(rows)
-    one, two = np.array(pairs).T
     # Every edge of the first shape against every edge of the second.
-    many = sizes[one] * sizes[two]
+    many = sizes[::2] * sizes[1::2]
     firsts = np.cumsum(many) - many
-    core = np.empty(len(pairs))
-    for part in np.array_split(np.arange(len(pairs)), 1 + int(many.sum()) // 2_000_000):
+    core = np.full(len(pairs), np.inf)
+    some = np.flatnonzero(many)
+    for part in np.array_split(some, 1 + int(many.sum()) // 2_000_000):
         if not len(part):
             continue
         owner = np.repeat(part, many[part])
         k = np.arange(len(owner)) - (firsts[owner] - firsts[part[0]])
-        a = rows[starts[one[owner]] + k // sizes[two[owner]]]
-        b = rows[starts[two[owner]] + k % sizes[two[owner]]]
+        a = rows[starts[2 * owner] + k // sizes[2 * owner + 1]]
+        b = rows[starts[2 * owner + 1] + k % sizes[2 * owner + 1]]
         core[part] = np.minimum.reduceat(segment_distance(a, b), firsts[part] - firsts[part[0]])
     found = []
     for (i, j), d in zip(pairs, core.tolist(), strict=True):
         a, b = shapes[i], shapes[j]
         if d > 0 and (
-            (len(a.points) > 2 and _inside(a.points, *b.points[0]))
-            or (len(b.points) > 2 and _inside(b.points, *a.points[0]))
+            (len(a.points) > 2 and _inside(edges[i], *b.points[0]))
+            or (len(b.points) > 2 and _inside(edges[j], *a.points[0]))
         ):
             d = 0.0
         d -= a.radius + b.radius
@@ -407,7 +434,7 @@ def edge_distances(shapes: list[Shape], edges: np.ndarray) -> list[float]:
         a = np.repeat(own, len(edges), axis=0)
         b = np.tile(edges, (len(own), 1))
         d = float(segment_distance(a, b).min())
-        if not inside_outline(edges, *shape.points[0])[0]:
+        if not _inside(edges, *shape.points[0]):
             d = -d
         found.append(d - shape.radius)
     return found
