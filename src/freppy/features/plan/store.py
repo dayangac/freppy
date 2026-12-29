@@ -39,6 +39,13 @@ def save_settings(settings: PlanSettings) -> PlanSettings:
     return settings
 
 
+def _open(plan: BoardPlan) -> BoardPlan:
+    """Only a build makes a plan approved; earlier versions stored the press of the button too."""
+    if plan.status == "approved" and not plan.build_id:
+        return plan.model_copy(update={"status": "open"})
+    return plan
+
+
 class Plans:
     """The plans of a workspace, one file each."""
 
@@ -60,7 +67,7 @@ class Plans:
 
     def get(self, plan_id: str) -> BoardPlan:
         try:
-            return BoardPlan.model_validate_json(self._path(plan_id).read_bytes())
+            return _open(BoardPlan.model_validate_json(self._path(plan_id).read_bytes()))
         except FileNotFoundError:
             raise NotFound(f"no such plan: {plan_id}") from None
 
@@ -69,7 +76,7 @@ class Plans:
         found = []
         for path in sorted(self.dir.glob("*.json")) if self.dir.is_dir() else ():
             try:
-                plan = BoardPlan.model_validate_json(path.read_bytes())
+                plan = _open(BoardPlan.model_validate_json(path.read_bytes()))
             except (OSError, ValidationError):
                 continue
             if plan.chat_id == chat_id:

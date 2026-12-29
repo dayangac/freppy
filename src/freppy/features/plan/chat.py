@@ -1,22 +1,40 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from typing import TYPE_CHECKING
 
 from ...chat.actions import ActionError, Outcome
+from ...engine.errors import Conflict
 from ...models import BuildConfig, RunStatus, Usage
 
 if TYPE_CHECKING:
     from ...chat.agent import Agent
+    from ...chat.chats import Chats
+    from ...engine import Engine
     from .model import BoardPlan
 
 # The author's modules are slow to load, so each function here brings its own imports.
+
+
+PLAN_FIRST = "Making a plan first. Nothing is built until you press Build this."
+WITH_BLOCKS = "Building now, without a plan first, because this board uses ready blocks."
 
 
 def asks_first() -> bool:
     from .store import load_settings
 
     return load_settings().ask
+
+
+def announce(text: str, actions: list[str], blocks: bool = False) -> str:
+    """What the chat says beside its actions; the model would announce a build that only plans.
+
+    `blocks`: the board to build again has ready blocks, which a plan cannot take.
+    """
+    if {"build_board", "build_again"} & set(actions) and asks_first():
+        return WITH_BLOCKS if blocks and "build_board" not in actions else PLAN_FIRST
+    return text
 
 
 async def propose(agent: Agent, spec: str, options: BuildConfig, item_id: str) -> Outcome:
@@ -75,23 +93,57 @@ def newest(agent: Agent) -> BoardPlan | None:
     return found[-1] if found else None
 
 
-def released(agent: Agent) -> str | None:
-    """Take the plan that the user approved on the page, once per press of the button."""
-    if not (agent.engine.root / ".freppy" / "plan").is_dir():
-        return None
+def start(chats: Chats, plan_id: str) -> BoardPlan:
+    """Approve and start in one go; nothing is stored that a later message could release."""
+    from .edits import approved
     from .store import Plans
 
-    plans = Plans(agent.engine.root)
-    ready = [p for p in plans.of_chat(agent.chat.id) if p.status == "approved" and not p.build_id]
-    if not ready:
-        return None
-    # Open again until the build stands, so that a failed start is not repeated unasked.
-    plans.save(ready[-1].model_copy(update={"status": "open"}))
-    return ready[-1].id
+    plan = Plans(chats.engine.root).get(plan_id)
+    if plan.build_id:
+        raise Conflict("this plan is already built")
+    if plan.status != "open":
+        raise Conflict("this plan was put aside; ask for a new one")
+    if not plan.chat_id:
+        raise Conflict("this plan belongs to no chat; use freppy build --plan")
+    approved(plan)
+    chats.send(plan.chat_id, "Build this", plan=plan_id)
+    return plan
+
+
+def put_aside(engine: Engine, plan_id: str) -> BoardPlan:
+    from .store import Plans
+
+    plans = Plans(engine.root)
+    plan = plans.get(plan_id)
+    if plan.build_id:
+        raise Conflict("this plan is already built")
+    return plans.save(plan.model_copy(update={"status": "declined"}))
+
+
+# Words that turn a yes into something other than "this plan as it stands".
+OTHERWISE = {
+    "but", "except", "instead", "only", "with", "without", "not", "no", "don't", "dont", "stop",
+    "also", "change", "aber", "statt", "nur", "mit", "ohne", "nicht", "nein", "kein", "auch",
+    "ama", "fakat", "yerine", "sadece", "ile", "hayır", "değil", "degil", "ayrıca",
+}
+MAX_YES = 8
+
+
+def plain_yes(text: str) -> bool:
+    """Whether a message can only mean the plan as it stands; the consent check comes on top."""
+    words = re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)?", text.replace("\u2019", "'").lower())
+    return 0 < len(words) <= MAX_YES and not OTHERWISE & set(words) and not re.search(r"\d", text)
 
 
 async def build(agent: Agent, plan_id: str | None) -> Outcome:
     """Build from a plan as it stands, without asking the model for its first step again."""
+    said = next((i.text for i in reversed(agent.chat.items) if i.kind == "user"), "")
+    if not agent.pressed and not plain_yes(said):
+        raise ActionError(
+            "not built: this message may ask for more than the plan as it stands. If it names a "
+            "change, make a new plan with build_board and the whole description with that change; "
+            "otherwise ask the user to press Build this, or to type /build in a terminal"
+        )
     from .edits import approved, build_config, build_text
     from .store import Plans
 

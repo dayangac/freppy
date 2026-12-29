@@ -11,6 +11,8 @@ export const basisText = (f: Pick<Figure, 'basis'> & { cite?: string }) =>
 
 export const readNumber = (text: string): number | null => {
   const t = text.trim().replace(',', '.')
+  // 1,500 can mean two things.
+  if (/^0*[1-9]\d*,\d{3}$/.test(text.trim())) return null
   return /^\d+(\.\d+)?$/.test(t) ? Number(t) : null
 }
 

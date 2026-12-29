@@ -27,6 +27,20 @@ describe('build state', () => {
     expect(s.candidates[0]).toMatchObject({ id: 'c0000', legal: false, score: null, lost_because: 'The circuit did not pass review: x' })
     expect(s.build!.best).toBeNull()
   })
+  it('shows the board of a version saved by hand, which no search ever announced', () => {
+    const saved = { id: 'edited', parent: 'c1', legal: true, score: 59, metrics: {}, findings: [], step: 'done' as const, unrouted: [], lost_because: '', note: 'Sensor top, edited by hand' }
+    const build = { ...snap, status: 'passed' as const, finished: 200, best: 'edited', candidates: [saved] }
+    const s = reduceBuild(initialBuild(), { type: 'snapshot', build })
+    expect(s.candidates).toHaveLength(1)
+    expect(s.candidates[0]).toMatchObject({ id: 'edited', legal: true, score: 59, idea: 'Sensor top, edited by hand' })
+  })
+  it('lets the search describe its own layouts when the record came first', () => {
+    const record = { id: 'c0000', parent: null, legal: true, score: 1, metrics: {}, findings: [], step: 'done' as const, unrouted: [], lost_because: '', note: '' }
+    const first = reduceBuild(initialBuild(), { type: 'snapshot', build: { ...snap, status: 'passed', finished: 200, best: 'c0000', candidates: [record] } })
+    const s = reduceBuild(first, { type: 'events', events: wrap(builds[0]!.events.filter((e) => e.type === 'candidate')) })
+    expect(s.candidates).toHaveLength(48)
+    expect(s.candidates.find((c) => c.id === 'c0000')!.variant).toBeDefined()
+  })
   it('never calls a build passed until its record says so', () => {
     expect([all.build!.status, all.steps.kicad.state]).toEqual(['running', 'running'])
     const end = (over: Partial<Build>) => reduceBuild(all, { type: 'snapshot', build: { ...snap, finished: 200, ...over } })
@@ -142,7 +156,7 @@ describe('build state', () => {
   })
   it('says what changed from the parent', () => {
     const [a] = all.candidates as [typeof all.candidates[0]]
-    const p = { ...a, variant: { ...a.variant, width: 40, height: 30, rotations: {}, bottom: [] } }
+    const p = { ...a, variant: { ...a.variant!, width: 40, height: 30, rotations: {}, bottom: [] } }
     expect(changesFrom(p, { ...p, variant: { ...p.variant, width: 36, rotations: { U1: 90 }, bottom: ['C1'] } })).toEqual(['size 40 x 30 to 36 x 30 mm', 'U1 turned to 90\u00b0', 'C1 moved to the bottom'])
   })
 })

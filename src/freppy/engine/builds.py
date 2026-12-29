@@ -160,6 +160,14 @@ class Replies:
         return result
 
 
+def allowed(names: list[str]) -> Any:
+    if not names:
+        return None
+    from ..features.blocks.use import chosen
+
+    return chosen(names)
+
+
 class Builder(Jobs[Build]):
     folder = "builds"
     store_type = BuildStore
@@ -177,6 +185,7 @@ class Builder(Jobs[Build]):
         check_model(config.model)
         self.modules.make_worker(config)
         self.check_shape(config)
+        allowed(config.blocks)
         build = self._create(Build(id=new_run_id(), spec=spec, config=config, created=time.time()))
         if approved:
             self._store(build.id).save_approved(approved)
@@ -394,7 +403,10 @@ class Builder(Jobs[Build]):
                 worker,
                 on_plan=ctx.store.save_plan,
                 **options,
-                **supported(modules.build, cache=ctx.cache(), approved=ctx.store.load_approved()),
+                **supported(
+                    modules.build, cache=ctx.cache(), approved=ctx.store.load_approved(),
+                    blocks=allowed(config.blocks),
+                ),
             )
         machine = self._as_built(machine, found[0])
         ctx.shelf.settle(found)

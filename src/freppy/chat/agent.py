@@ -100,6 +100,8 @@ class Agent:
         self._halting: asyncio.Task | None = None
         self._steps = self._jobs = 0
         self._asked = False
+        # The plan whose button started this turn; no model can set it.
+        self.pressed: str | None = None
         self._ended = ""
         self._notices: list[str] = []
         self._designs: dict[str, tuple[str, Design]] = {}
@@ -109,7 +111,8 @@ class Agent:
     def chat(self):
         return self.session.chat
 
-    def receive(self, text: str) -> None:
+    def receive(self, text: str, plan: str | None = None) -> None:
+        self.pressed = plan
         self.session.add("user", text)
         self._inbox.append(text)
         self._wake.set()
@@ -177,10 +180,11 @@ class Agent:
                 self._inbox.clear()
                 self._steps = self._jobs = 0
                 self._asked, self._ended = False, ""
-                if self._job is None and (plan := planning.released(self)):
-                    # The button on the plan is the consent; no model can press it.
-                    call = Call(name="build_plan", args={"plan": plan})
-                    results = [*results, await self._act(call, asked=True)]
+                if self.pressed:
+                    done = await self._build_pressed(self.pressed)
+                    if done is None:
+                        return None
+                    results = [*results, done]
                     continue
             if why := self._must_end():
                 return self._say(" ".join([*(r["plain"] for r in results if "plain" in r), why]))
@@ -198,7 +202,10 @@ class Agent:
                 continue
             end = bool(reply.finished or reply.ask) and all(c.name == "show" for c in reply.actions)
             targets = await self._targets(reply.targets)
-            self._say(reply.text, targets, final=end)
+            text = planning.announce(
+                reply.text, [c.name for c in reply.actions], self._with_blocks(reply.actions)
+            )
+            self._say(text, targets, final=end)
             results = []
             for n, call in enumerate(reply.actions):
                 if n >= MAX_ACTIONS:
@@ -228,6 +235,19 @@ class Agent:
                 idle = True
                 note = "you asked for no action; act now, or finish with an answer"
                 results = [{"action": "none", "ok": False, "error": note}]
+
+    async def _build_pressed(self, plan: str) -> dict[str, Any] | None:
+        """Build the plan whose button was pressed; the press is the consent, and it counts once."""
+        if self.stopping:
+            raise Stopped
+        try:
+            done = await self._act(Call(name="build_plan", args={"plan": plan}), asked=True)
+        finally:
+            self.pressed = None
+        if done.get("ok") is False:
+            self.session.add("error", f"The build did not start: {done['error']}")
+            return None
+        return done
 
     def _decided(self, results: list[dict[str, Any]]) -> bool:
         """The user decided on a repair before its explanation was ready."""
@@ -555,20 +575,23 @@ class Agent:
         self, description: str, changes: list[str], layouts: int, old: str | None = None, *,
         settle: Callable[[BuildConfig], BuildConfig] | None = None,
         approved: dict[str, Any] | None = None, started: Callable[[str], None] = lambda _: None,
+        blocks: list[str] | None = None,
     ) -> Outcome:
-        """Show a plan, or build at once if it is `approved` or the user wants no plans."""
+        """Show a plan, or build at once if it is `approved`, names blocks or needs no plan."""
         cap, builds, config = self._budget_for_job(), self.engine.builds, self.chat.config
         spec = join_plan(description, changes)
         plans, plan = self.session.state.plans, Plan(description=description, changes=changes)
         if changes and (known := plans.get(self.base_build(old).id)):
             plan.outline, plan.layers = known.outline, known.layers
-            plan.machine = known.machine
+            plan.machine, plan.blocks = known.machine, known.blocks
+        plan.blocks = list(dict.fromkeys([*plan.blocks, *(blocks or [])]))
         options = BuildConfig(
+            blocks=plan.blocks,
             machine=plan.machine or config.machine,
             outline=plan.outline or config.outline, layers=plan.layers or config.layers,
             candidates=layouts, max_cost_usd=cap, **self._models_for_job(Usage()),
         )  # fmt: skip
-        if approved is None and planning.asks_first():
+        if approved is None and not plan.blocks and planning.asks_first():
             outcome = await planning.propose(self, spec, options, self._item.id)
             self._asked = True
             return outcome
@@ -578,9 +601,8 @@ class Agent:
             plan.outline, plan.layers, plan.machine = (
                 options.outline, options.layers, options.machine
             )
-        build = self._unfinished_build(spec, options) or builds.create(
-            spec, options, approved=approved
-        )
+        unfinished = None if approved else self._unfinished_build(spec, options)
+        build = unfinished or builds.create(spec, options, approved=approved)
         options = options.model_copy(
             update={"max_cost_usd": build.usage.cost_usd + cap} | self._models_for_job(build.usage)
         )
@@ -621,6 +643,16 @@ class Agent:
         job = Job("build", new.id, self._item.id, 0, new.usage, notes=notes, free=True)
         return await self._launch(job, 0)
 
+    def _with_blocks(self, calls: list[Call]) -> bool:
+        """Whether a board that is built again has ready blocks."""
+        for call in calls:
+            if call.name == "build_again":
+                with contextlib.suppress(ActionError, NotFound):
+                    old = self.base_build(call.args.get("build"))
+                    known = self.session.state.plans.get(old.id)
+                    return bool(known and known.blocks)
+        return False
+
     def base_build(self, build_id: str | None) -> Build:
         """The build to change; a new layout that did not fit gives way to the one before it."""
         build = self.need_build(build_id)
@@ -650,7 +682,7 @@ class Agent:
                 ended = build.status == RunStatus.cancelled or builds.interrupted(build_id)
                 same = all(
                     getattr(build.config, name) == getattr(options, name)
-                    for name in ("machine", "outline", "layers")
+                    for name in ("machine", "outline", "layers", "blocks")
                 )
                 if build.spec == spec and same and ended and build.parent is None:
                     return build

@@ -21,6 +21,7 @@ class Plan(BaseModel):
     outline: Outline | None = None
     layers: Layers | None = None
     machine: str | None = None
+    blocks: list[str] = []
 
 
 class ChatState(BaseModel):

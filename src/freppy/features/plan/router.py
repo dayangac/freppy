@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
-from ...engine import Conflict
 from ...models import Model
 from . import edits
 from .built import Built, planned_and_built
+from .chat import put_aside, start
 from .model import BoardPlan
 from .store import Plans, PlanSettings, load_settings, save_settings
 
@@ -23,11 +23,13 @@ class PlanView(Model):
     """The plan without the raw answer of the model, and what came of it."""
 
     plan: BoardPlan
+    blocked: str = ""
     built: Built | None = None
 
 
 def _view(plan: BoardPlan, built: Built | None = None) -> PlanView:
-    return PlanView(plan=plan.model_copy(update={"spec": {}}), built=built)
+    blocked = "" if plan.build_id or plan.impossible else edits.blocked(plan)
+    return PlanView(plan=plan.model_copy(update={"spec": {}}), blocked=blocked, built=built)
 
 
 def router(engine: Engine) -> APIRouter:
@@ -53,20 +55,13 @@ def router(engine: Engine) -> APIRouter:
         engine.builds.check_shape(_shape(changed))
         return _view(plans.save(changed))
 
-    @api.post("/{plan_id}/approve")
-    async def approve(plan_id: str) -> PlanView:
-        found = plans.get(plan_id)
-        if found.build_id:
-            raise Conflict("this plan is already built")
-        edits.approved(found)
-        return _view(plans.save(found.model_copy(update={"status": "approved"})))
+    @api.post("/{plan_id}/build")
+    async def build(plan_id: str, request: Request) -> PlanView:
+        return _view(start(request.app.state.chats, plan_id))
 
     @api.post("/{plan_id}/decline")
     async def decline(plan_id: str) -> PlanView:
-        found = plans.get(plan_id)
-        if found.status != "open":
-            raise Conflict("this plan is no longer open")
-        return _view(plans.save(found.model_copy(update={"status": "declined"})))
+        return _view(put_aside(engine, plan_id))
 
     return api
 

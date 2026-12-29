@@ -4,43 +4,24 @@ import json
 import author_fakes
 import httpx
 import pytest
-from build_helpers import Author, candidate
-from chat_helpers import Desk, actions, said, step
-from plan_helpers import TEXT, planned, reply, supply
+from chat_helpers import actions, said, step
+from plan_helpers import TEXT, Planned, planned, supply
 from typer.testing import CliRunner
 
 from freppy import cli
 from freppy.author import build
+from freppy.author.circuit import with_supplies
+from freppy.author.plan import Plan
+from freppy.author.schemas import Supply
 from freppy.engine import Engine
 from freppy.features.plan import built, planner
 from freppy.features.plan.edits import approved, build_text
 from freppy.features.plan.store import Plans, PlanSettings, load_settings, save_settings
-from freppy.models import BuildConfig, RunStatus
+from freppy.models import Build, BuildConfig, RunStatus, Usage
 from freppy.review import FakeWorker
 from freppy.server import create_app
 
 BUILD = ("build_board", {"description": TEXT})
-
-
-class Planned(Author):
-    """The fake author of the engine tests, which also keeps the approved plan."""
-
-    def __init__(self, *found, first=None, cost=0.03):
-        super().__init__(*found or [candidate("c1")])
-        self.worker = FakeWorker({"author": [first or reply()] * 5}, cost_usd=cost)
-        self.prompts, self.approved = [], []
-
-    async def build(self, *args, approved=None, **options):
-        self.approved.append(approved)
-        return await super().build(*args, **options)
-
-
-@pytest.fixture
-def desk(tmp_path, monkeypatch):
-    monkeypatch.setattr(planner, "Toolkit", author_fakes.toolkit)
-    return lambda *steps, author=None, **more: Desk(
-        tmp_path, list(steps), author=author or Planned(), **more
-    )
 
 
 def web(desk):
@@ -67,6 +48,52 @@ async def test_a_build_request_ends_with_a_plan_and_no_build(desk):
     assert chat.usage.cost_usd == pytest.approx(0.03)
 
 
+@pytest.mark.parametrize("ask", [True, False])
+async def test_the_chat_does_not_announce_a_build_while_it_makes_a_plan(desk, ask):
+    save_settings(PlanSettings(ask=ask))
+    d = desk(step("Starting the build from your description.", BUILD), step("Done."))
+    first = said(await d.say("Build a splitter"))[0]
+    plan = "Making a plan first. Nothing is built until you press Build this."
+    assert first == (plan if ask else "Starting the build from your description.")
+
+
+@pytest.mark.parametrize("blocks", [[], ["buck-5v"]])
+async def test_a_board_with_ready_blocks_is_never_said_to_be_only_planned(desk, blocks):
+    save_settings(PlanSettings(ask=False))
+    again = ("build_again", {"change": "make it red"})
+    d = desk(step("", BUILD), step("Done."), step("Working on it.", again), step("Red."))
+    chat = await d.say("Build a splitter")
+    save_settings(PlanSettings(ask=True))
+    store = d.chats._store(chat.id)
+    state = store.load_state()
+    state.plans[chat.build_ids[0]].blocks = blocks
+    store.save_state(state)
+    chat = await d.say("Make it red", chat)
+    assert len(chat.build_ids) == (2 if blocks else 1)
+    promised = any("Nothing is built until" in text for text in said(chat))
+    assert promised is not bool(blocks)
+    if blocks:
+        assert any("Building now" in text for text in said(chat))
+        assert d.engine.builds.get(chat.build_ids[-1]).config.blocks == blocks
+
+
+@pytest.mark.parametrize(
+    ("usd", "same", "note"), [(0.32, True, "Within the limit"), (0.8, False, "Above the limit")]
+)
+def test_cost_is_compared_with_the_limit(usd, same, note):
+    plan = planned()
+    plan.estimate.limit_usd = 0.75
+    row = built._cost(plan, Build(id="b", spec="x", created=0, config=BuildConfig(), usage=Usage(cost_usd=usd)))
+    assert (row.same, row.note) == (same, note)
+
+
+def test_a_typed_current_also_raises_the_ground_it_returns_by():
+    nets = {"+12V": [("J1", "1"), ("U1", "1")], "GND": [("J1", "2"), ("U1", "2")]}
+    circuit = Plan(title="x", parts=[], nets=nets, currents={"+12V": 3, "GND": 3})
+    raised, lost = with_supplies(circuit, [Supply(refs=["J1"], volts=12, amps=5)])
+    assert (raised.currents, lost) == ({"+12V": 5, "GND": 5}, [])
+
+
 async def test_the_button_builds_the_changed_plan_without_asking_the_model_again(desk):
     d = desk(step("", BUILD), step("The board is ready."))
     chat = await d.say("Build a splitter")
@@ -76,9 +103,10 @@ async def test_the_button_builds_the_changed_plan_without_asking_the_model_again
             {"line": "supply", "id": "s1", "amps": 5}, {"line": "limit", "usd": 0.4}]})  # fmt: skip
         assert changed.status_code == 200, changed.text
         assert "spec" not in changed.json()["plan"] or changed.json()["plan"]["spec"] == {}
-        assert (await http.post(f"/api/x/plan/{plan.id}/approve")).status_code == 200
         consents = len(d.consents)
-        chat = await d.say("Build this", chat)
+        assert (await http.post(f"/api/x/plan/{plan.id}/build")).status_code == 200
+        chat = await d.settle(chat.id)
+        assert [i.text for i in chat.items if i.kind == "user"][-1] == "Build this"
         assert [a.name for a in actions(chat)] == ["build_board", "build_plan"]
         assert len(d.consents) == consents
         assert len(d.author.worker.calls) == 1

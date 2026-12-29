@@ -19,9 +19,10 @@ export interface Plan {
 }
 export interface Row { line: string; planned: string; built: string; same: boolean; note: string }
 export interface Built { build_id: string; finished: boolean; board: boolean; rows: Row[] }
-export interface View { plan: Plan; built: Built | null }
+export interface View { plan: Plan; blocked: string; built: Built | null }
 export type Edit =
-  | { line: 'purpose' | 'note'; text: string }
+  | { line: 'purpose'; text: string }
+  | { line: 'note'; index?: number; text: string }
   | { line: 'supply'; id: string; volts?: number; amps?: number }
   | { line: 'part'; id: string; value: string }
   | { line: 'connector'; id: string; edge: Edge }

@@ -196,8 +196,11 @@ class Chats:
         named = any(d["name"].lower() in words for d in self.engine.designs())
         return title_from(text) if named else ""
 
-    def send(self, chat_id: str, text: str) -> Chat:
-        """Take a message and answer it in the background of the current event loop."""
+    def send(self, chat_id: str, text: str, *, plan: str | None = None) -> Chat:
+        """Take a message and answer it in the background of the current event loop.
+
+        `plan` is the plan whose button was pressed; it is kept in memory for this turn only.
+        """
         text = clean(text, limit=MAX_MESSAGE + 1)
         if not text:
             raise ValueError("the message is empty")
@@ -206,7 +209,7 @@ class Chats:
         if self._closing:
             raise Conflict("freppy is stopping")
         if agent := self._live.get(chat_id):
-            if agent.session.chat.status != "waiting" or agent.stopping:
+            if plan or agent.session.chat.status != "waiting" or agent.stopping:
                 raise Conflict("the chat is working; wait for it or stop it")
             agent.receive(text)
             return self.get(chat_id)
@@ -219,7 +222,7 @@ class Chats:
                 session.interrupt()
             agent = Agent(self.engine, session)
             session.touch(status="working", title=session.chat.title or self._title(text))
-            agent.receive(text)
+            agent.receive(text, plan)
         except BaseException:
             store.unlock()
             raise

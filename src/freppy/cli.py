@@ -380,6 +380,10 @@ def build(
     corner: Corner = None,
     margin: Margin = None,
     layers: LayerCount = None,
+    block: Annotated[
+        list[str] | None,
+        typer.Option(help="Ready block to offer, or: all. Repeat it for more. Off if left out."),
+    ] = None,
     as_json: AsJson = False,
     workspace: Workspace = Path(),
 ) -> None:
@@ -389,11 +393,14 @@ def build(
     """
     if (spec is None) == (plan is None):
         raise fail("give a description or --plan, not both")
+    if plan and block:
+        raise fail("a plan already names its parts, so it cannot take blocks")
     if plan and any(x is not None for x in (machine, outline, corner, margin, layers)):
         raise fail("the plan holds machine, edge and layers; change them there")
     raise author(
         spec or "", workspace, as_json, plan=plan, machine=machine, seed=seed, model=model, max_cost_usd=max_cost,
         worker=worker, max_calls=max_calls, max_tokens=max_tokens, outline=outline, corner=corner, margin=margin, layers=layers,
+        blocks=block,
     )  # fmt: skip
 
 

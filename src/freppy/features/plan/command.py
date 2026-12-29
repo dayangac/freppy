@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
@@ -9,7 +10,7 @@ import typer
 
 if TYPE_CHECKING:
     from ...models import BuildConfig
-    from .model import BoardPlan
+    from .model import BoardPlan, Figure
 
 Spec = Annotated[str, typer.Argument(metavar="DESCRIPTION", help="What the board must do.")]
 Out = Annotated[Path | None, typer.Option("--out", "-o", help="Write the plan to this file.")]
@@ -107,12 +108,57 @@ def time_text(plan: BoardPlan) -> str:
     return f"{max(1, round(low / 60))} to {max(2, round(high / 60))} minutes"
 
 
+def _figure(f: Figure, unit: str) -> str:
+    value = "unknown" if f.value is None else f"{f.value:g} {unit}"
+    return f"{value} ({f.cite if f.basis == 'datasheet' else MARK[f.basis]})"
+
+
+def _supplies(plan: BoardPlan) -> list[str]:
+    return [
+        f"{s.name}{f' at {', '.join(s.at)}' if s.at else ''}: {_figure(s.volts, 'V')}, "
+        f"{_figure(s.amps, 'A')}" for s in plan.supplies
+    ]  # fmt: skip
+
+
+SMALL = re.compile(r"(?:R|C|L|D|FB|TP|H|MH)\d+")
+
+
+def short_text(plan: BoardPlan) -> str:
+    """The plan for a terminal chat, with what the user can type next."""
+    from ...cli import plain
+    from .edits import blocked, size_text
+
+    if plan.impossible:
+        return f"{plain(plan.title)}\nCannot be built as described: {plain(plan.impossible)}"
+    b, parts = plan.board, [p for p in plan.parts if p.value]
+    main = [p for p in parts if p.missing or not SMALL.fullmatch(p.ref)]
+    names = [f"{p.ref} {p.value}" for p in main]
+    if small := len(parts) - len(main):
+        names.append(f"{small} small part{'s' * (small > 1)}")
+    groups = {
+        "Watch out": [w.text for w in plan.warnings],
+        "Questions and the answers taken": [
+            f"{q.text} {q.settled}" for q in plan.questions
+        ],
+        "Supplies": _supplies(plan),
+        "Board": [
+            f"{size_text(plan)}, {b.layers} copper layer{'s' * (b.layers > 1)}",
+            f"Parts: {', '.join(names)}",
+        ],
+        "Assumed": [a for a in plan.assumptions if a],
+        "Cost": [money_text(plan)],
+    }  # fmt: skip
+    lines = [plain(plan.title)]
+    for name, items in groups.items():
+        if items:
+            lines += ["", name, *(f"  - {plain(i)}" for i in items)]
+    if why := blocked(plan):
+        return "\n".join([*lines, "", f"Cannot be built yet: {plain(why)}"])
+    return "\n".join([*lines, "", "/build starts it, /no puts it aside. To change it, say what."])
+
+
 def as_text(plan: BoardPlan) -> str:
     from .edits import size_text
-
-    def figure(f, unit: str) -> str:
-        value = "unknown" if f.value is None else f"{f.value:g} {unit}"
-        return f"{value} ({f.cite if f.basis == 'datasheet' else MARK[f.basis]})"
 
     lines = [plan.title, plan.purpose]
     if plan.impossible:
@@ -123,10 +169,7 @@ def as_text(plan: BoardPlan) -> str:
         "Questions": [
             f"{q.text} Proposed: {q.proposal.rstrip('.')}. Changes: {q.changes}" for q in plan.questions
         ],
-        "Supplies": [
-            f"{s.name}{f' at {', '.join(s.at)}' if s.at else ''}: {figure(s.volts, 'V')}, "
-            f"{figure(s.amps, 'A')}" for s in plan.supplies
-        ],
+        "Supplies": _supplies(plan),
         "Parts": [
             f"{p.ref} {p.value} ({MARK[p.basis]}): {p.role}"
             + (f". Takes {p.range_text} ({p.range.cite})" if p.range else "")

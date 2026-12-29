@@ -19,7 +19,7 @@ describe('plan', () => {
     expect(basisText({ basis: 'datasheet', cite: 'page 4' })).toBe('datasheet, page 4')
   })
   it('reads numbers as people type them and nothing else', () => {
-    expect(['2,5', ' 3 ', '', '-1', '3 A', '1e9', 'NaN'].map(readNumber)).toEqual([2.5, 3, null, null, null, null, null])
+    expect(['2,5', ' 3 ', '0,125', '1,500', '', '-1', '3 A', '1e9', 'NaN'].map(readNumber)).toEqual([2.5, 3, 0.125, null, null, null, null, null, null])
   })
   it('says how many builds the cost rests on and when the price is unknown', () => {
     expect(costText(estimate)).toBe('Usually about $0.06, $0.02 to $0.29 in 12 builds of similar size.')

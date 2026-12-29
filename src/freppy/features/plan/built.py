@@ -13,7 +13,7 @@ from ...checks.names import is_ground
 from ...engine.builds import _copper_layers
 from ...engine.outlines import measured
 from ...models import Build, Design, Machine, Model
-from .edits import size_text
+from .edits import needed_amps, size_text
 from .model import BoardPlan
 
 ROOM_MM = 0.05
@@ -127,16 +127,17 @@ def _copper(
         found = thin_copper(circuit, design, machine, Toolkit())
         thin = {f.locations[0].net: f.title for f in found if f.locations}
     for s in plan.supplies:
-        if not s.amps.value or s.flow == "inside":
+        amps = needed_amps(plan, s)
+        if not amps or s.flow == "inside":
             continue
         near = [n for n in circuit.nets if pins.get(n, set()) & set(s.at)] if circuit else []
         nets = [
             n for n in near
-            if not is_ground(n) and circuit.currents.get(n, 0) >= s.amps.value - 1e-9
+            if not is_ground(n) and circuit.currents.get(n, 0) >= amps - 1e-9
         ]  # fmt: skip
         # With one end the copper rule has nothing to judge.
         judged = all(len({r for r, _ in heavy_pins(circuit, n)}) > 1 for n in nets)
-        planned = f"{s.amps.value:g} A"
+        planned = f"{amps:g} A"
         if thin is None or not nets or not judged:
             rows.append(Row(line=s.name, planned=planned, built="unknown", same=False,
                             note="not checked"))  # fmt: skip
@@ -151,9 +152,11 @@ def _cost(plan: BoardPlan, build: Build) -> Row:
     e = plan.estimate
     if e.usual_usd is None or build.usage.unpriced:
         used = build.usage.input_tokens + build.usage.output_tokens
-        return Row(line="Cost", planned="price unknown", same=True,
+        return Row(line="Cost", planned="price unknown", same=True, note="Not compared",
                    built=f"{build.usage.price()}, {build.usage.calls} calls, {used:,} tokens")  # fmt: skip
+    within = build.usage.cost_usd <= e.limit_usd + 0.005
     return Row(
         line="Cost", planned=f"about ${e.usual_usd:.2f}, limit ${e.limit_usd:.2f}",
-        built=f"${build.usage.cost_usd:.2f}", same=build.usage.cost_usd <= e.limit_usd + 0.005,
+        built=f"${build.usage.cost_usd:.2f}", same=within,
+        note="Within the limit" if within else "Above the limit",
     )  # fmt: skip

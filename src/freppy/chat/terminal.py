@@ -10,12 +10,13 @@ import typer
 
 from ..engine import Conflict, Engine, NotFound
 from ..engine.report import step
+from ..features.plan.terminal import Shown
 from ..models import Chat, ChatConfig, ChatItem, Fix
 from .chats import Chats
 
 HELP = (
     "Ctrl-C or /stop ends what is running. /approve and /reject decide on a proposed repair. "
-    "/quit leaves."
+    "/build starts the plan shown last and /no puts it aside. /quit leaves."
 )
 
 
@@ -58,12 +59,15 @@ async def talk(engine: Engine, chats: Chats, chat: Chat) -> None:
     from ..cli import plain, read_line
 
     shown: dict[str, str] = {}
+    plans = Shown(chats)
     asked: set[tuple[str, str]] = set()
 
     async def follow() -> None:
         async for event in chats.subscribe(chat.id):
             if event.item:
-                show(event.item, shown)
+                show(plans.words(event.item), shown)
+                if text := plans.new(event.item):
+                    typer.echo(f"\n{text}\n")
             now = chats.get(chat.id) if event.chat else None
             if now and (repair := pending(engine, now)) and repair[:2] not in asked:
                 asked.add(repair[:2])
@@ -106,6 +110,10 @@ async def talk(engine: Engine, chats: Chats, chat: Chat) -> None:
                         engine.approve(repair[0], repair[1], text == "/approve")
                     else:
                         typer.echo("No repair waits for a decision.")
+                elif text in ("/build", "/no"):
+                    said = plans.build() if text == "/build" else await plans.decline()
+                    if said:
+                        typer.echo(f"{said}\n> ", nl=False)
                 elif text.startswith("/"):
                     typer.echo(HELP)
                 else:

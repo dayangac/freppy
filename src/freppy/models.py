@@ -490,6 +490,8 @@ class BuildConfig(Model):
     max_calls: int | None = Field(None, ge=1)
     max_tokens: int | None = Field(None, ge=1)
     jobs: dict[ModelJob, WorkerChoice] = {}
+    # Ready blocks a person allowed: none, their ids, or `all`.
+    blocks: list[str] = Field([], max_length=20)
 
 
 class Build(Model):

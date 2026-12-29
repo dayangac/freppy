@@ -5,7 +5,8 @@ import { addUsage, isTerminal, NO_USAGE, type StageInfo, type StageState } from 
 
 export const BUILD_STEPS = ['spec', 'parts', 'facts', 'netlist', 'refute', 'layout', 'search', 'kicad'] as const
 export type BuildStep = (typeof BUILD_STEPS)[number]
-export interface Candidate extends CandidateSummary { idea: string; order: number; round: number; unrouted: Unrouted[] }
+// A board saved by hand comes from no search, so it has no variant.
+export interface Candidate extends Omit<CandidateSummary, 'variant'> { variant?: CandidateSummary['variant']; idea: string; order: number; round: number; unrouted: Unrouted[] }
 export interface BuildState {
   build: Build | null
   title: string | null
@@ -150,9 +151,9 @@ function applyAuthor(s: BuildState, raw: AuthorEvent, now: number): BuildState {
       break
     case 'candidate': {
       const { type: _, seq: __, t: ___, ...c } = e
-      if (s.candidates.some((x) => x.id === c.id)) break
+      if (s.candidates.some((x) => x.id === c.id && x.variant)) break
       // A generation arrives best first; ids count up in the order tried.
-      next.candidates = [...s.candidates, { ...c, idea: s.ideas[c.variant.idea]?.name ?? c.note, order: 0, round: s.round, unrouted: [] }]
+      next.candidates = [...s.candidates.filter((x) => x.id !== c.id), { ...c, idea: s.ideas[c.variant.idea]?.name ?? c.note, order: 0, round: s.round, unrouted: [] }]
         .sort((a, b) => a.round - b.round || a.generation - b.generation || a.id.localeCompare(b.id, 'en', { numeric: true }))
         .map((x, order) => (x.order === order ? x : { ...x, order }))
       break
@@ -202,6 +203,7 @@ export function reduceBuild(s: BuildState, a: BuildAction): BuildState {
         const f = final.get(c.id)
         return f ? { ...c, legal: f.legal, score: f.score, metrics: f.metrics, step: f.step, lost_because: f.lost_because, unrouted: f.unrouted } : c
       })
+      for (const c of build.candidates) if (!s.candidates.some((x) => x.id === c.id)) candidates.push({ ...c, generation: 0, errors: [], leads: false, idea: c.note, order: candidates.length, round: s.round })
       return { ...s, build, candidates, steps: { ...steps, kicad: { ...steps.kicad, state: kicad, seconds: kicad === 'skipped' ? 0 : steps.kicad.seconds } } }
     }
     case 'events':
@@ -265,6 +267,7 @@ export function changesFrom(parent: Candidate, c: Candidate): string[] {
   const b = c.variant
   const out: string[] = []
   if (parent.idea !== c.idea) out.push(`idea: ${c.idea}`)
+  if (!a || !b) return out
   if (a.width !== b.width || a.height !== b.height) out.push(`size ${a.width} x ${a.height} to ${b.width} x ${b.height} mm`)
   for (const r of new Set([...Object.keys(a.rotations), ...Object.keys(b.rotations)]))
     if ((a.rotations[r] ?? 0) !== (b.rotations[r] ?? 0)) out.push(`${r} turned to ${b.rotations[r] ?? 0}\u00b0`)
