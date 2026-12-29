@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from './api'
 import { DEFAULT_CHAT } from './api/chat-types'
-import type { DesignEntry, Machine } from './api/types'
+import { DEFAULT_CONFIG, type DesignEntry, type Machine } from './api/types'
 import { attentionOf, titleOf, WAITS_ICON } from './lib/attention'
 import { useCommands } from './lib/commands'
 import { madeOf } from './lib/home'
@@ -16,10 +16,10 @@ import { Settings } from './screens/Settings'
 import { NewChat, type SharedProps } from './screens/Start'
 import { AloneScreen, ChatScreen } from './screens/Workspace'
 import { Guard } from './ui/Guard'
-import { Loading } from './ui/kit'
+import { Loading, Notice } from './ui/kit'
 import { Palette, Shortcuts } from './ui/Palette'
 import { SideButton } from './ui/SideButton'
-import { Sidebar, type JobView } from './ui/Sidebar'
+import { Sidebar } from './ui/Sidebar'
 
 function useHash() {
   const [hash, setHash] = useState(location.hash)
@@ -43,11 +43,10 @@ const SLIM = '(max-width: 1180px)'
 export function App() {
   const hash = useHash()
   const prefs = usePrefs()
-  const { chats, jobs, error, refresh } = useChats()
+  const { chats, jobs, error, lost, refresh } = useChats()
   const past = useEarlier(chats)
   const old = past.earlier
   const [machines, setMachines] = useState<Machine[]>([])
-  const [job, setJob] = useState<JobView | null>(null)
   const [slim, setSlim] = useState(() => matchMedia(SLIM).matches)
   const [peek, setPeek] = useState(false)
   const [fresh, setFresh] = useState(0)
@@ -135,7 +134,7 @@ export function App() {
   useCommands('Boards', () => designs.map((d) => ({ id: d.path, label: d.name, hint: d.path, run: go(`#/design/${enc(d.path)}`) })), JSON.stringify(designs.map((d) => d.path)), 40)
   useCommands('Built', () => madeOf(past.builds).map((m) => ({ id: m.build.id, label: m.name, hint: ago(m.build.created), run: go(`#/build/${enc(m.build.id)}`) })), JSON.stringify(past.builds.map((b) => [b.id, b.best])), 50)
 
-  const models = useMemo(() => [...new Set([DEFAULT_CHAT.model, ...(chats ?? []).map((c) => c.config.model)])], [chats])
+  const models = useMemo(() => [...new Set([DEFAULT_CHAT.model, ...(chats ?? []).filter((c) => (c.config.worker ?? DEFAULT_CONFIG.worker) === DEFAULT_CONFIG.worker).map((c) => c.config.model)])], [chats])
   const attempt = async (fn: () => Promise<unknown>) => {
     setProblem(null)
     try {
@@ -145,13 +144,13 @@ export function App() {
     }
     await refresh()
   }
-  const shared: SharedProps = { machines, models, past, chats, sidebar, mark, onSidebar: toggle, onChanged: () => void refresh(), onJob: setJob }
+  const shared: SharedProps = { machines, models, past, chats, sidebar, mark, onSidebar: toggle, onChanged: () => void refresh() }
   return (
     <div className={`app ${sidebar ? 'with-side' : ''} ${slim ? 'slim' : ''}`}>
       {sidebar && (
         <Sidebar
           onFind={() => { setPeek(false); setDialog('palette') }}
-          chats={chats} earlier={old} jobs={jobs} current={page === 'settings' ? 'settings' : extra ? `x-${extra.id}` : current} liveJob={job} error={problem ?? error} onNew={newChat} onHide={toggle} onPick={() => setPeek(false)}
+          chats={chats} earlier={old} jobs={jobs} current={page === 'settings' ? 'settings' : extra ? `x-${extra.id}` : current} error={problem ?? error} onNew={newChat} onHide={toggle} onPick={() => setPeek(false)}
           onStop={(c) => void attempt(() => api.stopChat(c))}
           onDelete={(c) => attempt(async () => { if (chats?.find((x) => x.id === c)?.status !== 'idle') await api.stopChat(c); await api.deleteChat(c); if (c === current) location.hash = '#/' })}
         />
@@ -162,6 +161,7 @@ export function App() {
         : page === 'settings' || page === 'bench' || extra || (KitPage && page === 'kit') ? (
           <main className="middle"><header className="bar"><SideButton shown={sidebar} mark={mark} onClick={toggle} /></header><div className="page-scroll">{KitPage && page === 'kit' ? <Suspense><KitPage /></Suspense> : extra?.Page ? <Guard at={extra.id} what={extra.label}><Suspense fallback={<Loading>Opening</Loading>}><extra.Page key={extra.id} machines={machines} /></Suspense></Guard> : page === 'settings' ? <Settings /> : <BenchScreen />}</div>{over && <div className="drop-here">Drop to attach to a new chat</div>}</main>
         ) : <NewChat key={fresh} {...shared} />}
+      {lost && <div className="lost"><Notice kind="fault" title="freppy does not answer." action={<button type="button" onClick={() => void refresh()}>Try now</button>}>Start it again in the terminal; this page goes on by itself.</Notice></div>}
       {dialog === 'palette' && <Palette onClose={() => setDialog(null)} />}
       {dialog === 'keys' && <Shortcuts onClose={() => setDialog(null)} />}
     </div>

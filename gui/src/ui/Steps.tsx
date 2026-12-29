@@ -32,7 +32,7 @@ export function Steps({ steps, detail = false }: { steps: Step[]; detail?: boole
                   <table>
                     <thead><tr><th scope="col">Model call</th><th scope="col">Time</th><th scope="col">Tokens</th><th scope="col">Cost</th></tr></thead>
                     <tbody>{s.workers.map((c) => (
-                      <tr key={c.id}><th scope="row">{c.label}{c.error && <em>Failed: {c.error}</em>}</th><td>{c.finishedAt === null ? 'running' : duration(c.finishedAt - c.startedAt)}</td><td>{c.usage ? compact(c.usage.input_tokens + c.usage.output_tokens) : ''}</td><td>{c.usage ? money(c.usage.cost_usd) : ''}</td></tr>
+                      <tr key={c.id}><th scope="row">{c.label}{c.error && <em>Failed: {c.error}</em>}</th><td>{c.finishedAt === null ? 'running' : duration(c.finishedAt - c.startedAt)}</td><td>{c.usage ? compact(c.usage.input_tokens + c.usage.output_tokens) : ''}</td><td>{c.usage ? money(c.usage) : ''}</td></tr>
                     ))}</tbody>
                   </table>
                 )}

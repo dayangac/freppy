@@ -54,7 +54,7 @@ export function EdgeEditor({ edit, design, tight, clearance, onEdit, onLeave, on
         <div className="edge-acts">
           <button type="button" className="icon-btn" aria-label="Undo" title="Undo" disabled={!edit.steps.past.length} onClick={() => step(undo)}><Icon name="undo" /></button>
           <button type="button" className="icon-btn" aria-label="Redo" title="Redo" disabled={!edit.steps.next.length} onClick={() => step(redo)}><Icon name="redo" /></button>
-          <label className="num">Layers<select aria-label="Layers" value={edit.layers} onChange={(e) => onEdit((s) => ({ ...s, layers: Number(e.target.value) as Layers, problem: null }))}><option>1</option><option>2</option><option>4</option></select></label>
+          <label className="field">Layers<select aria-label="Layers" value={edit.layers} onChange={(e) => onEdit((s) => ({ ...s, layers: Number(e.target.value) as Layers, problem: null }))}><option>1</option><option>2</option><option>4</option></select></label>
           <span className="edge-go">
             {waiting ? <button type="button" onClick={onCancel}>Cancel</button> : <button type="button" className="quiet" onClick={onLeave}>Close</button>}
             <span className="dim">{waiting ? '' : 'Costs nothing'}</span>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
+import { ApiError } from '../api/client'
 import type { Build } from '../api/build-types'
 import type { Chat } from '../api/chat-types'
 import type { Run, RunStatus } from '../api/types'
@@ -22,6 +23,7 @@ export function useChats() {
   const [chats, setChats] = useState<Chat[] | null>(null)
   const [jobs, setJobs] = useState<Record<string, Job>>({})
   const [error, setError] = useState<string | null>(null)
+  const [lost, setLost] = useState(false)
   const turn = useRef(0)
   const refresh = useCallback(async () => {
     const mine = ++turn.current
@@ -32,22 +34,26 @@ export function useChats() {
       setChats(list)
       setJobs(Object.fromEntries(busy.map((j) => [j.chat.id, j])))
       setError(null)
+      setLost(false)
     } catch (e) {
-      if (mine === turn.current) setError(e instanceof Error ? e.message : String(e))
+      if (mine !== turn.current) return
+      const gone = e instanceof ApiError && e.status === 0
+      setLost(gone)
+      setError(gone ? null : e instanceof Error ? e.message : String(e))
     }
   }, [])
   const active = !!chats?.some((c) => c.status === 'working')
   useEffect(() => {
     void refresh()
     const look = () => { if (active || !document.hidden) void refresh() }
-    const t = setInterval(look, active ? 3000 : 20_000)
+    const t = setInterval(look, lost ? 2500 : active ? 3000 : 20_000)
     document.addEventListener('visibilitychange', look)
     return () => {
       clearInterval(t)
       document.removeEventListener('visibilitychange', look)
     }
-  }, [refresh, active])
-  return { chats, jobs, error, refresh }
+  }, [refresh, active, lost])
+  return { chats, jobs, error, lost, refresh }
 }
 
 export interface Earlier { kind: 'run' | 'build'; id: string; name: string; line: string; created: number }

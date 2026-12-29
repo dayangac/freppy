@@ -18,10 +18,10 @@ import { useUpload } from '../lib/use-upload'
 import { Composer } from '../ui/Composer'
 import { Conversation } from '../ui/Conversation'
 import { Icon } from '../ui/icons'
+import { Empty, Loading } from '../ui/kit'
 import { NowBar, type Now } from '../ui/NowBar'
 import { Panel } from '../ui/Panel'
 import { SideButton } from '../ui/SideButton'
-import type { JobView } from '../ui/Sidebar'
 import { DesignIntro } from './DesignIntro'
 import type { SharedProps } from './Start'
 
@@ -75,7 +75,7 @@ function View({ chat, alone, put, reconnecting, view, setView, ...p }: ViewProps
   const [problem, setProblem] = useState<string | null>(null)
   const [naming, setNaming] = useState(false)
 
-  const subjects = useMemo(() => subjectsOf(chat), [chat.items, chat.run_ids, chat.build_ids])
+  const subjects = useMemo(() => subjectsOf(chat), [chat.items, chat.run_ids, chat.build_ids, chat.design_path])
   const go = useCallback((patch: Partial<PanelView>) => setView((v) => ({ ...v, ...patch })), [setView])
   const show = useCallback((t: Partial<Target> & Pick<Target, 'tab'>, whole = false) => {
     setView((v) => ({ ...viewOf({ run_id: null, build_id: null, candidate_id: null, finding_id: null, design_path: null, refs: [], nets: [], ...t }, v.subject), whole }))
@@ -125,13 +125,10 @@ function View({ chat, alone, put, reconnecting, view, setView, ...p }: ViewProps
       if (!alone) return change(() => api.stopChat(chat.id))
       if (run) { await api.cancel(run.state.run!.id); await run.refresh() } else if (build) await api.cancelBuild(build.state.build!.id)
     }
-    const cost = run ? spent(run.state).cost_usd : build ? totalUsage(build.state).cost_usd : chat.usage.cost_usd
+    const cost = run ? spent(run.state) : build ? totalUsage(build.state) : chat.usage
     return { stage: own ? (step?.label ?? 'Starting') : 'Thinking', note: step?.note ?? '', since: own?.created ?? chat.items.findLast((i) => i.kind === 'user')?.ts ?? chat.updated, cost, budget, stop }
   }, [working, pending, chat, live])
-  const job = useMemo<JobView | null>(() => (now && working ? { title: chatName(chat), stage: now.stage, since: now.since, cost: now.cost } : null), [now, working, chat])
-  const jobKey = JSON.stringify(job)
-  useEffect(() => { p.onJob(job) }, [jobKey])
-  useEffect(() => () => { p.onJob(null); clearSelection() }, [])
+  useEffect(() => clearSelection, [])
 
   useEffect(() => { if (!alone) p.onChanged() }, [chat.status, chat.title])
 
@@ -146,13 +143,22 @@ function View({ chat, alone, put, reconnecting, view, setView, ...p }: ViewProps
       return false
     }
   }
+  // Settings changed while the last change is still being saved must build on it.
+  const [wanted, setWanted] = useState<ChatConfig | null>(null)
+  const saving = useRef<Promise<unknown>>(Promise.resolve())
+  const configure = (config: ChatConfig) => {
+    setWanted(config)
+    const mine = saving.current.then<unknown>(() => patch({ config })).finally(() => { if (saving.current === mine) setWanted(null) })
+    saving.current = mine
+  }
   const say = async (t: string) => {
     setBusy(true)
+    await saving.current
     const ok = alone ? await alone.start(t).then(() => true, (e) => { setProblem(message(e)); return false }) : await change(() => api.sendMessage(chat.id, t))
     setBusy(false)
     return ok
   }
-  const patch = (body: Parameters<typeof api.updateChat>[1]) => (alone ? alone.patch(body) : void change(() => api.updateChat(chat.id, body)))
+  const patch = (body: Parameters<typeof api.updateChat>[1]) => (alone ? alone.patch(body) : change(() => api.updateChat(chat.id, body)))
   const up = useUpload((path) => patch({ design_path: path }))
   const over = useDrop(up.send)
   const theme = `${prefs.theme} ${prefs.copper}`
@@ -165,7 +171,7 @@ function View({ chat, alone, put, reconnecting, view, setView, ...p }: ViewProps
   ], `${chat.id} ${working} ${about} ${open}`, 15)
 
   // The chat total can lag behind a run that is still spending.
-  const cost = chat.usage.cost_usd
+  const cost = chat.usage
   return (
     <div className={`work ${open ? (full ? 'panel-full' : 'panel-open') : ''}`} style={open && !full ? { gridTemplateColumns: `minmax(0, 1fr) 1px minmax(0, ${(prefs.panel * 100).toFixed(1)}%)` } : undefined}>
       {!(open && full) && (
@@ -179,16 +185,16 @@ function View({ chat, alone, put, reconnecting, view, setView, ...p }: ViewProps
               />
             ) : <h1>{alone ? chat.title : <button type="button" title="Rename" onClick={() => setNaming(true)}>{chatName(chat)}</button>}</h1>}
             {reconnecting && <span className="label" role="status">Reconnecting</span>}
-            {!open && subjects.length > 0 && <button type="button" className="icon-btn" aria-label="Show panel" title="Show panel" onClick={() => setOpen(true)}><Icon name="panel" /></button>}
+            {!open && (subjects.length > 0 || view.subject) && <button type="button" className="icon-btn" aria-label="Show panel" title="Show panel" onClick={() => setOpen(true)}><Icon name="panel" /></button>}
           </header>
           {alone?.path && !chat.items.length ? <DesignIntro path={alone.path} run={lastCheck(alone.path, p.past.runs)} known={p.past.known} busy={busy} onSay={say} /> : <Conversation chat={chat} theme={theme} show={show} onAnswer={say} />}
           {(!pending || now) && <div className="foot">
               {now && <NowBar now={now} />}
               {(problem || up.note) && <p className={problem ? 'problem' : 'dim'} role="status">{problem ?? up.note}</p>}
               {!pending && <Composer
-                text={text} onText={setText} onSend={async () => { const t = text; setText(''); if (!(await say(t.trim()))) setText((now) => now || t) }} onStop={() => void change(() => api.stopChat(chat.id))}
-                working={working} busy={busy || up.busy} config={chat.config} onConfig={(config) => patch({ config })} machines={p.machines} models={p.models} cost={cost}
-                design={chat.design_path} onDesign={(design_path) => patch({ design_path })} onFiles={up.send} placeholder={working ? 'Working' : alone ? 'Ask about this' : 'Reply'} focusKey={chat.id}
+                text={text} onText={setText} onSend={async () => { const t = text; setText(''); if (!(await say(t.trim()))) setText((now) => now || t) }}
+                working={working} busy={busy || up.busy} config={wanted ?? chat.config} onConfig={configure} machines={p.machines} models={p.models} cost={cost}
+                design={chat.design_path} onDesign={(design_path) => patch({ design_path })} onFiles={up.send} placeholder={working ? 'Your next message' : alone ? 'Ask about this' : 'Reply'} focusKey={chat.id}
               />}
           </div>}
           {over && <div className="drop-here">Drop to attach</div>}
@@ -204,7 +210,7 @@ export function ChatScreen({ id, ...p }: SharedProps & { id: string }) {
   const { chat, stream, error, put } = useChat(id)
   const [view, setView] = useState<PanelView>(NO_VIEW)
   if (!chat) return (
-    <main className="middle"><header className="bar"><SideButton shown={p.sidebar} mark={p.mark} onClick={p.onSidebar} /></header>{error && <div className="blank"><p>{error}</p></div>}</main>
+    <main className="middle"><header className="bar"><SideButton shown={p.sidebar} mark={p.mark} onClick={p.onSidebar} /></header>{error ? <Empty action={<a className="button" href="#/">New chat</a>}>{error}</Empty> : <Loading>Opening the chat</Loading>}</main>
   )
   return (
     <LiveProvider runs={subjectsOf(chat).flatMap((s) => (s.kind === 'run' ? [s.id] : []))} builds={subjectsOf(chat).flatMap((s) => (s.kind === 'build' ? [s.id] : []))} shown={view.subject}>

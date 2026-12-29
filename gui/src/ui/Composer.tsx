@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { api } from '../api'
 import type { ChatConfig } from '../api/chat-types'
-import type { DesignEntry, Machine } from '../api/types'
+import type { DesignEntry, Machine, Usage } from '../api/types'
 import { picked, type Picked } from '../lib/files'
-import { designName, money } from '../lib/text'
+import { choiceIn, keyOf, nameOf, sentLine, unique, useModelChoices } from '../features/workers/choices'
+import { designName, isSpent, money } from '../lib/text'
 import type { Layers } from '../api/build-types'
 import { BoardPill } from './BoardPill'
 import { Icon } from './icons'
@@ -16,14 +17,13 @@ export interface ComposerProps {
   text: string
   onText: (t: string) => void
   onSend: () => void
-  onStop: () => void
   working: boolean
   busy: boolean
   config: ChatConfig
   onConfig: (c: ChatConfig) => void
   machines: Machine[]
   models: string[]
-  cost: number
+  cost: number | Usage
   design: string | null
   onDesign: (path: string | null) => void
   onFiles: (files: Picked[]) => void
@@ -35,6 +35,7 @@ export function Composer(p: ComposerProps) {
   const area = useRef<HTMLTextAreaElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const [attach, setAttach] = useState(false)
+  const [more, setMore] = useState(false)
   const [naming, setNaming] = useState(false)
   const [designs, setDesigns] = useState<DesignEntry[] | null>(null)
   const [budget, setBudget] = useState(String(p.config.max_cost_usd))
@@ -73,18 +74,20 @@ export function Composer(p: ComposerProps) {
     const v = Number(budget)
     if (v > 0 && Number.isFinite(v)) { if (v !== p.config.max_cost_usd) p.onConfig({ ...p.config, max_cost_usd: v }) } else setBudget(String(p.config.max_cost_usd))
   }
-  const models = [...new Set([p.config.model, ...p.models])]
+  const offered = useModelChoices()
+  const mine = choiceIn(p.config)
+  const sent = sentLine(p.config, offered.view)
+  const models = unique([mine, ...p.models.map((model) => choiceIn({ model })), ...offered.all])
   const machines = p.machines.some((m) => m.name === p.config.machine) ? p.machines : [{ name: p.config.machine } as Machine, ...p.machines]
   return (
     <div className="composer">
       <div className="box">
         {p.design && <span className="chip"><Icon name="clip" size={12} />{designName(p.design)}<button type="button" aria-label={`Remove ${designName(p.design)}`} onClick={() => p.onDesign(null)}><Icon name="close" size={12} /></button></span>}
         <textarea ref={area} rows={1} value={p.text} placeholder={p.placeholder} aria-label="Message" onChange={(e) => p.onText(e.target.value)} onKeyDown={onKey} />
-        {p.working
-          ? <button type="button" className="send stop" onClick={p.onStop} aria-label="Stop" title="Stop"><Icon name="stop" size={18} /></button>
-          : <button type="button" className="send" disabled={!ready} onClick={p.onSend} aria-label="Send" title="Send"><Icon name="send" size={18} /></button>}
+        <button type="button" className="send" disabled={!ready || p.working} onClick={p.onSend} aria-label="Send" title={p.working ? 'Wait until freppy is done, or stop it' : 'Send'}><Icon name="send" size={18} /></button>
       </div>
-      <div className="pills">
+      {sent && <p className="sent" role="status">{sent}</p>}
+      <div className={`pills ${more ? 'more' : ''}`}>
         <div className="attach" ref={menu}>
           <button type="button" className="pill" aria-expanded={attach} onClick={() => setAttach(!attach)}><Icon name="clip" size={13} />Attach</button>
           {attach && (
@@ -97,6 +100,7 @@ export function Composer(p: ComposerProps) {
             </div>
           )}
         </div>
+        <button type="button" className="pill fold" aria-expanded={more} onClick={() => setMore(!more)}>Options<Icon name="down" size={12} /></button>
         {naming ? (
           <input
             className="pill" autoFocus aria-label="Model name" defaultValue={p.config.model} spellCheck={false}
@@ -104,9 +108,9 @@ export function Composer(p: ComposerProps) {
             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
           />
         ) : (
-          <Pill label="Model" value={p.config.model}>
-            <select value={p.config.model} onChange={(e) => (e.target.value ? p.onConfig({ ...p.config, model: e.target.value }) : setNaming(true))}>
-              {models.map((m) => <option key={m} value={m}>{m}</option>)}
+          <Pill label="Model" value={nameOf(mine)}>
+            <select value={keyOf(mine)} onChange={(e) => { const c = models.find((m) => keyOf(m) === e.target.value); if (c) p.onConfig({ ...p.config, ...c }); else setNaming(true) }}>
+              {models.map((m) => <option key={keyOf(m)} value={keyOf(m)}>{nameOf(m)}</option>)}
               <option value="">Other model</option>
             </select>
           </Pill>
@@ -123,7 +127,7 @@ export function Composer(p: ComposerProps) {
         <label className="pill budget"><span className="sr">Budget in US dollars</span><span aria-hidden="true">Max $</span>
           <input type="number" min="0.1" step="0.5" value={budget} onChange={(e) => setBudget(e.target.value)} onBlur={setCost} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} style={{ width: `${Math.max(1, budget.length) + 0.5}ch` }} />
         </label>
-        {p.cost > 0 && <span className="cost" title="Spent in this chat">{money(p.cost)}</span>}
+        {isSpent(p.cost) && <span className="cost" title="Spent in this chat">{money(p.cost)}</span>}
       </div>
     </div>
   )

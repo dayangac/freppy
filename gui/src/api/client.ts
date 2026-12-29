@@ -69,6 +69,8 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
   } catch {
     throw new ApiError('The freppy server is not answering. Check that it is still running.', 0)
   }
+  // A proxy in front of a stopped server answers for it.
+  if (res.status === 502 || res.status === 504) throw new ApiError('The freppy server is not answering. Check that it is still running.', 0)
   if (!res.ok) {
     const body: unknown = await res.json().catch(() => null)
     throw new ApiError(detailOf(body) ?? `The server returned ${res.status}.`, res.status)

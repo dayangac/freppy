@@ -61,7 +61,7 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
 function toUsage(v: unknown): Usage | null {
   if (!v || typeof v !== 'object') return null
   const u = v as Record<string, unknown>
-  return { input_tokens: num(u.input_tokens), output_tokens: num(u.output_tokens), cost_usd: num(u.cost_usd), calls: num(u.calls) }
+  return { input_tokens: num(u.input_tokens), output_tokens: num(u.output_tokens), cost_usd: num(u.cost_usd), calls: num(u.calls), unpriced: num(u.unpriced) }
 }
 
 export function addUsage(a: Usage, b: Usage): Usage {
@@ -70,6 +70,7 @@ export function addUsage(a: Usage, b: Usage): Usage {
     output_tokens: a.output_tokens + b.output_tokens,
     cost_usd: a.cost_usd + b.cost_usd,
     calls: a.calls + b.calls,
+    unpriced: (a.unpriced ?? 0) + (b.unpriced ?? 0),
   }
 }
 

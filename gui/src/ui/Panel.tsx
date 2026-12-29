@@ -244,11 +244,11 @@ function BuildBody({ id, live, view, go, memory, machines, edit, onEdit }: BodyP
     ? <EdgeEditor edit={edit} design={design} tight={tight!} clearance={clearance} onEdit={patch} onLeave={() => onEdit(() => null)} onRelayout={() => void relayout()} onCancel={() => { if (edit.child) void api.cancelBuild(edit.child).catch(() => {}) }}>{body}</EdgeEditor>
     : body)
   const isBest = done && !!selected && selected.id === build.best
-  const none = <><Blank>{done ? whyNot(build) || 'No layouts were tried' : 'No layouts yet'}</Blank>{strip}</>
+  const none = <><Blank>{done ? whyNot(build) || 'No layouts were tried' : 'The first layout will show here'}</Blank>{strip}</>
   const caption = selected && (
     <div className="caption">
       {net || chosen.part ? <Choice of={chosen} />
-        : <span className="cap-text"><b>{selected.id}</b> {selected.score !== null ? `score ${selected.score.toFixed(1)}` : 'fails'}{selected.id === best ? done ? ', best' : ', best so far' : ''}</span>}
+        : <span className="cap-text"><b>{selected.id}</b> <span title="Higher is better">{selected.score !== null ? `score ${selected.score.toFixed(1)}` : 'fails'}</span>{selected.id === best ? done ? ', best' : ', best so far' : ''}</span>}
       {done && design?.board && !edit && !taking && <button type="button" onClick={() => { clearSelection(); onEdit(() => startEdit(build, design)) }}>Edit edge</button>}
       {isBest && view.tab === 'board' && !edit && <button type="button" aria-expanded={taking} title={boardFileName(state.title)} onClick={() => setTaking(!taking)}><Icon name={taking ? 'close' : 'save'} size={14} />{taking ? 'Close' : 'Use this board'}</button>}
     </div>

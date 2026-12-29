@@ -1,3 +1,4 @@
+import { ApiError } from '../api/client'
 import { useCallback, useEffect, useReducer, useState } from 'react'
 import { api } from '../api'
 import type { Chat } from '../api/chat-types'
@@ -8,8 +9,10 @@ export function useChat(id: string) {
   const [{ chat }, dispatch] = useReducer(reduceChat, NO_CHAT)
   const [stream, setStream] = useState<StreamState>('connecting')
   const [error, setError] = useState<string | null>(null)
+  const [again, setAgain] = useState(0)
   useEffect(() => {
     let live = true
+    let timer: ReturnType<typeof setTimeout> | undefined
     let close = () => {}
     dispatch({ type: 'reset' })
     setError(null)
@@ -23,10 +26,15 @@ export function useChat(id: string) {
           isDone: async () => false,
         })
       },
-      (e: Error) => live && setError(e.message),
+      (e: Error) => {
+        if (!live) return
+        const status = e instanceof ApiError ? e.status : null
+        setError(status === 404 ? 'This chat does not exist any more.' : e.message)
+        if (status === 0) timer = setTimeout(() => setAgain((n) => n + 1), 2500)
+      },
     )
-    return () => { live = false; close() }
-  }, [id])
+    return () => { live = false; clearTimeout(timer); close() }
+  }, [id, again])
   const put = useCallback((c: Chat) => dispatch({ type: 'snapshot', chat: c }), [])
   return { chat, stream, error, put }
 }

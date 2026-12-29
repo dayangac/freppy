@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright'
-import { openTab } from './tab.mjs'
+import { noFeatures, openTab } from './tab.mjs'
 import { preview } from 'vite'
 
 const out = process.env.SHOTS_DIR ? `${process.env.SHOTS_DIR}/` : new URL('../shots/', import.meta.url).pathname
@@ -17,6 +17,7 @@ for (const theme of (process.env.SHOTS_THEMES ?? 'dark,light').split(','))
     const context = await browser.newContext({ viewport })
     await context.addInitScript((t) => localStorage.getItem('freppy-view') ?? localStorage.setItem('freppy-view', JSON.stringify({ theme: t })), theme)
     const page = await context.newPage()
+    await noFeatures(page)
     const where = `${size} ${theme}`
     page.on('console', (m) => m.type() === 'error' && problems.push(`${where}: ${m.text()}`))
     page.on('pageerror', (e) => problems.push(`${where}: ${e.message}`))
@@ -69,6 +70,7 @@ for (const theme of (process.env.SHOTS_THEMES ?? 'dark,light').split(','))
     await shot('17-edge')
     await page.keyboard.press('Escape')
     await open('')
+    if (await page.getByRole('button', { name: 'Options', exact: true }).isVisible()) await page.getByRole('button', { name: 'Options', exact: true }).click()
     await page.getByRole('button', { name: /^Board:/ }).click()
     await page.getByRole('button', { name: 'Draw', exact: true }).click()
     await shot('18-board-menu')

@@ -10,12 +10,12 @@ import { isTerminal } from '../lib/run-state'
 import { ago } from '../lib/text'
 import type { Past } from '../lib/use-chats'
 import { useUpload } from '../lib/use-upload'
+import { useModelChoices } from '../features/workers/choices'
 import { Composer } from '../ui/Composer'
 import { Shot } from '../ui/Shot'
 import { SideButton } from '../ui/SideButton'
-import type { JobView } from '../ui/Sidebar'
 
-export interface SharedProps { machines: Machine[]; models: string[]; past: Past; chats: Chat[] | null; sidebar: boolean; mark: 'waits' | 'runs' | null; onSidebar: () => void; onChanged: () => void; onJob: (j: JobView | null) => void }
+export interface SharedProps { machines: Machine[]; models: string[]; past: Past; chats: Chat[] | null; sidebar: boolean; mark: 'waits' | 'runs' | null; onSidebar: () => void; onChanged: () => void }
 
 const FEW = 6
 interface CardProps { href: string; source: FieldSource; mark?: string; name: string; line: ReactNode }
@@ -37,6 +37,8 @@ function Cards({ title, cards }: { title: string; cards: CardProps[] }) {
 export function NewChat(p: SharedProps) {
   const [text, setText] = useState('')
   const [config, setConfig] = useState<ChatConfig>(DEFAULT_CHAT)
+  const { first } = useModelChoices()
+  useEffect(() => { if (first) setConfig((c) => (c === DEFAULT_CHAT ? { ...c, ...first } : c)) }, [first])
   const [design, setDesign] = useState<string | null>(null)
   const [designs, setDesigns] = useState<DesignEntry[] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -86,7 +88,7 @@ export function NewChat(p: SharedProps) {
         <div className="start-in">
           <h1>What board do you want to build or check?</h1>
           <Composer
-            text={text} onText={setText} onSend={send} onStop={() => {}} working={false} busy={busy || up.busy} config={config} onConfig={(c) => { setConfig(c); made.current = null }} machines={p.machines} models={p.models}
+            text={text} onText={setText} onSend={send} working={false} busy={busy || up.busy} config={config} onConfig={(c) => { setConfig(c); made.current = null }} machines={p.machines} models={p.models}
             cost={0} design={design} onDesign={attach} onFiles={up.send} placeholder="Describe a board, or attach one to check" focusKey="new"
           />
           {(problem || up.note) && <p className={problem ? 'problem' : 'dim'} role="status">{problem ?? up.note}</p>}

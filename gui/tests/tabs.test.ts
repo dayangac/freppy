@@ -28,3 +28,6 @@ test('the open tab is in the row at every width', () => {
       expect([...r.row, ...r.more].sort()).toEqual([...all].sort())
     }
 })
+test('watch stands next to changes', () => {
+  expect(sortTabs(['report', 'x-new', 'x-watch', 'x-diff', 'x-order'] as Tab[])).toEqual(['x-order', 'x-diff', 'x-watch', 'x-new', 'report'])
+})

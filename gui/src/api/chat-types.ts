@@ -34,7 +34,7 @@ export interface ChatItem {
   options: string[]
   targets: Target[]
 }
-export interface ChatConfig { model: string; machine: string; outline?: Outline | null; layers?: Layers | null; max_cost_usd: number }
+export interface ChatConfig { model: string; worker?: string; jobs?: Partial<Record<string, { worker: string; model: string }>>; machine: string; outline?: Outline | null; layers?: Layers | null; max_cost_usd: number }
 export interface Chat {
   id: string
   title: string

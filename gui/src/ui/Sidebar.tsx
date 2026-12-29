@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Chat } from '../api/chat-types'
 import { ago, elapsed, money } from '../lib/text'
-import { STAGES } from '../api/types'
+import { STAGES, type Usage } from '../api/types'
 import { STAGE_LABEL } from '../lib/steps'
 import { chatName, statusLine, type Earlier, type Job } from '../lib/use-chats'
 import { keyText } from '../lib/keys'
@@ -10,14 +10,12 @@ import { featurePages } from '../features/registry'
 import { Icon } from './icons'
 
 const FEW = 8
-export interface JobView { title: string; stage: string; since: number; cost: number }
+export interface JobView { title: string; stage: string; since: number; cost: number | Usage }
 interface Props {
   chats: Chat[] | null
   earlier: Earlier[]
   jobs: Record<string, Job>
   current: string | null
-  // The open chat has a live stream, which knows more than the list.
-  liveJob: JobView | null
   error: string | null
   onNew: () => void
   onFind: () => void
@@ -31,14 +29,15 @@ function jobView(chat: Chat, job: Job | undefined): JobView {
   const active = job?.run ?? job?.build
   const at = job?.run && STAGES.find((s) => job.run!.stages[s] === 'running')
   const stage = job?.build ? 'Building' : at ? STAGE_LABEL[at] : job?.run ? 'Checking' : 'Thinking'
-  return { title: chatName(chat), stage, since: active?.created ?? chat.updated, cost: active?.usage.cost_usd ?? 0 }
+  return { title: chatName(chat), stage, since: active?.created ?? chat.updated, cost: active?.usage ?? 0 }
 }
 
-export function Sidebar({ chats, earlier, jobs, current, liveJob, error, onNew, onFind, onHide, onStop, onDelete, onPick }: Props) {
+export function Sidebar({ chats, earlier, jobs, current, error, onNew, onFind, onHide, onStop, onDelete, onPick }: Props) {
   const [q, setQ] = useState('')
   const [all, setAll] = useState(false)
   const [asking, setAsking] = useState<string | null>(null)
-  const working = chats?.filter((c) => c.status === 'working') ?? []
+  // The open chat has its own line above the message box.
+  const working = chats?.filter((c) => c.status === 'working' && c.id !== current) ?? []
   const now = useNow(working.length > 0)
   const words = q.trim().toLowerCase()
   const shown = chats?.filter((c) => !words || chatName(c).toLowerCase().includes(words) || c.design_path?.toLowerCase().includes(words))
@@ -51,7 +50,7 @@ export function Sidebar({ chats, earlier, jobs, current, liveJob, error, onNew, 
         <button type="button" className="icon-btn" aria-label="Hide sidebar" title="Hide sidebar" onClick={onHide}><Icon name="side" /></button>
       </header>
       <button type="button" className="new" onClick={onNew}><Icon name="plus" size={14} />New chat</button>
-      {featurePages.map((f) => <a key={f.id} href={`#/x/${f.id}`} className="feature-link" aria-current={current === `x-${f.id}` ? 'page' : undefined} onClick={onPick}>{f.icon}{f.label}</a>)}
+      {featurePages.map((f) => <a key={f.id} href={`#/x/${f.id}`} className="feature-link" aria-current={current === `x-${f.id}` ? 'page' : undefined} onClick={onPick}>{f.icon ?? <Icon name="right" size={14} />}{f.label}</a>)}
       <label className="search"><Icon name="search" size={13} /><input type="search" placeholder="Filter" aria-label="Search chats" value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <div className="lists">
       <ul className="chats">
@@ -92,7 +91,7 @@ export function Sidebar({ chats, earlier, jobs, current, liveJob, error, onNew, 
       <footer>
         {working.length > 0 && <h2 className="label">Running now</h2>}
         {working.map((c) => {
-          const v = (c.id === current && liveJob) || jobView(c, jobs[c.id])
+          const v = jobView(c, jobs[c.id])
           return (
             <div key={c.id} className="job">
               <span><b>{v.title}</b><span>{v.stage}</span></span>

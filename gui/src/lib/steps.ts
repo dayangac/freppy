@@ -1,4 +1,4 @@
-import type { StageName } from '../api/types'
+import type { StageName, Usage } from '../api/types'
 import { BUILD_STEPS, type BuildState, type BuildStep } from './build-state'
 import { stageOrder, usageOf, type RunState, type StageInfo, type StageState, type WorkerCall } from './run-state'
 import { elapsed } from './text'
@@ -16,7 +16,7 @@ export const STATE_LABEL: Record<StageState, string> = {
 }
 
 export interface StepLine { key: number; time: string; text: string }
-export interface Step { id: string; label: string; info: StageInfo; calls: number; cost: number; note: string; workers: WorkerCall[]; log: StepLine[] }
+export interface Step { id: string; label: string; info: StageInfo; calls: number; cost: Usage; note: string; workers: WorkerCall[]; log: StepLine[] }
 
 const clock = (ts: number) => new Date(ts * 1000).toLocaleTimeString(undefined, { hour12: false })
 
@@ -26,7 +26,7 @@ export function runSteps(s: RunState): Step[] {
     const workers = s.calls.filter((c) => c.stage === id)
     const now = workers.filter((c) => c.finishedAt === null)
     return {
-      id, label: STAGE_LABEL[id], info: s.stages[id], calls: u.calls, cost: u.cost_usd,
+      id, label: STAGE_LABEL[id], info: s.stages[id], calls: u.calls, cost: u,
       note: now.length ? `${now[0]!.label}${now.length > 1 ? ` and ${now.length - 1} more` : ''}` : s.stages[id].summary,
       workers, log: s.log.filter((l) => l.stage === id).map((l) => ({ key: l.seq, time: clock(l.ts), text: l.message })),
     }
@@ -38,7 +38,7 @@ export function buildSteps(s: BuildState): Step[] {
   return BUILD_STEPS.filter((id) => !s.build?.parent || !['skipped', 'idle'].includes(s.steps[id].state) || id === 'search' || id === 'kicad').map((id) => {
     const log = s.log.filter((l) => l.step === id || (id === 'kicad' && l.step === null))
     return {
-      id, label: BUILD_LABEL[id], info: s.steps[id], calls: s.cost[id].calls, cost: s.cost[id].cost_usd,
+      id, label: BUILD_LABEL[id], info: s.steps[id], calls: s.cost[id].calls, cost: s.cost[id],
       note: id === 'search' && s.candidates.length ? `${s.candidates.length} tried, ${s.candidates.filter((c) => c.legal).length} pass our checks` : (log.at(-1)?.message ?? ''),
       workers: [], log: log.map((l) => ({ key: l.seq, time: elapsed(l.after), text: l.message })),
     }

@@ -113,10 +113,11 @@ export interface RepairAttempt { finding_id: string; round: number; fix: Fix | n
 export const STAGES = ['ingest', 'native', 'review', 'facts', 'checks', 'verify', 'repair', 'recheck', 'report'] as const
 export type StageName = (typeof STAGES)[number]
 export type RunStatus = 'queued' | 'running' | 'waiting' | 'passed' | 'failed' | 'error' | 'cancelled' | 'skipped'
-export interface Usage { input_tokens: number; output_tokens: number; cost_usd: number; calls: number }
+export interface Usage { input_tokens: number; output_tokens: number; cost_usd: number; calls: number; unpriced?: number }
 export interface RunConfig {
   model: string
   worker: string
+  jobs?: Partial<Record<string, { worker: string; model: string }>>
   max_cost_usd: number
   max_repair_rounds: number
   concurrency: number

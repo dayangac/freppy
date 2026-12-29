@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api } from '../api'
 import type { ChatItem, Target } from '../api/chat-types'
-import type { Finding } from '../api/types'
+import type { Finding, Usage } from '../api/types'
 import { canStop, kicadResult, rankCandidates, totalUsage } from '../lib/build-state'
 import { groupFindings, tally } from '../lib/groups'
 import type { BuildLive, RunLive } from '../lib/live'
 import { isTerminal, pendingIds, spent } from '../lib/run-state'
 import { buildSteps, currentStep, runSteps } from '../lib/steps'
-import { DOUBT, designName, duration, elapsed, isUnverified, money, onlyModel, refsOf, shortName } from '../lib/text'
+import { DOUBT, designName, duration, elapsed, isSpent, isUnverified, money, onlyModel, refsOf, shortName } from '../lib/text'
 import { useNow } from '../lib/use-now'
-import { canDeepen, countsText, headline } from '../lib/verdict'
+import { canDeepen, countsText, unmeasured, verdictText } from '../lib/verdict'
 import { BoardThumb } from './BoardThumb'
 import { Icon } from './icons'
 import { GapMark, SeverityMark, StepMark } from './marks'
@@ -19,14 +19,14 @@ import { Take } from './Take'
 
 export type Show = (t: Partial<Target> & Pick<Target, 'tab'>, whole?: boolean) => void
 
-interface LineProps { mark: ReactNode; label: string; name: string; children?: ReactNode; seconds: number; live?: boolean; cost: number; open?: boolean; onToggle?: () => void }
+interface LineProps { mark: ReactNode; label: string; name: string; children?: ReactNode; seconds: number; live?: boolean; cost: number | Usage; open?: boolean; onToggle?: () => void }
 function Line({ mark, label, name, children, seconds, live, cost, open, onToggle }: LineProps) {
   const body = (
     <>
       {mark}
       <span className="act-text"><span className="label">{label}</span> {name && <b>{name}</b>} {children}</span>
       <span className="num">{live ? elapsed(seconds) : seconds > 0 ? duration(seconds) : ''}</span>
-      <span className="num">{cost > 0 ? money(cost) : ''}</span>
+      <span className="num">{isSpent(cost) ? money(cost) : ''}</span>
       {onToggle ? <Icon name={open ? 'down' : 'right'} size={14} /> : <span />}
     </>
   )
@@ -89,13 +89,14 @@ export function RunCard({ id, live, rows, busyChat, show, fallback }: { id: stri
       <Line
         mark={<StepMark state={run.status === 'queued' ? 'idle' : run.status === 'passed' && (run.needs_repairs || run.unchecked_parts.length > 0) ? 'stale' : run.status} />}
         label={run.config.deep ? 'Deep check' : 'Check'} name={name} open={open} onToggle={() => setOpened(!open)}
-        live={!isTerminal(run.status)} seconds={Math.max(0, (run.finished ?? now) - run.created)} cost={spent(live.state).cost_usd}
+        live={!isTerminal(run.status)} seconds={Math.max(0, (run.finished ?? now) - run.created)} cost={spent(live.state)}
       >
-        {settled ? <>{countsText(tally(live.state.findings, run.faults))}. <span className="verdict">{headline(run)}</span></>
+        {settled ? <>{countsText(tally(live.state.findings, run.faults))}. <span className="verdict">{verdictText(run)}</span></>
           : run.status === 'waiting' ? <span className="needs-text">Waiting for your approval</span>
           : at ? `${at.label}${at.note ? `, ${at.note}` : ''}` : 'Starting'}
       </Line>
       {settled && run.error && <p className="problem">{run.error}</p>}
+      {unmeasured(run.config) && <p className="dim">{unmeasured(run.config)}</p>}
       {open && (
         <div className="card-body">
           <Steps steps={steps} />
@@ -177,7 +178,7 @@ export function BuildCard({ id, live, theme, busyChat, show, fallback }: { id: s
     : build.status === 'cancelled' ? 'Cancelled, no board' : build.status === 'error' ? 'Did not finish' : 'Not ready'
   return (
     <div className="card">
-      <Line mark={<StepMark state={build.status === 'queued' ? 'idle' : build.status === 'passed' ? 'stale' : build.status} />} label="Build" name={state.title ?? shortName(build.spec)} open={open} onToggle={() => setOpened(!open)} live={!done} seconds={Math.max(0, (build.finished ?? now) - build.created)} cost={totalUsage(state).cost_usd}>{text}</Line>
+      <Line mark={<StepMark state={build.status === 'queued' ? 'idle' : build.status === 'passed' ? 'stale' : build.status} />} label="Build" name={state.title ?? shortName(build.spec)} open={open} onToggle={() => setOpened(!open)} live={!done} seconds={Math.max(0, (build.finished ?? now) - build.created)} cost={totalUsage(state)}>{text}</Line>
       {build.error && <p className="problem">{build.error}</p>}
       {build.status === 'failed' && <p className="problem">{!winner && `No layout passed our checks for ${build.config.machine}. `}{build.reasons.map((r) => (/[.!?]$/.test(r) ? r : `${r}.`)).join(' ')}</p>}
       {open && <div className="card-body"><Steps steps={steps} /></div>}
@@ -208,7 +209,7 @@ export function BuildCard({ id, live, theme, busyChat, show, fallback }: { id: s
 const words = (name: string) => name.replace(/[_-]+/g, ' ')
 export function ActionLine({ item }: { item: ChatItem }) {
   const a = item.action!
-  return <Line mark={<StepMark state={a.status === 'queued' ? 'idle' : a.status} />} label={words(a.name)} name="" seconds={a.seconds} cost={a.usage.cost_usd}>{a.summary || item.text}</Line>
+  return <Line mark={<StepMark state={a.status === 'queued' ? 'idle' : a.status} />} label={words(a.name)} name="" seconds={a.seconds} cost={a.usage}>{a.summary || item.text}</Line>
 }
 
 export function AskCard({ item, open, answer, onAnswer }: { item: ChatItem; open: boolean; answer: string | null; onAnswer: (text: string) => Promise<boolean> }) {

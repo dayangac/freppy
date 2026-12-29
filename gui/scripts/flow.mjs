@@ -1,5 +1,5 @@
 import { chromium } from 'playwright'
-import { openTab } from './tab.mjs'
+import { noFeatures, openTab } from './tab.mjs'
 import { preview } from 'vite'
 
 const port = Number(process.env.SHOTS_PORT) || 4733
@@ -7,6 +7,7 @@ const server = await preview({ build: { outDir: 'dist-mock' }, preview: { port, 
 const browser = await chromium.launch({ channel: 'chrome' })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
 const problems = []
+await noFeatures(page)
 page.setDefaultTimeout(15_000)
 page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
 page.on('pageerror', (e) => problems.push(e.message))
@@ -44,7 +45,7 @@ await step('Enter sends and opens the chat', async () => {
 await step('an answer to the question starts a check with live steps', async () => {
   await button('vibration-node').click()
   await page.locator('.steps .st-running').first().waitFor()
-  await page.locator('.job').waitFor()
+  await page.locator('.now').waitFor()
   await tabOn('Board')
 })
 await step('a repair is approved, another rejected', async () => {
@@ -76,7 +77,7 @@ await step('the check ends with counts, headline and a deep check', async () => 
     await page.waitForTimeout(900)
   }
   await button('Run deep check').waitFor()
-  must(/NOT CHECKED AGAINST A DATASHEET/.test(await page.locator('.verdict').textContent()), 'headline')
+  must(/not checked against a datasheet/.test(await page.locator('.verdict').textContent()), 'headline')
   must((await page.locator('.repair-card').count()) === 0, 'card left over')
 })
 await step('a finding row moves the panel', async () => {
@@ -88,7 +89,7 @@ await step('a finding row moves the panel', async () => {
 await step('the deep check resumes the same run', async () => {
   await page.goto(`${home}&a=1#/chat/clean`)
   await button('Run deep check').click()
-  await page.getByText('PASSED (deep check): no faults found').waitFor()
+  await page.getByText('Passed (deep check): no faults found').waitFor()
   must((await button('Run deep check').count()) === 0, 'still offered')
 })
 await step('shortcuts for sidebar, panel and new chat', async () => {
@@ -334,6 +335,8 @@ await step('the edge of a board is edited, undone, refused, and laid out again',
 })
 await step('layers and board are chosen in the message box, and a refusal is shown', async () => {
   await page.goto(`${home}&l=1#/chat/clean`)
+  await message.waitFor()
+  if (await button('Options').isVisible()) await button('Options').click()
   const layers = page.getByRole('combobox', { name: 'Layers' })
   await layers.selectOption('2')
   await page.locator('.pill', { hasText: '2 layers' }).waitFor()
@@ -349,6 +352,22 @@ await step('layers and board are chosen in the message box, and a refusal is sho
   await page.getByRole('heading', { level: 1 }).first().click()
   await page.getByRole('button', { name: 'Board: Board auto' }).waitFor()
 })
+await step('the palette opens a board, and "?" lists the keys', async () => {
+  await page.goto(`${home}&a=palette`)
+  await page.locator('.examples button').first().waitFor()
+  await page.keyboard.press('Meta+k')
+  const box = page.getByRole('dialog', { name: 'Go to or do' })
+  await box.waitFor()
+  await page.keyboard.type('settings')
+  await page.keyboard.press('Enter')
+  await page.getByRole('heading', { name: 'Settings', level: 1 }).waitFor()
+  must(!(await box.isVisible()), 'the palette stays open')
+  await page.locator('body').click({ position: { x: 700, y: 5 } })
+  await page.keyboard.press('Shift+?')
+  await page.getByRole('dialog', { name: 'Keys' }).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog', { name: 'Keys' }).waitFor({ state: 'detached' })
+})
 await step('a narrow window shows one thing at a time, with a way back', async () => {
   await page.setViewportSize({ width: 800, height: 800 })
   await page.goto(`${home}&a=2#/chat/usb`)
@@ -357,6 +376,15 @@ await step('a narrow window shows one thing at a time, with a way back', async (
   must(!(await page.locator('.talk').isVisible()), 'conversation behind the panel')
   await button('Chat').click()
   await page.locator('.talk').waitFor()
+})
+await step('a design that was never checked has its tabs on a phone', async () => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.goto(`${home}&a=4#/design/${encodeURIComponent('designs/usb-c-breakout/index.tsx')}`)
+  await button('Show panel').click()
+  await tabOn('Board')
+  await openTab(page, 'Order')
+  await button('Chat').click()
+  await message.waitFor()
 })
 await step('text from designs stays text', async () => {
   await page.goto(`${home}&a=3#/run/clean`)

@@ -35,6 +35,11 @@ describe('chat', () => {
     expect(newestTarget(items)?.target.tab).toBe('layouts')
     expect(newestTarget([item('z')])).toBeNull()
   })
+  it('shows the board while a job runs, because its steps are in the conversation', () => {
+    const job = (status: 'running' | 'passed') => item('a', { kind: 'action', targets: [target('steps', { run_id: 'r' })], action: { name: 'check', args: {}, status, summary: '', run_id: 'r', build_id: null, seconds: 0, usage } })
+    expect(newestTarget([job('running')])?.target.tab).toBe('board')
+    expect(newestTarget([job('passed')])?.target.tab).toBe('steps')
+  })
   it('keeps the current run when a target names none', () => {
     expect(viewOf(target('circuit', { nets: ['3V3'] }), { kind: 'run', id: 'r' })).toMatchObject({ tab: 'circuit', subject: { kind: 'run', id: 'r' }, nets: ['3V3'] })
   })
@@ -42,6 +47,11 @@ describe('chat', () => {
     const t = target('board', { design_path: 'a/b.kicad_pro' })
     expect(viewOf(t, { kind: 'run', id: 'r' }).subject).toEqual({ kind: 'design', id: 'a/b.kicad_pro' })
     expect(viewOf({ ...t, run_id: 'r2' }, null).subject).toEqual({ kind: 'run', id: 'r2' })
+  })
+  it('offers the attached design while nothing was checked or built', () => {
+    expect(subjectsOf(chat({ design_path: 'a/b.kicad_pro' }))).toEqual([{ kind: 'design', id: 'a/b.kicad_pro' }])
+    expect(subjectsOf(chat({ design_path: 'a/b.kicad_pro', run_ids: ['r'] }))).toEqual([{ kind: 'run', id: 'r' }])
+    expect(subjectsOf(chat())).toEqual([])
   })
   it('also opens a check or design that only a target names, with the jobs of the chat last', () => {
     const c = chat({ run_ids: ['mine'], build_ids: ['b'], items: [item('a', { targets: [target('board', { design_path: 'd' }), target('board', { run_id: 'old' })] }), item('z', { targets: [target('board', { run_id: 'mine' }), target('board', { run_id: 'old' })] })] })

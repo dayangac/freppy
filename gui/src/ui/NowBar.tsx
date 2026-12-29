@@ -1,9 +1,10 @@
+import type { Usage } from '../api/types'
 import { useState } from 'react'
 import { elapsed, money } from '../lib/text'
 import { useNow } from '../lib/use-now'
 import { Icon } from './icons'
 
-export interface Now { stage: string; note: string; since: number; cost: number; budget: number | null; stop: () => Promise<unknown> }
+export interface Now { stage: string; note: string; since: number; cost: number | Usage; budget: number | null; stop: () => Promise<unknown> }
 
 // Always the last line above the message box, whatever runs.
 export function NowBar({ now }: { now: Now }) {

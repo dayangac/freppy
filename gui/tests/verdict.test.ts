@@ -45,13 +45,13 @@ describe('result of a run', () => {
   it('shows a failed run with an unverified claim, its reason and one error', () => {
     const claim = finding('R', { origin: 'review', verdict: 'Not verified: the verifier gave no answer.' })
     const html = show(run({ status: 'failed', findings: [claim], faults: [['R']], error: '1 unverified claim to check yourself' }))
-    expect(html).toContain('FINDINGS REMAIN (standard check)')
+    expect(html).toContain('Findings remain (standard check)')
     expect(html).toContain('1 unverified claim to check yourself')
     expect(html).toContain('1 error and 0 warnings unresolved')
   })
   it('says in the same line as a pass what was not checked, and offers the deep check', () => {
     const html = show(run({ status: 'passed', unchecked_parts: nine }))
-    expect(html.slice(0, html.indexOf('</button>'))).toContain('PASSED (standard check), BUT 9 PARTS WERE NOT CHECKED')
+    expect(html.slice(0, html.indexOf('</button>'))).toContain('Passed (standard check), but 9 parts were not checked')
     expect(html).toContain('Run deep check')
   })
   it('marks unverified claims in the conversation and counts one fault for several reports', () => {
@@ -108,4 +108,11 @@ it('ends the headline with what remains, and how much of it only the model says'
   expect(end([finding('A'), m('B')], [['A', 'B']])).toBe(': 1 fault remains')
   expect(end([m('A', { severity: 'info' }), m('B', { status: 'fixed' })], [['A'], ['B']])).toBe('')
   expect(end([finding('A')], [['A']], { needs_repairs: true })).toBe(': your source design still has the faults')
+})
+
+import { verdictText } from '../src/lib/verdict'
+it('says the verdict without shouting, and loses no word of it', () => {
+  const r = run({ status: 'failed', unchecked_parts: ['U1', 'U2'] })
+  expect(verdictText(r)).toBe('Findings remain (standard check), and 2 parts were not checked against a datasheet')
+  expect(verdictText(r).toLowerCase()).toBe(headline(r).toLowerCase())
 })

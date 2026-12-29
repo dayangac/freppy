@@ -1,4 +1,4 @@
-import type { Cite, Finding, FindingStatus, Origin, Severity } from '../api/types'
+import type { Cite, Finding, FindingStatus, Origin, Severity, Usage } from '../api/types'
 
 export function safeUrl(raw: string | null | undefined): string | null {
   if (!raw) return null
@@ -35,7 +35,15 @@ export function shortName(text: string, max = 60): string {
   return first.length <= max ? first : `${first.slice(0, max).replace(/\s+\S*$/, '')}\u2026`
 }
 
-export function money(v: number): string {
+export const isSpent = (c: number | Usage): boolean => (typeof c === 'number' ? c > 0 : c.cost_usd > 0 || !!c.unpriced)
+
+// Calls without a known price must never look free.
+export function money(spent: number | Usage): string {
+  if (typeof spent !== 'number') {
+    if (!spent.unpriced) return money(spent.cost_usd)
+    return spent.cost_usd > 0 ? `${money(spent.cost_usd)} + unknown` : 'Price unknown'
+  }
+  const v = spent
   if (v === 0) return '$0'
   return v < 0.01 ? '<$0.01' : `$${v.toFixed(2)}`
 }

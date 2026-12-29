@@ -55,7 +55,8 @@ export function subjectsOf(chat: Chat): Subject[] {
   const key = (s: Subject) => `${s.kind} ${s.id}`
   const mine = new Set(own.map(key))
   const named = new Map(chat.items.flatMap((i) => i.targets).flatMap((t) => subjectOf(t) ?? []).map((s) => [key(s), s]))
-  return [...[...named].flatMap(([k, s]) => (mine.has(k) ? [] : [s])), ...own]
+  const all = [...[...named].flatMap(([k, s]) => (mine.has(k) ? [] : [s])), ...own]
+  return all.length || !chat.design_path ? all : [{ kind: 'design', id: chat.design_path }]
 }
 
 export const viewOf = (t: Target, fallback: Subject | null): PanelView => ({
@@ -66,7 +67,9 @@ export const viewOf = (t: Target, fallback: Subject | null): PanelView => ({
 export function newestTarget(items: ChatItem[]): { key: string; target: Target } | null {
   const item = items.findLast((i) => (i.kind === 'action' || i.kind === 'say') && i.targets.length > 0)
   if (!item) return null
-  const target = item.targets[0]!
+  const first = item.targets[0]!
+  // The steps stand in the conversation already, so the panel shows the board while it is worked on.
+  const target: Target = first.tab === 'steps' && item.action?.status === 'running' ? { ...first, tab: 'board' } : first
   return { key: `${item.id}:${JSON.stringify(target)}`, target }
 }
 
