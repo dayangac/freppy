@@ -1,0 +1,354 @@
+{
+ "mpn": "TPS62160DSGR",
+ "package": "WSON-8-1EP",
+ "pins": [
+  {
+   "number": "1",
+   "name": "PGND",
+   "function": "Power ground",
+   "direction": null,
+   "alternates": [],
+   "requirement": "",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 4,
+    "quote": "PGND 1 — Power ground",
+    "read_on": null
+   }
+  },
+  {
+   "number": "2",
+   "name": "VIN",
+   "function": "Supply voltage",
+   "direction": "input",
+   "alternates": [],
+   "requirement": "",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 4,
+    "quote": "VIN 2 I Supply voltage",
+    "read_on": null
+   }
+  },
+  {
+   "number": "3",
+   "name": "EN",
+   "function": "Enable input (High = enabled, Low = disabled)",
+   "direction": "input",
+   "alternates": [],
+   "requirement": "",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 4,
+    "quote": "EN 3 I Enable input (High = enabled, Low = disabled)",
+    "read_on": null
+   }
+  },
+  {
+   "number": "4",
+   "name": "AGND",
+   "function": "Analog ground",
+   "direction": null,
+   "alternates": [],
+   "requirement": "",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 4,
+    "quote": "AGND 4 — Analog ground",
+    "read_on": null
+   }
+  },
+  {
+   "number": "5",
+   "name": "FB",
+   "function": "Voltage feedback of adjustable version. Connect resistive voltage divider to this pin. It is recommended to connect FB to AGND on fixed output voltage versions for improved thermal performance.",
+   "direction": "input",
+   "alternates": [],
+   "requirement": "Connect resistive voltage divider to this pin (adjustable version)",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 4,
+    "quote": "FB 5 I Voltage feedback of adjustable version. Connect resistive voltage divider to this pin.",
+    "read_on": null
+   }
+  },
+  {
+   "number": "6",
+   "name": "VOS",
+   "function": "Output voltage sense pin and connection for the control loop circuitry.",
+   "direction": "input",
+   "alternates": [],
+   "requirement": "",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 4,
+    "quote": "VOS 6 I Output voltage sense pin and connection for the control loop circuitry.",
+    "read_on": null
+   }
+  },
+  {
+   "number": "7",
+   "name": "SW",
+   "function": "Switch node, which is connected to the internal MOSFET switches. Connect inductor between SW and output capacitor.",
+   "direction": "output",
+   "alternates": [],
+   "requirement": "",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 4,
+    "quote": "SW 7 O Switch node, which is connected to the internal MOSFET switches.",
+    "read_on": null
+   }
+  },
+  {
+   "number": "8",
+   "name": "PG",
+   "function": "Output power good (High = VOUT ready, Low = VOUT below nominal regulation); open drain (requires pull-up resistor; goes high impedance, when device is switched off)",
+   "direction": "output",
+   "alternates": [],
+   "requirement": "",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 4,
+    "quote": "PG 8 O Output power good (High = VOUT ready, Low = VOUT below nominal regulation); open drain (requires",
+    "read_on": null
+   }
+  },
+  {
+   "number": "9",
+   "name": "Exposed Thermal Pad",
+   "function": "Must be connected to AGND. Must be soldered to achieve appropriate power dissipation and mechanical reliability.",
+   "direction": null,
+   "alternates": [],
+   "requirement": "Must be connected to AGND",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 4,
+    "quote": "Must be connected to AGND. Must be soldered to achieve appropriate power dissipation and mechanical reliability.",
+    "read_on": null
+   }
+  }
+ ],
+ "limits": [
+  {
+   "parameter": "Supply voltage VIN",
+   "pin": "2",
+   "min": 3.0,
+   "typ": null,
+   "max": 17.0,
+   "unit": "V",
+   "kind": "recommended",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 5,
+    "quote": "Supply Voltage, VIN 3 17 V",
+    "read_on": null
+   }
+  },
+  {
+   "parameter": "VIN absolute max",
+   "pin": "2",
+   "min": -0.3,
+   "typ": null,
+   "max": 20.0,
+   "unit": "V",
+   "kind": "absolute",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 5,
+    "quote": "VIN –0.3 20 V",
+    "read_on": null
+   }
+  },
+  {
+   "parameter": "Output voltage range",
+   "pin": null,
+   "min": 0.9,
+   "typ": null,
+   "max": 6.0,
+   "unit": "V",
+   "kind": "recommended",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 5,
+    "quote": "Output Voltage, VOUT 0.9 6 V",
+    "read_on": null
+   }
+  },
+  {
+   "parameter": "Pin voltage FB, PG, VOS",
+   "pin": null,
+   "min": -0.3,
+   "typ": null,
+   "max": 7.0,
+   "unit": "V",
+   "kind": "absolute",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 5,
+    "quote": "FB, PG, VOS –0.3 7 V",
+    "read_on": null
+   }
+  },
+  {
+   "parameter": "Power good sink current",
+   "pin": "8",
+   "min": null,
+   "typ": null,
+   "max": 10.0,
+   "unit": "mA",
+   "kind": "absolute",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 5,
+    "quote": "Power good sink current PG 10 mA",
+    "read_on": null
+   }
+  },
+  {
+   "parameter": "Internal reference voltage",
+   "pin": "5",
+   "min": null,
+   "typ": 0.8,
+   "max": null,
+   "unit": "V",
+   "kind": "typical",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 6,
+    "quote": "VREF Internal reference voltage(4) 0.8 V",
+    "read_on": null
+   }
+  },
+  {
+   "parameter": "High-side MOSFET forward current limit",
+   "pin": null,
+   "min": 1.45,
+   "typ": 1.95,
+   "max": 2.45,
+   "unit": "A",
+   "kind": "typical",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 6,
+    "quote": "VIN = 12 V, TJ = 25°C 1.45 1.95 2.45 A",
+    "read_on": null
+   }
+  }
+ ],
+ "requirements": [
+  {
+   "number": "8",
+   "name": "PG pull-up",
+   "function": "Open-drain power good output",
+   "direction": null,
+   "alternates": [],
+   "requirement": "PG is open drain and requires a pull-up resistor to any voltage below 7 V. If not used, connect it to GND, though it may be left floating.",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 10,
+    "quote": "The PG pin is an open-drain output that requires a pull-up resistor (to any voltage below 7 V).",
+    "read_on": null
+   }
+  },
+  {
+   "number": "9",
+   "name": "Exposed thermal pad",
+   "function": "Thermal pad",
+   "direction": null,
+   "alternates": [],
+   "requirement": "Must be connected to AGND and soldered for power dissipation and mechanical reliability.",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 4,
+    "quote": "Must be connected to AGND. Must be soldered to achieve appropriate power dissipation and mechanical reliability.",
+    "read_on": null
+   }
+  },
+  {
+   "number": "",
+   "name": "Output capacitor",
+   "function": "Output filter",
+   "direction": null,
+   "alternates": [],
+   "requirement": "The recommended output capacitor is 22 uF. Use an X7R or X5R ceramic with low ESR.",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 15,
+    "quote": "The recommended value for the output capacitor is 22 uF.",
+    "read_on": null
+   }
+  },
+  {
+   "number": "2",
+   "name": "Input capacitor",
+   "function": "Input decoupling",
+   "direction": null,
+   "alternates": [],
+   "requirement": "Use a 10 µF low ESR ceramic capacitor between VIN and PGND, placed as close as possible to those pins.",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 16,
+    "quote": "For most applications, 10 µF is sufficient and is recommended, though a larger value reduces input current ripple",
+    "read_on": null
+   }
+  },
+  {
+   "number": "7",
+   "name": "Inductor",
+   "function": "Output inductor from SW",
+   "direction": null,
+   "alternates": [],
+   "requirement": "The device can operate with an inductor as low as 2.2 µH. For low input voltages, 3.3 µH is recommended to allow the full output current.",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 15,
+    "quote": "The TPS6216x can operate with an inductor as low as 2.2 µH. However, for applications with low input voltages, 3.3 µH is recommended to allow the full output current. The inductor value also determines the load current at",
+    "read_on": null
+   }
+  },
+  {
+   "number": "5",
+   "name": "FB divider",
+   "function": "Feedback divider for the adjustable version",
+   "direction": null,
+   "alternates": [],
+   "requirement": "The divider should draw at least 2 µA, so R2 should not exceed 400 kΩ. The voltage at FB is regulated to 800 mV.",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 14,
+    "quote": "is regulated to 800 mV. The value of the output voltage is set by the selection of the resistive divider from Equation 6. It is recommended to choose resistor values which allow a current of at least 2 µA, meaning the value of R2 should not exceed 400 kΩ. Lower resistor values are recommended for highest accuracy and most",
+    "read_on": null
+   }
+  },
+  {
+   "number": "6",
+   "name": "VOS connection",
+   "function": "Output voltage sense",
+   "direction": null,
+   "alternates": [],
+   "requirement": "VOS should connect to VOUT by the shortest path, at the output capacitor.",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 26,
+    "quote": "The VOS pin should connect in the shortest way to VOUT at the output capacitor",
+    "read_on": null
+   }
+  },
+  {
+   "number": "4",
+   "name": "Grounding",
+   "function": "Analog and power ground",
+   "direction": null,
+   "alternates": [],
+   "requirement": "Use single-point grounding with AGND, PGND and the thermal pad joined at the exposed thermal pad.",
+   "cite": {
+    "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf",
+    "page": 26,
+    "quote": "A single point grounding scheme should be implemented with all grounds (AGND, PGND and the thermal pad)",
+    "read_on": null
+   }
+  }
+ ],
+ "source": "https://www.ti.com/lit/ds/symlink/tps62160.pdf"
+}

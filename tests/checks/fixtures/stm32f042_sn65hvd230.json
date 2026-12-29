@@ -1,0 +1,1099 @@
+{
+ "U1": {
+  "mpn": "STM32F042K6T6",
+  "package": "LQFP-32",
+  "pins": [
+   {
+    "number": "1",
+    "name": "VDD",
+    "function": "Digital power supply",
+    "direction": "power",
+    "alternates": [],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 36,
+     "quote": "48 A5 1 1 - - VDD S - - Digital power supply",
+     "read_on": null
+    }
+   },
+   {
+    "number": "2",
+    "name": "PF0-OSC_IN (PF0)",
+    "function": "PF0 / OSC_IN",
+    "direction": "bidirectional",
+    "alternates": [
+     "CRS_SYNC",
+     "I2C1_SDA",
+     "OSC_IN"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 32,
+     "quote": "5B52 2 2 2 PF0-OSC_IN (PF0) I/O FTf - CRS_ SYNC I2C1_SDA OSC_IN",
+     "read_on": null
+    }
+   },
+   {
+    "number": "3",
+    "name": "PF1-OSC_OUT (PF1)",
+    "function": "PF1 / OSC_OUT",
+    "direction": "bidirectional",
+    "alternates": [
+     "I2C1_SCL",
+     "OSC_OUT"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 32,
+     "quote": "6C53 3 3 3 PF1-OSC_OUT (PF1) I/O FTf - I2C1_SCL OSC_OUT",
+     "read_on": null
+    }
+   },
+   {
+    "number": "4",
+    "name": "NRST",
+    "function": "Device reset input / internal reset output (active low)",
+    "direction": "bidirectional",
+    "alternates": [],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 32,
+     "quote": "7 D5 4 4 4 4 NRST I/O RST",
+     "read_on": null
+    }
+   },
+   {
+    "number": "5",
+    "name": "VDDA",
+    "function": "Analog power supply",
+    "direction": "power",
+    "alternates": [],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 32,
+     "quote": "9E55 5 5 5  VDDA S - Analog power supply",
+     "read_on": null
+    }
+   },
+   {
+    "number": "6",
+    "name": "PA0",
+    "function": "PA0",
+    "direction": "bidirectional",
+    "alternates": [
+     "USART2_CTS",
+     "TIM2_CH1_ETR",
+     "TSC_G1_IO1",
+     "RTC_TAMP2",
+     "WKUP1",
+     "ADC_IN0"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 32,
+     "quote": "10 F6 6 6 6 6 PA0 I/O TTa -",
+     "read_on": null
+    }
+   },
+   {
+    "number": "7",
+    "name": "PA1",
+    "function": "PA1",
+    "direction": "bidirectional",
+    "alternates": [
+     "USART2_RTS",
+     "TIM2_CH2",
+     "TSC_G1_IO2",
+     "EVENTOUT",
+     "ADC_IN1"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 32,
+     "quote": "11 D4 7 7 7 7 PA1 I/O TTa -",
+     "read_on": null
+    }
+   },
+   {
+    "number": "8",
+    "name": "PA2",
+    "function": "PA2",
+    "direction": "bidirectional",
+    "alternates": [
+     "USART2_TX",
+     "TIM2_CH3",
+     "TSC_G1_IO3",
+     "ADC_IN2",
+     "WKUP4"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 32,
+     "quote": "12 E4 8 8 8 8 PA2 I/O TTa -",
+     "read_on": null
+    }
+   },
+   {
+    "number": "9",
+    "name": "PA3",
+    "function": "PA3",
+    "direction": "bidirectional",
+    "alternates": [
+     "USART2_RX",
+     "TIM2_CH4",
+     "TSC_G1_IO4",
+     "ADC_IN3"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 32,
+     "quote": "13 F5 9 9 9 9 PA3 I/O TTa -",
+     "read_on": null
+    }
+   },
+   {
+    "number": "10",
+    "name": "PA4",
+    "function": "PA4",
+    "direction": "bidirectional",
+    "alternates": [
+     "SPI1_NSS",
+     "I2S1_WS",
+     "TIM14_CH1",
+     "TSC_G2_IO1",
+     "USART2_CK",
+     "USB_NOE",
+     "ADC_IN4"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 33,
+     "quote": "14 C3 10 10 10 10 PA4 I/O TTa -",
+     "read_on": null
+    }
+   },
+   {
+    "number": "11",
+    "name": "PA5",
+    "function": "PA5",
+    "direction": "bidirectional",
+    "alternates": [
+     "SPI1_SCK",
+     "I2S1_CK",
+     "CEC",
+     "TIM2_CH1_ETR",
+     "TSC_G2_IO2",
+     "ADC_IN5"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 33,
+     "quote": "15 D3 11 11 11 11 PA5 I/O TTa -",
+     "read_on": null
+    }
+   },
+   {
+    "number": "12",
+    "name": "PA6",
+    "function": "PA6",
+    "direction": "bidirectional",
+    "alternates": [
+     "SPI1_MISO",
+     "I2S1_MCK",
+     "TIM3_CH1",
+     "TIM1_BKIN",
+     "TIM16_CH1",
+     "TSC_G2_IO3",
+     "EVENTOUT",
+     "ADC_IN6"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 33,
+     "quote": "16 E3 12 12 12 12 PA6 I/O TTa -",
+     "read_on": null
+    }
+   },
+   {
+    "number": "13",
+    "name": "PA7",
+    "function": "PA7",
+    "direction": "bidirectional",
+    "alternates": [
+     "SPI1_MOSI",
+     "I2S1_SD",
+     "TIM3_CH2",
+     "TIM14_CH1",
+     "TIM1_CH1N",
+     "TIM17_CH1",
+     "TSC_G2_IO4",
+     "EVENTOUT",
+     "ADC_IN7"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 33,
+     "quote": "17 F4 13 13 13 13 PA7 I/O TTa -",
+     "read_on": null
+    }
+   },
+   {
+    "number": "14",
+    "name": "PB0",
+    "function": "PB0",
+    "direction": "bidirectional",
+    "alternates": [
+     "TIM3_CH3",
+     "TIM1_CH2N",
+     "TSC_G3_IO2",
+     "EVENTOUT",
+     "ADC_IN8"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 33,
+     "quote": "18 F3 14 14 14 - PB0 I/O TTa -",
+     "read_on": null
+    }
+   },
+   {
+    "number": "15",
+    "name": "PB1",
+    "function": "PB1",
+    "direction": "bidirectional",
+    "alternates": [
+     "TIM3_CH4",
+     "TIM14_CH1",
+     "TIM1_CH3N",
+     "TSC_G3_IO3",
+     "ADC_IN9"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 33,
+     "quote": "19 F2 15 15 15 14 PB1 I/O TTa -",
+     "read_on": null
+    }
+   },
+   {
+    "number": "16",
+    "name": "VSS",
+    "function": "Ground",
+    "direction": "power",
+    "alternates": [],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 33,
+     "quote": "23 F1 16 0 16 15 VSS S - - Ground",
+     "read_on": null
+    }
+   },
+   {
+    "number": "17",
+    "name": "VDDIO2",
+    "function": "Digital power supply",
+    "direction": "power",
+    "alternates": [],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 34,
+     "quote": "36 E1 17 17 18 16 VDDIO2 S - - Digital power supply",
+     "read_on": null
+    }
+   },
+   {
+    "number": "18",
+    "name": "PA8",
+    "function": "PA8",
+    "direction": "bidirectional",
+    "alternates": [
+     "USART1_CK",
+     "TIM1_CH1",
+     "EVENTOUT",
+     "MCO",
+     "CRS_SYNC"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 34,
+     "quote": "29 E2 18 18 - - PA8 I/O FT (4)",
+     "read_on": null
+    }
+   },
+   {
+    "number": "19",
+    "name": "PA9",
+    "function": "PA9",
+    "direction": "bidirectional",
+    "alternates": [
+     "USART1_TX",
+     "TIM1_CH2",
+     "TSC_G4_IO1",
+     "I2C1_SCL"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 34,
+     "quote": "30 D1 19 19 19 17 PA9 I/O FTf (4)",
+     "read_on": null
+    }
+   },
+   {
+    "number": "20",
+    "name": "PA10",
+    "function": "PA10",
+    "direction": "bidirectional",
+    "alternates": [
+     "USART1_RX",
+     "TIM1_CH3",
+     "TIM17_BKIN",
+     "TSC_G4_IO2",
+     "I2C1_SDA"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 34,
+     "quote": "31 C1 20 20 20 18 PA10 I/O FTf (4)",
+     "read_on": null
+    }
+   },
+   {
+    "number": "21",
+    "name": "PA11",
+    "function": "PA11",
+    "direction": "bidirectional",
+    "alternates": [
+     "CAN_RX",
+     "USART1_CTS",
+     "TIM1_CH4",
+     "TSC_G4_IO3",
+     "EVENTOUT",
+     "I2C1_SCL",
+     "USB_DM"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 34,
+     "quote": "32 C2 21 21 19(5) 17(5) PA11 I/O FTf (4)",
+     "read_on": null
+    }
+   },
+   {
+    "number": "22",
+    "name": "PA12",
+    "function": "PA12",
+    "direction": "bidirectional",
+    "alternates": [
+     "CAN_TX",
+     "USART1_RTS",
+     "TIM1_ETR",
+     "TSC_G4_IO4",
+     "EVENTOUT",
+     "I2C1_SDA",
+     "USB_DP"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 34,
+     "quote": "33 A1 22 22 20(5) 18(5) PA12 I/O FTf (4)",
+     "read_on": null
+    }
+   },
+   {
+    "number": "23",
+    "name": "PA13",
+    "function": "PA13",
+    "direction": "bidirectional",
+    "alternates": [
+     "IR_OUT",
+     "SWDIO",
+     "USB_NOE"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 34,
+     "quote": "34 B1 23 23 21 19 PA13 I/O FT",
+     "read_on": null
+    }
+   },
+   {
+    "number": "24",
+    "name": "PA14",
+    "function": "PA14",
+    "direction": "bidirectional",
+    "alternates": [
+     "USART2_TX",
+     "SWCLK"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 34,
+     "quote": "37 B2 24 24 22 20 PA14 I/O FT",
+     "read_on": null
+    }
+   },
+   {
+    "number": "25",
+    "name": "PA15",
+    "function": "PA15",
+    "direction": "bidirectional",
+    "alternates": [
+     "SPI1_NSS",
+     "I2S1_WS",
+     "USART2_RX",
+     "TIM2_CH1_ETR",
+     "EVENTOUT",
+     "USB_NOE"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 35,
+     "quote": "38 A2 25 25 23 - PA15 I/O FT (4)",
+     "read_on": null
+    }
+   },
+   {
+    "number": "26",
+    "name": "PB3",
+    "function": "PB3",
+    "direction": "bidirectional",
+    "alternates": [
+     "SPI1_SCK",
+     "I2S1_CK",
+     "TIM2_CH2",
+     "TSC_G5_IO1",
+     "EVENTOUT"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 35,
+     "quote": "39 B3 26 26 24 - PB3 I/O FT -",
+     "read_on": null
+    }
+   },
+   {
+    "number": "27",
+    "name": "PB4",
+    "function": "PB4",
+    "direction": "bidirectional",
+    "alternates": [
+     "SPI1_MISO",
+     "I2S1_MCK",
+     "TIM17_BKIN",
+     "TIM3_CH1",
+     "TSC_G5_IO2",
+     "EVENTOUT"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 35,
+     "quote": "40 A3 27 27 25 - PB4 I/O FT -",
+     "read_on": null
+    }
+   },
+   {
+    "number": "28",
+    "name": "PB5",
+    "function": "PB5",
+    "direction": "bidirectional",
+    "alternates": [
+     "SPI1_MOSI",
+     "I2S1_SD",
+     "I2C1_SMBA",
+     "TIM16_BKIN",
+     "TIM3_CH2",
+     "WKUP6"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 35,
+     "quote": "41 E6 28 28 26 - PB5 I/O FT -",
+     "read_on": null
+    }
+   },
+   {
+    "number": "29",
+    "name": "PB6",
+    "function": "PB6",
+    "direction": "bidirectional",
+    "alternates": [
+     "I2C1_SCL",
+     "USART1_TX",
+     "TIM16_CH1N",
+     "TSC_G5_I03"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 35,
+     "quote": "42 C4 29 29 27 - PB6 I/O FTf -",
+     "read_on": null
+    }
+   },
+   {
+    "number": "30",
+    "name": "PB7",
+    "function": "PB7",
+    "direction": "bidirectional",
+    "alternates": [
+     "I2C1_SDA",
+     "USART1_RX",
+     "TIM17_CH1N",
+     "TSC_G5_IO4"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 35,
+     "quote": "43 A4 30 30 28 - PB7 I/O FTf -",
+     "read_on": null
+    }
+   },
+   {
+    "number": "31",
+    "name": "PB8-BOOT0",
+    "function": "PB8 / Boot memory selection",
+    "direction": "bidirectional",
+    "alternates": [
+     "I2C1_SCL",
+     "CEC",
+     "TIM16_CH1",
+     "TSC_SYNC",
+     "CAN_RX"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 35,
+     "quote": "- B4 31 - 1 1 PB8-BOOT0 I/O FTf -",
+     "read_on": null
+    }
+   },
+   {
+    "number": "32",
+    "name": "VSS",
+    "function": "Ground",
+    "direction": "power",
+    "alternates": [
+     "VSSA"
+    ],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 36,
+     "quote": "47 - 32 0 - - VSS S - - Ground",
+     "read_on": null
+    }
+   }
+  ],
+  "limits": [
+   {
+    "parameter": "VDD standard operating voltage",
+    "pin": null,
+    "min": 2.0,
+    "typ": null,
+    "max": 3.6,
+    "unit": "V",
+    "kind": "recommended",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 47,
+     "quote": "VDD Standard operating voltage - 2.0 3.6 V",
+     "read_on": null
+    }
+   },
+   {
+    "parameter": "VDDIO2 I/O supply voltage",
+    "pin": "17",
+    "min": 1.65,
+    "typ": null,
+    "max": 3.6,
+    "unit": "V",
+    "kind": "recommended",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 47,
+     "quote": "1.65 3.6 V",
+     "read_on": null
+    }
+   },
+   {
+    "parameter": "VDDA analog operating voltage (ADC used)",
+    "pin": "5",
+    "min": 2.4,
+    "typ": null,
+    "max": 3.6,
+    "unit": "V",
+    "kind": "recommended",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 47,
+     "quote": "(ADC used) 2.4 3.6",
+     "read_on": null
+    }
+   },
+   {
+    "parameter": "VDD-VSS external main supply voltage",
+    "pin": null,
+    "min": -0.3,
+    "typ": null,
+    "max": 4.0,
+    "unit": "V",
+    "kind": "absolute",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 45,
+     "quote": "VDD\u2013VSS External main supply voltage - 0.3 4.0 V",
+     "read_on": null
+    }
+   },
+   {
+    "parameter": "VDDIO2-VSS external I/O supply voltage",
+    "pin": "17",
+    "min": -0.3,
+    "typ": null,
+    "max": 4.0,
+    "unit": "V",
+    "kind": "absolute",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 45,
+     "quote": "VDDIO2\u2013VSS External I/O supply voltage - 0.3 4.0 V",
+     "read_on": null
+    }
+   },
+   {
+    "parameter": "VDDA-VSS external analog supply voltage",
+    "pin": "5",
+    "min": -0.3,
+    "typ": null,
+    "max": 4.0,
+    "unit": "V",
+    "kind": "absolute",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 45,
+     "quote": "VDDA\u2013VSS External analog supply voltage - 0.3 4.0 V",
+     "read_on": null
+    }
+   },
+   {
+    "parameter": "Input voltage on TTa pins",
+    "pin": null,
+    "min": -0.3,
+    "typ": null,
+    "max": 4.0,
+    "unit": "V",
+    "kind": "absolute",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 45,
+     "quote": "Input voltage on TTa pins VSS - 0.3 4.0 V",
+     "read_on": null
+    }
+   },
+   {
+    "parameter": "Output current sunk by any I/O and control pin",
+    "pin": null,
+    "min": null,
+    "typ": null,
+    "max": 25.0,
+    "unit": "mA",
+    "kind": "absolute",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 46,
+     "quote": "Output current sunk by any I/O and control pin 25",
+     "read_on": null
+    }
+   },
+   {
+    "parameter": "Output current sourced by any I/O and control pin",
+    "pin": null,
+    "min": null,
+    "typ": null,
+    "max": -25.0,
+    "unit": "mA",
+    "kind": "absolute",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 46,
+     "quote": "Output current source by any I/O and control pin -25",
+     "read_on": null
+    }
+   },
+   {
+    "parameter": "Total output current sourced by all I/Os supplied by VDDIO2",
+    "pin": null,
+    "min": null,
+    "typ": null,
+    "max": -40.0,
+    "unit": "mA",
+    "kind": "absolute",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 46,
+     "quote": "Total output current sourced by sum of all I/Os supplied by VDDIO2 -40",
+     "read_on": null
+    }
+   }
+  ],
+  "requirements": [
+   {
+    "number": "17",
+    "name": "VDDIO2 sequencing",
+    "function": "I/O supply",
+    "direction": null,
+    "alternates": [],
+    "requirement": "VDDIO2 must not be supplied if VDD is not present",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 47,
+     "quote": "Must not be supplied if VDD is not present",
+     "read_on": null
+    }
+   },
+   {
+    "number": "5",
+    "name": "VDDA potential",
+    "function": "Analog supply",
+    "direction": null,
+    "alternates": [],
+    "requirement": "VDDA must have a potential equal to or higher than VDD",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 47,
+     "quote": "Must have a potential equal to or higher than VDD",
+     "read_on": null
+    }
+   },
+   {
+    "number": "",
+    "name": "Power pins connection",
+    "function": "Supply",
+    "direction": null,
+    "alternates": [],
+    "requirement": "All main power (VDD, VDDA) and ground (VSS, VSSA) pins must always be connected to the external power supply, in the permitted range.",
+    "cite": {
+     "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf",
+     "page": 45,
+     "quote": "All main power (VDD, VDDA) and ground (VSS, VSSA) pins must always be connected to the external power supply, in the permitted range.",
+     "read_on": null
+    }
+   }
+  ],
+  "source": "https://www.st.com/resource/en/datasheet/stm32f042k6.pdf"
+ },
+ "U2": {
+  "mpn": "SN65HVD230DR",
+  "package": "D",
+  "pins": [
+   {
+    "number": "1",
+    "name": "D",
+    "function": "CAN transmit data input (TXD), driver input",
+    "direction": "input",
+    "alternates": [],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 5,
+     "quote": "D 1 I CAN transmit data input (LOW for dominant and HIGH for recessive bus states), also called TXD, driver input",
+     "read_on": null
+    }
+   },
+   {
+    "number": "2",
+    "name": "GND",
+    "function": "Ground connection",
+    "direction": "power",
+    "alternates": [],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 5,
+     "quote": "GND 2 GND Ground connection",
+     "read_on": null
+    }
+   },
+   {
+    "number": "3",
+    "name": "VCC",
+    "function": "Transceiver 3.3V supply voltage",
+    "direction": "power",
+    "alternates": [],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 5,
+     "quote": "VCC 3 Supply Transceiver 3.3V supply voltage",
+     "read_on": null
+    }
+   },
+   {
+    "number": "4",
+    "name": "R",
+    "function": "CAN receive data output (RXD), receiver output",
+    "direction": "output",
+    "alternates": [],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 5,
+     "quote": "R 4 O CAN receive data output (LOW for dominant and HIGH for recessive bus states), also called RXD, receiver output",
+     "read_on": null
+    }
+   },
+   {
+    "number": "5",
+    "name": "Vref",
+    "function": "VCC / 2 reference output pin (SN65HVD230 and SN65HVD231)",
+    "direction": "output",
+    "alternates": [],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 5,
+     "quote": "4R 5  Vref",
+     "read_on": null
+    }
+   },
+   {
+    "number": "6",
+    "name": "CANL",
+    "function": "Low level CAN bus line",
+    "direction": "bidirectional",
+    "alternates": [],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 5,
+     "quote": "CANL 6 I/O Low level CAN bus line",
+     "read_on": null
+    }
+   },
+   {
+    "number": "7",
+    "name": "CANH",
+    "function": "High level CAN bus line",
+    "direction": "bidirectional",
+    "alternates": [],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 5,
+     "quote": "CANH 7 I/O High level CAN bus line",
+     "read_on": null
+    }
+   },
+   {
+    "number": "8",
+    "name": "RS",
+    "function": "Mode select pin",
+    "direction": "input",
+    "alternates": [],
+    "requirement": "",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 5,
+     "quote": "1D 8  RS",
+     "read_on": null
+    }
+   }
+  ],
+  "limits": [
+   {
+    "parameter": "Supply voltage VCC",
+    "pin": "3",
+    "min": 3.0,
+    "typ": null,
+    "max": 3.6,
+    "unit": "V",
+    "kind": "recommended",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 6,
+     "quote": "Supply voltage, VCC 3 3.6 V",
+     "read_on": null
+    }
+   },
+   {
+    "parameter": "Supply voltage VCC absolute max",
+    "pin": "3",
+    "min": -0.3,
+    "typ": null,
+    "max": 6.0,
+    "unit": "V",
+    "kind": "absolute",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 5,
+     "quote": "Supply voltage, VCC \u20130.3 6 V",
+     "read_on": null
+    }
+   },
+   {
+    "parameter": "Voltage at any bus terminal (CANH or CANL)",
+    "pin": null,
+    "min": -4.0,
+    "typ": null,
+    "max": 16.0,
+    "unit": "V",
+    "kind": "absolute",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 5,
+     "quote": "Voltage at any bus terminal (CANH or CANL) \u20134 16 V",
+     "read_on": null
+    }
+   },
+   {
+    "parameter": "High-level input voltage VIH (D, R)",
+    "pin": null,
+    "min": 2.0,
+    "typ": null,
+    "max": null,
+    "unit": "V",
+    "kind": "recommended",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 6,
+     "quote": "High-level input voltage, VIH D, R 2 V",
+     "read_on": null
+    }
+   },
+   {
+    "parameter": "Low-level input voltage VIL (D, R)",
+    "pin": null,
+    "min": null,
+    "typ": null,
+    "max": 0.8,
+    "unit": "V",
+    "kind": "recommended",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 6,
+     "quote": "Low-level input voltage, VIL D, R 0.8 V",
+     "read_on": null
+    }
+   },
+   {
+    "parameter": "Wave-shaping resistance Rs",
+    "pin": "8",
+    "min": 0.0,
+    "typ": null,
+    "max": 100.0,
+    "unit": "k\u03a9",
+    "kind": "recommended",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 6,
+     "quote": "Wave-shaping resistance, Rs 0 100 k\u03a9",
+     "read_on": null
+    }
+   },
+   {
+    "parameter": "Receiver output current IO absolute",
+    "pin": "4",
+    "min": -11.0,
+    "typ": null,
+    "max": 11.0,
+    "unit": "mA",
+    "kind": "absolute",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 5,
+     "quote": "Receiver output current, IO \u201311 11 mA",
+     "read_on": null
+    }
+   }
+  ],
+  "requirements": [
+   {
+    "number": "8",
+    "name": "RS mode select",
+    "function": "Mode select",
+    "direction": null,
+    "alternates": [],
+    "requirement": "Strong pull down to GND = high speed mode, strong pull up to VCC = low power mode, 10k to 100k pull down to GND = slope control mode",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 5,
+     "quote": "strong pull down to GND = high speed mode, strong pull up to VCC = low power mode, 10k\u03a9 to 100k\u03a9 pull down to GND = slope control mode",
+     "read_on": null
+    }
+   },
+   {
+    "number": "",
+    "name": "Bus termination",
+    "function": "CAN bus termination",
+    "direction": null,
+    "alternates": [],
+    "requirement": "Resistors equal to the characteristic impedance of the line should be used to terminate both ends of the cable.",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 26,
+     "quote": "Resistors equal to the characteristic impedance of the line should be used to",
+     "read_on": null
+    }
+   },
+   {
+    "number": "3",
+    "name": "Bypass capacitors",
+    "function": "Supply decoupling",
+    "direction": null,
+    "alternates": [],
+    "requirement": "Bypass and bulk capacitors should be placed as close as possible to the supply pins of transceiver.",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 33,
+     "quote": "Bypass and bulk capacitors should be placed as close as possible to the supply pins of transceiver",
+     "read_on": null
+    }
+   },
+   {
+    "number": "5",
+    "name": "Vref",
+    "function": "VCC/2 reference output",
+    "direction": null,
+    "alternates": [],
+    "requirement": "If used, tie to the common mode point of the split termination; if not used, it can be left floating.",
+    "cite": {
+     "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+     "page": 33,
+     "quote": "this pin should be tied to the common mode point of the split termination.",
+     "read_on": null
+    }
+   }
+  ],
+  "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf"
+ }
+}
