@@ -91,7 +91,7 @@ class Engine(Jobs[Run]):
     def create_run(
         self, design_path: str | Path, config: RunConfig | None = None, *, confine: bool = True
     ) -> Run:
-        config = config or RunConfig()
+        config = self.modules.settle(config or RunConfig())
         check_config(config)
         self.modules.make_worker(config)
         path = self.resolve_design(design_path, confine=confine)
@@ -127,6 +127,8 @@ class Engine(Jobs[Run]):
                 run.config.max_cost_usd,
                 run.config.concurrency,
                 ctx.emit,
+                max_calls=run.config.max_calls,
+                max_tokens=run.config.max_tokens,
             )
             ctx.emit(EventType.run_started, {"config": run.config.model_dump(mode="json")})
         except BaseException:
@@ -354,7 +356,9 @@ class Engine(Jobs[Run]):
         old = ctx.store.load_snapshot(stage)
         # Facts cut short by the budget are continued once there is more of it.
         limit = ctx.run.config.max_cost_usd
+        other = [ctx.run.config.max_calls, ctx.run.config.max_tokens]
         enough = old is None or (old.cut_short_at or math.inf) >= limit
+        enough = enough and (old is None or old.cut_short_by in (None, other))
         if old and old.status == RunStatus.passed and old.input_hash == key and enough:
             ctx.outputs[stage] = old.output
             spec.restore(ctx, old.output)
@@ -404,6 +408,7 @@ class Engine(Jobs[Run]):
                 summary=summary,
                 seconds=seconds,
                 cut_short_at=limit if short else None,
+                cut_short_by=other if short else None,
                 output=output,
             )
         )

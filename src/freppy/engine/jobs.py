@@ -23,6 +23,7 @@ class Jobs[J: (Run, Build)]:
     def __init__(self, root: Path | str, modules: Modules | None = None) -> None:
         self.root = Path(root).resolve()
         self.modules = modules or Modules()
+        self.modules.bind(self.root)
         self.dir = self.root / ".freppy" / self.folder
         self._active: dict[str, Context] = {}
 

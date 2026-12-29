@@ -148,3 +148,16 @@ def test_every_wire_end_has_a_hole_of_its_own():
     holes = [(p.x, p.y) for p in result.design.board.pads if p.ref.startswith("W")]
     assert len(holes) == 6
     assert min(math.dist(a, b) for a, b in itertools.combinations(holes, 2)) >= 1.6 + 0.4 - 1e-6
+
+
+def test_no_wire_link_ends_under_a_part():
+    design = crossing(4)
+    first = route(design, MILL, jumpers=True).design
+    x, y = next((p.x, p.y) for p in first.board.pads if p.ref.startswith("W"))
+    x0, y0, x1, y1 = box = (x - 0.6, y - 0.6, x + 0.6, y + 0.6)
+    result = route(design, MILL, jumpers=True, bodies=[box])
+    assert result.complete
+    for p in result.design.board.pads:
+        if p.ref.startswith("W"):
+            r = p.width / 2 - 1e-6
+            assert p.x + r <= x0 or p.x - r >= x1 or p.y + r <= y0 or p.y - r >= y1

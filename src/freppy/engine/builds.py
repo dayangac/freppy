@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 import time
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +43,7 @@ SAME_RULE = 5
 CANDIDATE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 # The build could not go on, as opposed to a sound answer that no board is possible.
 STOPPED = re.compile(r"author\.(budget|spec|parts|netlist|refute|layout|crash|stopped)")
+BY_HAND = "by-hand.txt"
 CANDIDATES = TypeAdapter(list[Candidate])
 
 
@@ -153,7 +155,7 @@ class Builder(Jobs[Build]):
     store_type = BuildStore
 
     def create(self, spec: str, config: BuildConfig | None = None) -> Build:
-        config = config or BuildConfig()
+        config = self.modules.settle(config or BuildConfig())
         if not spec.strip():
             raise ValueError("the description is empty")
         if len(spec) > MAX_SPEC:
@@ -194,6 +196,36 @@ class Builder(Jobs[Build]):
         self._store(build.id).save_plan(plan)
         return build
 
+    def adopt(self, parent_id: str, made: Candidate) -> Build:
+        """A child build that holds one ready board, such as one edited by hand. KiCad judges it."""
+        parent_store = self._store(parent_id)
+        parent = parent_store.load_run(full=False)
+        if parent_id in self._active or parent_store.locked():
+            raise Conflict("the build has not ended yet")
+        if made.design is None or not made.legal or made.unrouted:
+            raise Conflict("only a finished board can become a version")
+        build = Build(id=new_run_id(), spec=parent.spec, parent=parent.id, config=parent.config,
+                      created=time.time(), status=RunStatus.running)  # fmt: skip
+        self._as_built(self.check_shape(build.config), made)
+        self._create(build)
+        store = self._store(build.id)
+        if plan := parent_store.load_plan():
+            store.save_plan(plan)
+        write_atomic(store.dir / BY_HAND, made.note)
+        store.lock()
+        try:
+            ctx = BuildContext(build, store, State(), self.modules, store.repair_events())
+            ctx.start_shelf()
+            ctx.emit(EventType.run_started, {"config": build.config.model_dump(mode="json")})
+        except BaseException:
+            store.unlock()
+            raise
+        self._active[build.id] = ctx
+        ctx.task = asyncio.get_running_loop().create_task(
+            self._main(ctx, made), name=f"build {build.id}"
+        )
+        return ctx.run.model_copy(deep=True)
+
     def edge(self, build_id: str) -> Outline | None:
         """The edge that was asked for, by the user or else by the description."""
         store = self._store(build_id)
@@ -218,6 +250,8 @@ class Builder(Jobs[Build]):
         """Execute a build, or start it again with the replies already paid for."""
         self._refuse_active(build_id)
         store = self._store(build_id)
+        if (store.dir / BY_HAND).exists():
+            raise Conflict("this version was edited by hand, so there is no search to run again")
         store.lock()
         try:
             build = store.load_run(full=False)
@@ -237,6 +271,8 @@ class Builder(Jobs[Build]):
                     build.config.max_cost_usd,
                     CONCURRENCY,
                     lambda *_: None,
+                    max_calls=build.config.max_calls,
+                    max_tokens=build.config.max_tokens,
                 )
             ctx.start_shelf()
             ctx.emit(EventType.run_started, {"config": build.config.model_dump(mode="json")})
@@ -274,9 +310,9 @@ class Builder(Jobs[Build]):
         ctx = BuildContext(run, store, State(), self.modules, store.repair_events())
         self._close(ctx, RunStatus.cancelled, "cancelled")
 
-    async def _main(self, ctx: BuildContext) -> Build:
+    async def _main(self, ctx: BuildContext, made: Candidate | None = None) -> Build:
         try:
-            status, error = await self._build(ctx)
+            status, error = await (self._take(ctx, made) if made else self._build(ctx))
             await self._stop_writing(ctx)
             self._close(ctx, status, error)
         except asyncio.CancelledError:
@@ -305,6 +341,14 @@ class Builder(Jobs[Build]):
             {"status": status.value, "usage": build.usage.model_dump(mode="json")},
         )
 
+    async def _take(self, ctx: BuildContext, made: Candidate) -> tuple[RunStatus, str | None]:
+        machine = self._as_built(self.check_shape(ctx.run.config), made)
+        ctx.shelf.settle([made])
+        ctx.run.candidates = [made.model_copy(update={"design": None})]
+        ctx.run.best = made.id
+        ctx.log("Checking the edited board with KiCad DRC")
+        return await self._judge(ctx, [made], machine), None
+
     async def _build(self, ctx: BuildContext) -> tuple[RunStatus, str | None]:
         build, config, modules = ctx.run, ctx.run.config, self.modules
         machine = self.check_shape(config)
@@ -323,7 +367,10 @@ class Builder(Jobs[Build]):
                 return RunStatus.error, "the saved circuit of this build is gone"
             found = await modules.relayout(plan, machine, **options)
         else:
-            worker = Replies(ctx.worker, ctx.store.dir / "replies", config.model)
+            who = config.model
+            if config.jobs or config.worker != "claude-cli":
+                who = config.model_dump_json(include={"worker", "model", "jobs"})
+            worker = Replies(ctx.worker, ctx.store.dir / "replies", who)
             found = await modules.build(
                 build.spec,
                 machine,
@@ -417,6 +464,7 @@ class Builder(Jobs[Build]):
             )
         except Exception as exc:  # noqa: BLE001
             return [f"the board could not be exported: {type(exc).__name__}: {exc}"], []
+        findings = _without_links(findings, candidate.design)
         bad = [f for f in findings if f.is_gap or f.severity == "error"]
         return [_text(f) if f.is_gap else f.title for f in bad], findings
 
@@ -437,6 +485,19 @@ class Builder(Jobs[Build]):
         for suffix in (".kicad_pcb", ".kicad_pro"):
             if path.with_suffix(suffix).is_file():
                 shutil.copyfile(path.with_suffix(suffix), ctx.store.dir / f"board{suffix}")
+
+
+def _without_links(findings: list[Finding], design: Design) -> list[Finding]:
+    """KiCad does not know that a wire link closes a gap: one per link, on the link's own net."""
+    links = Counter(p.pins[0].net for p in design.parts if p.value == "wire link")
+    left = []
+    for f in findings:
+        net = next((at.net for at in f.locations if at.net), None)
+        if f.rule == "drc_unconnected_items" and links[net] > 0:
+            links[net] -= 1
+        else:
+            left.append(f)
+    return left
 
 
 # Larger is worse.

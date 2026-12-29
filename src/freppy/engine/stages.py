@@ -460,18 +460,23 @@ def _key(*names: str) -> Callable[[Context, Path], Any]:
     return lambda ctx, path: [ctx.outputs.get(n) for n in names]
 
 
+def _models(ctx: Context) -> list[Any]:
+    config = ctx.run.config
+    jobs = {job: choice.model_dump() for job, choice in config.jobs.items()}
+    return [config.model, config.worker, *([jobs] if jobs else [])]
+
+
 def _facts_inputs(ctx: Context, path: Path) -> Any:
     sheets = hash_files(datasheet_files(ctx.design, path))
     config, claims = ctx.run.config, ctx.outputs.get(StageName.review) or []
     asked = "deep" if config.deep else ["on demand", claims]
-    return [ctx.outputs[StageName.ingest], sheets, asked, config.model, config.worker]
+    return [ctx.outputs[StageName.ingest], sheets, asked, *_models(ctx)]
 
 
 def _model_inputs(*names: str) -> Callable[[Context, Path], Any]:
     return lambda ctx, path: [
         *(ctx.outputs.get(n) for n in names),
-        ctx.run.config.model,
-        ctx.run.config.worker,
+        *_models(ctx),
     ]
 
 
@@ -486,8 +491,7 @@ def _repair_inputs(ctx: Context, path: Path) -> Any:
     return [
         *(ctx.outputs.get(n) for n in ("ingest", "facts")),
         ctx.run.findings,
-        config.model,
-        config.worker,
+        *_models(ctx),
         config.max_repair_rounds,
         config.require_approval,
     ]
@@ -506,7 +510,9 @@ STAGES: dict[StageName, Stage] = {
 
 
 def input_hash(ctx: Context, stage: StageName, path: Path) -> str:
-    return digest(__version__, stage, STAGES[stage].inputs(ctx, path))
+    rules = ctx.modules.rules()
+    asked = [rules.limits.model_dump()] if rules else []
+    return digest(__version__, stage, STAGES[stage].inputs(ctx, path), *asked)
 
 
 def source_hash(path: Path) -> str:

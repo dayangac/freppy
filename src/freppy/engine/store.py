@@ -55,6 +55,7 @@ class Snapshot(BaseModel):
     summary: str = ""
     seconds: float = 0
     cut_short_at: float | None = None
+    cut_short_by: list[int | None] | None = None
     output: Any = None
 
 

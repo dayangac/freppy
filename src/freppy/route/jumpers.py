@@ -4,7 +4,10 @@ import itertools
 import math
 import random
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import replace
+
+import numpy as np
 
 from ..machine.shapes import board_shapes, bores, drawings, keepouts, outline_edges, ties
 from ..models import (
@@ -22,7 +25,7 @@ from ..models import (
     Via,
 )
 from .cleanup import lay_copper
-from .negotiate import Negotiator, Rules, net_ids
+from .negotiate import Box, Negotiator, Rules, net_ids
 from .search import Budget
 
 WIRE = "wire"
@@ -77,8 +80,12 @@ def add_wires(
     nets: set[str] | None,
     seed: str,
     budget: Budget,
+    bodies: Sequence[Box] = (),
 ) -> tuple[Design, list[Part]]:
-    """Route `nets` on one copper layer with wire links, each added as a part with two pads."""
+    """Route `nets` on one copper layer with wire links, each added as a part with two pads.
+
+    No link ends inside one of the `bodies`, because a part covers the board there.
+    """
     board = design.board
     rules = _landing(rules, machine)
     others = sorted({"F.Cu", "B.Cu"} - {layer})
@@ -90,6 +97,11 @@ def add_wires(
         board, shapes, stack, [layer, WIRE], rules, step, random.Random(seed), budget,
         nets=nets, ties=ties(design), via_mm=LANDING_MM, joints=1,
     )  # fmt: skip
+    x, y = np.meshgrid(plan.grid.xs, plan.grid.ys)
+    half = rules.via_size / 2
+    for x0, y0, x1, y1 in bodies:
+        over = (x > x0 - half) & (x < x1 + half) & (y > y0 - half) & (y < y1 + half)
+        plan.via_room = plan.via_room & ~over
     jobs = plan.run(20)
     tracks, vias = lay_copper(plan, jobs, shapes, ids, edges, stack, rules, {}, budget)
     refs = {p.ref for p in design.parts} | {p.ref for p in board.pads}

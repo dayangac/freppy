@@ -368,7 +368,8 @@ def render(run: Run, outputs: dict, state: State) -> str:
     undecided = {a.finding_id: a.reason for a in attempts if a.outcome == Outcome.needs_human}
     groups = faults(run.findings)
     usage = run.usage
-    spend = f"{usage.calls} model calls, ${usage.cost_usd:.2f} of ${run.config.max_cost_usd:.2f}"
+    limit = f"{', limit' if usage.unpriced else ' of'} ${run.config.max_cost_usd:.2f}"
+    spend = f"{usage.calls} model calls, {usage.price()}{limit}"
     out += [
         *_summary(run, groups, undecided),
         f"- Run `{run.id}`, model {esc(run.config.model)}, {spend}",

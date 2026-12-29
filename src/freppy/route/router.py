@@ -3,7 +3,7 @@ from __future__ import annotations
 import random
 import re
 import time
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 
 import numpy as np
 
@@ -165,6 +165,7 @@ def _with_wires(
     budget: Budget,
     nets: set[str] | None,
     fewest: bool,
+    bodies: Sequence[Box],
 ) -> tuple[Design, list[Part]] | None:
     """A complete board with wire links, or None; `fewest` compares all tries, not just the first.
 
@@ -177,7 +178,7 @@ def _with_wires(
     for number, (base, names) in enumerate(tries):
         own = Budget(WORK // 4, budget.deadline)
         wired, parts = add_wires(
-            base, machine, layer, rules, step, names, f"{seed}/wire{number}", own
+            base, machine, layer, rules, step, names, f"{seed}/wire{number}", own, bodies
         )
         done, _, findings = verify(wired, machine, nets, verify(base, machine, nets)[2])
         if (
@@ -266,6 +267,7 @@ def route(
     nets: Collection[str] | None = None,
     jumpers: bool = False,
     widths: dict[str, float] | None = None,
+    bodies: Sequence[Box] = (),
 ) -> RouteResult:
     """Route the unconnected nets of a placed board and judge the result from its geometry.
 
@@ -289,6 +291,8 @@ def route(
     `widths` names the narrowest track in mm for some nets. They are routed first, with tracks and
     vias of that size, and narrower only on the last 2 mm to a pad that leaves no room. A net that
     finds no such way is routed as any other, and a `route.narrow` finding names it.
+
+    `bodies` are the boxes that parts cover; no wire link ends inside one.
     """
     if isinstance(nets, str):
         raise TypeError("nets must be a collection of net names, not one string")
@@ -300,7 +304,7 @@ def route(
         return RouteResult(design=work, complete=False, findings=[finding])
     thin: list[Finding] = []
     if widths:
-        work, thin = _lay_wide(work, machine, widths, seed, timeout, nets, jumpers)
+        work, thin = _lay_wide(work, machine, widths, seed, timeout, nets, jumpers, bodies)
     # The rest of the time goes to cleaning up and checking.
     budget = Budget(WORK, began + 0.9 * timeout)
     board = work.board
@@ -385,7 +389,7 @@ def route(
                     break
         if len(layers) == 1 and best[4] and most == WORK and not budget.late:
             wired = _with_wires(
-                work, best[2], best[4], machine, layers[0], size, seed, budget, nets, jumpers
+                work, best[2], best[4], machine, layers[0], size, seed, budget, nets, jumpers, bodies
             )
             if wired:
                 offer = describe(*wired, added=jumpers)
@@ -416,7 +420,7 @@ def route(
 
 def _lay_wide(
     design: Design, machine: Machine, widths: dict[str, float], seed: int, timeout: float,
-    nets: set[str] | None, jumpers: bool,
+    nets: set[str] | None, jumpers: bool, bodies: Sequence[Box],
 ) -> tuple[Design, list[Finding]]:  # fmt: skip
     """The board with the nets in `widths` routed, widest first, and a note for each that failed."""
     notes = []
@@ -426,7 +430,8 @@ def _lay_wide(
         wide = wide_machine(machine, round(width, 4))
         layers = _routing_layers(design, machine, copper_layers(design.board))
         start = add_necks(design, name, wide.min_track, _rules(machine), layers)
-        done = route(start, wide, seed=seed, timeout=timeout / 2, nets=[name], jumpers=jumpers)
+        done = route(start, wide, seed=seed, timeout=timeout / 2, nets=[name], jumpers=jumpers,
+                     bodies=bodies)
         if done.complete:
             design = done.design
             continue
