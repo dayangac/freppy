@@ -41,7 +41,6 @@ class Copper:
     ref: str | None = None
     pin: str | None = None
     exact: bool = True
-    anchors: tuple[tuple[float, float], ...] = ()
 
     @property
     def identity(self) -> str:
@@ -264,22 +263,18 @@ def from_design(design: Design) -> BoardField:
         # Copper on several layers of an unplated hole is not joined through it.
         groups = [layers] if pad.plated else [(layer,) for layer in layers]
         for group in groups:
-            copper.append(
-                Copper("pad", node, group, net, pad.ref, pad.number, exact, ((pad.x, pad.y),))
-            )
+            copper.append(Copper("pad", node, group, net, pad.ref, pad.number, exact))
 
     def add_track(t):
         layers = _expand([t.layer], stack)
         if layers:
             node = Capsule(t.x1, t.y1, t.x2, t.y2, t.width)
-            ends = ((t.x1, t.y1), (t.x2, t.y2))
-            copper.append(Copper("track", node, layers, t.net or None, anchors=ends))
+            copper.append(Copper("track", node, layers, t.net or None))
 
     def add_via(v):
         span = [stack.index(n) for n in _expand(v.layers, stack)] or [0, len(stack) - 1]
         layers = stack[min(span) : max(span) + 1]
-        node = Circle(v.x, v.y, v.size / 2)
-        copper.append(Copper("via", node, layers, v.net or None, anchors=((v.x, v.y),)))
+        copper.append(Copper("via", Circle(v.x, v.y, v.size / 2), layers, v.net or None))
         if v.drill > 0:
             drills.append(Drill(Circle(v.x, v.y, v.drill / 2), True, net=v.net or None))
 

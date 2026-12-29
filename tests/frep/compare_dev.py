@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from bench.placement import strip
 from freppy.export import write_kicad_pcb
 from freppy.models import Board, Design, Net, Node, Part, Pin, Placement
 from freppy.parts import load_part
@@ -94,6 +95,8 @@ def write_dev_boards(folder: Path, count: int) -> None:
         shape = "rect" if plain else ["ell", "round", "notch"][n // 2 % 3]
         name = f"dev{n:02d}_{sizes[n % len(sizes)]}_{shape}"
         design = dev_design(name, 100 + n, sizes[n % len(sizes)], shape, 0.03 if plain else 0.3)
-        write_kicad_pcb(design, folder / f"{name}.kicad_pcb")
+        path = folder / f"{name}.kicad_pcb"
+        write_kicad_pcb(design, path)
+        path.write_text(strip(path.read_text()))
         rows.append({"name": name, "path": f"{name}.kicad_pcb", "awkward": not plain})
     (folder / "boards.json").write_text(json.dumps(rows, indent=1))

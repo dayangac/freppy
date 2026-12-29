@@ -268,17 +268,25 @@ def test_copper_drawings_are_copper():
     assert check(d) == []
 
 
-def test_tracks_that_only_brush_a_pad_are_flagged():
-    """KiCad joins a track to a pad only when a track end lies in the pad."""
+def test_routing_that_reaches_no_pad_is_flagged():
+    pads = [pad("R1", "1", "A", 5, 5), pad("R2", "1", "A", 5.8, 5), pad("R3", "1", "B", 25, 5)]
+    d = design(pads=pads)
+    d.board.tracks = [
+        Track(net="A", layer="F.Cu", width=0.5, x1=10, y1=5, x2=15, y2=5),
+        Track(net="A", layer="F.Cu", width=0.5, x1=15, y1=5, x2=15, y2=9),
+    ]
+    (f,) = check(d)
+    assert (f.rule, f.severity) == ("frep_loose_copper", "warning")
+    assert f.detail.startswith("One piece")
+    d.board.tracks.append(Track(net="A", layer="F.Cu", width=0.5, x1=5.8, y1=5, x2=10, y2=5))
+    assert check(d) == []
+
+
+def test_a_track_that_overlaps_a_pad_edge_is_connected():
+    """KiCad joins any copper that touches, wherever the track ends."""
     pads = [pad("R1", "1", "A", 5, 5), pad("R2", "1", "A", 15, 5)]
     d = design(pads=pads)
     d.board.tracks = [Track(net="A", layer="F.Cu", width=0.5, x1=5.7, y1=5, x2=15, y2=5)]
-    (f,) = check(d)
-    assert (f.rule, f.severity) == ("frep_weak_joint", "warning")
-    assert "R1.1" in f.detail
-    assert f.locations[0].x == pytest.approx(5.5, abs=0.3)
-    # Another path that KiCad does accept makes the weak joint harmless.
-    d.board.tracks.append(Track(net="A", layer="F.Cu", width=0.5, x1=5, y1=5, x2=15, y2=5))
     assert check(d) == []
 
 

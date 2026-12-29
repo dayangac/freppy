@@ -233,16 +233,10 @@ def _outline(field: BoardField, edge_clearance: float) -> list[Finding]:
 
 def _connections(field: BoardField, pairs: _Pairs) -> list[Finding]:
     items = field.copper
-    touching = np.nonzero(pairs.same & (pairs.value <= 1e-6))[0]
-    firm = _firm(field, pairs, touching)
-    sets, strict = _Sets(len(items)), _Sets(len(items))
-    for a, b, good in zip(*(t[touching].tolist() for t in (pairs.a, pairs.b)), firm, strict=True):
+    sets = _Sets(len(items))
+    touching = pairs.same & (pairs.value <= 1e-6)
+    for a, b in zip(pairs.a[touching].tolist(), pairs.b[touching].tolist(), strict=True):
         sets.join(a, b)
-        if good:
-            strict.join(a, b)
-    weak: dict[str, list[int]] = defaultdict(list)
-    for k in touching[~firm]:
-        weak[items[pairs.a[k]].net].append(k)
     members = defaultdict(list)
     for i, item in enumerate(items):
         if item.net:
@@ -251,13 +245,14 @@ def _connections(field: BoardField, pairs: _Pairs) -> list[Finding]:
     findings = []
     for net in sorted(field.nets):
         pads = [i for i in members[net] if items[i].kind == "pad" and items[i].pin]
+        wires = [i for i in members[net] if items[i].kind in ("track", "via")]
         islands = _islands(sets, pads)
-        poured = False
-        if len(islands) > 1 or weak[net]:
-            poured = _join_zones(field, net, members[net], (sets, strict))
+        if len(_islands(sets, pads + wires)) < 2:
+            continue
+        poured = _join_zones(field, net, members[net], sets)
         left = _islands(sets, pads) if poured else islands
-        if weak[net] and len(_islands(strict, pads)) > len(left):
-            findings.append(_weak_joint(field, pairs, net, weak[net], strict))
+        if pads and (loose := _loose(sets, pads, wires)):
+            findings.append(_loose_copper(field, net, loose))
         if len(islands) < 2:
             continue
         where = [_at(items[g[0]], *_middle(items[g[0]])) for g in islands]
@@ -293,45 +288,22 @@ def _connections(field: BoardField, pairs: _Pairs) -> list[Finding]:
     return findings
 
 
-def _firm(field: BoardField, pairs: _Pairs, touching: np.ndarray) -> np.ndarray:
-    """Which touching pairs KiCad also joins: a track end or centre of one lies in the other."""
-    items, pieces = field.copper, field.pieces
-    firm = np.zeros(len(touching), bool)
-    if not len(touching):
-        return firm
-    boxes = np.bincount(pieces.owner, minlength=len(items))
-    first = np.zeros(len(items), dtype=int)
-    first[pieces.owner[::-1]] = np.arange(len(pieces.owner))[::-1]
-    known = np.array([bool(c.anchors) for c in items])
-    ends = [c.anchors or ((0.0, 0.0),) for c in items]
-    spots = np.array([[*e[0], *e[-1]] for e in ends])
-    a, b = pairs.a[touching], pairs.b[touching]
-    firm |= ~(known[a] & known[b])
-    for one, two in ((a, b), (b, a)):
-        simple = boxes[two] == 1
-        for k in (0, 2):
-            x, y = spots[one, k], spots[one, k + 1]
-            hit = pieces.boxes[first[two]].distance(x, y) <= 1e-6
-            firm |= simple & hit
-        for n in np.nonzero(~simple & ~firm)[0]:
-            x, y = spots[one[n], ::2], spots[one[n], 1::2]
-            firm[n] = (items[two[n]].node.distance(x, y) <= 1e-6).any()
-    return firm
+def _loose(sets: _Sets, pads: list[int], wires: list[int]) -> list[list[int]]:
+    reached = {sets.find(i) for i in pads}
+    return [g for g in _islands(sets, wires) if sets.find(g[0]) not in reached]
 
 
-def _weak_joint(field: BoardField, pairs: _Pairs, net: str, weak: list[int], strict: _Sets):
-    items = field.copper
-    apart = [k for k in weak if strict.find(pairs.a[k]) != strict.find(pairs.b[k])]
-    spots = [(items[pairs.a[k]], items[pairs.b[k]], pairs.x[k], pairs.y[k]) for k in apart[:20]]
-    where = "; ".join(f"{a.label} and {b.label} at ({x:.3f}, {y:.3f})" for a, b, x, y in spots[:8])
+def _loose_copper(field: BoardField, net: str, loose: list[list[int]]) -> Finding:
+    spots = [_at(field.copper[g[0]], *_middle(field.copper[g[0]])) for g in loose[:20]]
+    where = "; ".join(f"({s.x:.3f}, {s.y:.3f})" for s in spots[:8])
+    count = "One piece" if len(loose) == 1 else f"{len(loose)} pieces"
     return _finding(
-        "frep_weak_joint",
+        "frep_loose_copper",
         Severity.warning,
-        f"Net {net} is joined only by overlapping edges",
-        f"Copper touches, but no track end or pad centre lies inside the other shape: {where}. "
-        "The copper conducts, but KiCad reports the net as unconnected. Move the track end into "
-        "the pad.",
-        [_at(a if a.kind == "pad" else b, float(x), float(y)) for a, b, x, y in spots],
+        f"Net {net} has routing that reaches no pad",
+        f"{count} of track or via copper on this net touch none of its pads: {where}. "
+        "KiCad counts this as an unconnected item.",
+        spots,
         [net],
     )
 
@@ -348,7 +320,7 @@ def _middle(item: Copper) -> tuple[float, float]:
     return (x0 + x1) / 2, (y0 + y1) / 2
 
 
-def _join_zones(field: BoardField, net: str, members: list[int], groups: tuple[_Sets, ...]) -> bool:
+def _join_zones(field: BoardField, net: str, members: list[int], sets: _Sets) -> bool:
     """Join copper as if this net's unfilled zones were solid. Returns whether there are any."""
     zones = [z for z in field.zones if z.net == net and not z.filled]
     if not zones or not members:
@@ -367,6 +339,5 @@ def _join_zones(field: BoardField, net: str, members: list[int], groups: tuple[_
                 if layer in field.copper[members[k]].layers
             ]
             for a, b in itertools.pairwise(on):
-                for sets in groups:
-                    sets.join(a, b)
+                sets.join(a, b)
     return True

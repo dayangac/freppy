@@ -22,24 +22,31 @@ class Spec(BaseModel):
 class PadSpec(Spec):
     """A pad relative to the part origin, y down, as seen from the top.
 
-    `polygons`, when set, replaces width and height as the copper, in the pad's own frame.
+    Fields mean what they mean on `models.Pad`: `polygons`, when set, replaces width and height
+    as the copper, and like `drill_offset` is in the pad's own frame. An empty `pin` is a pad
+    that no net can name, such as a mounting hole.
     """
 
-    pin: str = Field(min_length=1)
+    pin: str
     x: float
     y: float
     width: Size
     height: Size
     rotation: float = 0
-    shape: Literal["rect", "circle", "oval", "roundrect"] = "rect"
+    shape: Literal["rect", "circle", "oval", "roundrect", "trapezoid", "custom"] = "rect"
     corner: Distance = 0
     drill: Size | None = None
+    drill_height: Size | None = None
+    drill_offset: Point = (0, 0)
+    plated: bool = True
     polygons: list[list[Point]] = []
 
     @model_validator(mode="after")
     def _closed(self) -> PadSpec:
         if any(len(loop) < 3 for loop in self.polygons):
             raise ValueError("a pad polygon needs at least three points")
+        if self.shape in ("trapezoid", "custom") and not self.polygons:
+            raise ValueError(f"a {self.shape} pad needs polygons")
         return self
 
 
@@ -155,7 +162,7 @@ class BoardProgram(Spec):
         ref, _, pin = name.rpartition(".")
         if ref not in refs:
             raise ValueError(f"{name!r} does not name a part or pin on this board")
-        if all(p.pin != pin for p in refs[ref].pads):
+        if not pin or all(p.pin != pin for p in refs[ref].pads):
             raise ValueError(f"part {ref!r} has no pin {pin!r}")
         return ref, pin
 

@@ -150,6 +150,30 @@ def gap(one: Boxes, two: Boxes) -> Gap:
     return Gap(d - one.r - two.r, nx, ny, wx + nx * shift, wy + ny * shift)
 
 
+def gap_value(one: Boxes, two: Boxes) -> np.ndarray:
+    """`gap(one, two).value` without the normal and the site, in about a third of the time."""
+    near = [
+        Boxes(*(getattr(a, k)[..., None] for k in "xyuvab"), 0.0).distance(*b.corners()).min(-1)
+        for a, b in ((one, two), (two, one))
+    ]
+    dx, dy = two.x - one.x, two.y - one.y
+    c = np.abs(one.u * two.u + one.v * two.v)
+    s = np.abs(one.u * two.v - one.v * two.u)
+    apart = np.maximum(
+        np.maximum(
+            np.abs(dx * one.u + dy * one.v) - one.a - c * two.a - s * two.b,
+            np.abs(dy * one.u - dx * one.v) - one.b - s * two.a - c * two.b,
+        ),
+        np.maximum(
+            np.abs(dx * two.u + dy * two.v) - two.a - c * one.a - s * one.b,
+            np.abs(dy * two.u - dx * two.v) - two.b - s * one.a - c * one.b,
+        ),
+    )
+    d = np.minimum(*near)
+    touch = (apart <= EPS) | (d <= EPS)
+    return np.where(touch, np.minimum(apart, 0), d) - one.r - two.r
+
+
 def close_pairs(bounds: np.ndarray, reach: float, other: np.ndarray | None = None):
     """Index pairs whose bounding boxes come within `reach`, by an x sweep in y bands."""
     same = other is None

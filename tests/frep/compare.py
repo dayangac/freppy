@@ -4,6 +4,7 @@ import argparse
 import json
 import math
 import os
+import random
 import re
 import subprocess
 import tempfile
@@ -16,32 +17,40 @@ import numpy as np
 
 from bench.sexp import Node, edit, parse, quote
 from freppy.frep import BoardProgram, Polygon, solve_report
+from freppy.frep.program import _crosses_itself, _touching
 from freppy.frep.solve import _Task
 from freppy.ingest import kicad_environment
 from freppy.ingest.kicad_board import read_board
 from freppy.ingest.kicad_cli import find_kicad_cli
 from freppy.parts.kicad import parse_footprint
 
-RULES = """Rules fixed before the 20 boards were seen:
-- Connectors, mounting holes and test fixtures without copper keep their place. When a board
-  shrinks they keep their share of the free space, so an edge connector stays on its edge.
-- KiCad judges the original file with footprints moved and routing, zones and text removed.
-  An error counts only if a movable part could have avoided it: faults inside one footprint
-  or among fixed parts are ignored. A movable pad outside the outline is an error too,
-  because KiCad says nothing about those.
-- A board is legal when at least 3 of 5 seeds are. The smallest area is the last step before
-  two failed steps, going down 5% at a time.
+RULES = """The rules of docs/PLAN.md and bench/PLACEMENT.md, and what they leave open:
+- Every footprint that `bench.placement` moved to the grid beside the board is movable. All
+  others with a pad are fixed. Footprints without a pad are drawings and are left out.
+- KiCad judges the given file with footprints placed. Drawings and text on copper layers are
+  removed for every method. At full size the outline is not redrawn; a smaller
+  outline is drawn as straight segments.
+- An error is ignored when all its items belong to one footprint or to fixed footprints. An
+  error against the board edge counts when a movable footprint is part of it. The pads and the
+  courtyard of a movable footprint must also lie inside the outline.
+- Fixed parts keep their gap to the nearest side of the outline's bounding box when it shrinks,
+  and their relative position along that side.
+- A method that crashes fails that attempt. A board that cannot be read fails for all methods.
 """
 METHODS = ("shapes", "boxes", "anneal")
 STEP = 0.95
-FLOOR = 0.15
-CLEARANCE, EDGE, SPACING = 0.2, 0.3, 0.01
-CONNECTOR_REF = re.compile(r"^(J|P|CN|CON|USB|H|MH)\d", re.IGNORECASE)
-CONNECTOR_LIB = re.compile(r"conn|header|socket|usb|jst|jack|terminal|mountinghole", re.IGNORECASE)
+FLOOR = 0.1
+# KiCad's defaults, which apply because the boards come without a project file. The clearance is
+# the one between copper and holes, the larger of the two.
+CLEARANCE, EDGE, SPACING = 0.25, 0.5, 0.01
+CONNECTOR = re.compile(r"(?:J|P|CN|X|USB)\d")
 PLACEMENT = {
-    "clearance", "shorting_items", "courtyards_overlap", "copper_edge_clearance",
-    "hole_clearance", "hole_to_hole", "holes_co_located", "drilled_holes_too_close",
-    "npth_inside_courtyard", "pth_inside_courtyard",
+    "courtyards_overlap", "clearance", "shorting_items", "copper_edge_clearance",
+    "hole_clearance", "hole_to_hole", "solder_mask_bridge", "npth_inside_courtyard",
+    "pth_inside_courtyard",
+}  # fmt: skip
+DROPPED = {
+    "segment", "arc", "via", "zone", "dimension", "group", "target", "image", "table", "generated",
 }  # fmt: skip
 
 
@@ -54,10 +63,6 @@ class Case:
     angle: dict[str, float] = field(default_factory=dict)
 
 
-def _child(node: Node, tag: str) -> Node | None:
-    return node.child(tag)
-
-
 def _reference(node: Node) -> tuple[str, Node | None]:
     for prop in node.children("property"):
         if prop.value(1) == "Reference":
@@ -68,46 +73,115 @@ def _reference(node: Node) -> tuple[str, Node | None]:
     return "", None
 
 
+def _on(node: Node, *layers: str) -> bool:
+    layer = node.child("layer")
+    return bool(layer) and any(layer.value(1).endswith(name) for name in layers)
+
+
+def _loops(text: str, root: Node, ignore: list[Node]) -> list[list[tuple[float, float]]]:
+    """The outline and the cutouts inside it, without edges drawn in movable footprints."""
+    drawn = [i for f in ignore for i in f.children() if _on(i, "Edge.Cuts")]
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "outline.kicad_pcb"
+        path.write_text(edit(text, [(i.start, i.end, "") for i in drawn]))
+        loops = [loop for loop in read_board(path)[0].outline if len(loop) > 2]
+    if not loops:
+        raise ValueError("no closed outline")
+    loops.sort(key=lambda loop: -_area(loop))
+    outer = Polygon((tuple(map(tuple, loops[0])),))
+    inside = [c for c in loops[1:] if outer.contains(*np.array(c).T).all()]
+    apart = [
+        c for k, c in enumerate(inside)
+        if not any(Polygon((tuple(map(tuple, b)),)).contains(*c[0]) for b in inside[:k])
+    ]  # fmt: skip
+    return [loops[0], *_cutouts(loops[0], apart)]
+
+
+def _area(loop) -> float:
+    x, y = np.array(loop, dtype=float).T
+    return abs(float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y))) / 2
+
+
+def _simple(yard: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """A courtyard drawn across itself is replaced by its bounding box."""
+    if not yard or not _crosses_itself(yard):
+        return yard
+    (x0, y0), (x1, y1) = np.min(yard, axis=0).tolist(), np.max(yard, axis=0).tolist()
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+def _cutouts(outer, loops) -> list:
+    """Cutouts the solver can take: apart from the outline and from each other."""
+    kept = []
+    for loop in loops:
+        if not _touching([tuple(map(tuple, c)) for c in (outer, *kept, loop)]):
+            kept.append(loop)
+    return kept
+
+
+def _right(root: Node) -> float:
+    spots = [
+        xy.numbers()[0]
+        for item in root.children()
+        if item.tag.startswith("gr_") and _on(item, "Edge.Cuts")
+        for xy in item.walk("start", "end", "mid", "xy")
+    ]
+    return max(spots, default=0.0)
+
+
 def read_case(name: str, path: Path) -> Case:
     text = path.read_text(encoding="utf-8", errors="replace")
     root = parse(text)
-    outline = [loop for loop in read_board(path)[0].outline if len(loop) > 2]
+    beside = _right(root) + 45
+    nodes = list(root.children("footprint", "module"))
+    known = [_reference(f)[0] for f in nodes]
+    movable = [
+        bool(ref) and not CONNECTOR.match(ref) and f.child("at").numbers()[0] > beside
+        for f, ref in zip(nodes, known, strict=True)
+    ]
+    outline = _loops(text, root, [f for f, m in zip(nodes, movable, strict=True) if m])
     parts, fixed, constraints, nets, angles = [], [], [], {}, {}
-    for n, node in enumerate(root.children("footprint", "module")):
+    for n, node in enumerate(nodes):
         shape = parse_footprint(text[node.start : node.end], "part", "board")
-        pads = [p for p in shape.pads if p.drill or any(x.endswith(".Cu") for x in p.layers)]
-        if not pads:
-            continue
+        given = list(node.children("pad"))
+        if len(given) != len(shape.pads):
+            given = [q for q in given if min(q.child("size").numbers()) > 0]
+        if len(given) != len(shape.pads):
+            raise ValueError(f"footprint {n}: {len(shape.pads)} of {len(given)} pads were read")
         ref = f"F{n}"
         at = node.child("at").numbers()
         x, y, turn = (*at, 0.0)[:3]
         back = node.child("layer").value(1) == "B.Cu"
         flip = -1 if back else 1
-        numbers = {id(q): k for k, q in enumerate(shape.pads)}
-        net_names = [
-            (q.child("net").value(-1) if q.child("net") else "") for q in node.children("pad")
-        ]
         specs = []
-        for pad in pads:
+        for k, (pad, source) in enumerate(zip(shape.pads, given, strict=True)):
+            if not pad.drill and not any(x.endswith(".Cu") for x in pad.layers):
+                continue
+            own = [
+                c.numbers()[0] for c in (source.child("clearance"), node.child("clearance")) if c
+            ]
+            # A pad with a larger clearance of its own is modelled as a larger pad.
+            more = max([own[0] - CLEARANCE, 0] if own else [0])
             local = (pad.rotation - turn) % 360
             specs.append({
-                "pin": str(numbers[id(pad)]), "x": pad.x, "y": flip * pad.y,
-                "width": pad.width, "height": pad.height,
-                "rotation": -local if back else local,
-                "shape": pad.shape if pad.shape in ("rect", "circle", "oval", "roundrect") else "rect",
-                "corner": pad.corner, "drill": pad.drill,
+                "pin": str(k), "x": pad.x, "y": flip * pad.y,
+                "width": pad.width + 2 * more, "height": pad.height + 2 * more,
+                "rotation": -local if back else local, "shape": pad.shape,
+                "corner": pad.corner + more, "drill": pad.drill, "drill_height": pad.drill_height,
+                "drill_offset": (pad.drill_offset[0], flip * pad.drill_offset[1]),
+                "plated": pad.plated,
                 "polygons": [[(px, flip * py) for px, py in loop] for loop in pad.polygons],
             })  # fmt: skip
-            if len(net_names) == len(shape.pads) and net_names[numbers[id(pad)]]:
-                nets.setdefault(net_names[numbers[id(pad)]], []).append(f"{ref}.{specs[-1]['pin']}")
-        yard = [(px, flip * py) for px, py in shape.courtyard]
-        if any("no courtyard" in w for w in shape.warnings):
-            yard = []
-        parts.append({"ref": ref, "pads": specs, "courtyard": yard})
+            net = source.child("net")
+            if net and net.value(-1):
+                nets.setdefault(net.value(-1), []).append(f"{ref}.{k}")
+        if not specs:
+            continue
+        guessed = any("no courtyard" in w for w in shape.warnings)
+        yard = [] if guessed else [(px, flip * py) for px, py in shape.courtyard]
+        parts.append({"ref": ref, "pads": specs, "courtyard": _simple(yard)})
         angles[ref] = turn
-        known = _reference(node)[0]
-        bare = all(p.drill and not p.plated for p in pads)
-        if bare or CONNECTOR_REF.match(known) or CONNECTOR_LIB.search(node.value(1)):
+        if not movable[n]:
             fixed.append(ref)
             constraints.append({"kind": "fixed", "part": ref, "x": x, "y": y, "rotation": turn})
         if back:
@@ -137,11 +211,18 @@ def shrink(case: Case, area: float) -> BoardProgram:
                 continue
             i = task.index[c["part"]]
             b = task._place(task.home[i], task.body[i]).bounds()
+            gaps = [b[0] - low[0], b[1] - low[1], high[0] - b[2], high[1] - b[3]]
+            side = int(np.argmin(gaps))
             for axis, key in enumerate("xy"):
-                free = (high - low)[axis] - (b[axis + 2] - b[axis])
-                share = (b[axis] - low[axis]) / free if free > 0 else 0.5
-                new = (high - low)[axis] * scale - (b[axis + 2] - b[axis])
-                c[key] += low[axis] + share * new - b[axis]
+                size, new = (high - low)[axis], (high - low)[axis] * scale
+                wide = b[axis + 2] - b[axis]
+                if side == axis:
+                    target = gaps[axis]
+                elif side == axis + 2:
+                    target = new - wide - gaps[axis + 2]
+                else:
+                    target = gaps[axis] * (new - wide) / (size - wide) if size > wide else 0.0
+                c[key] += target - gaps[axis]
     return BoardProgram.model_validate(data)
 
 
@@ -150,45 +231,38 @@ def fixed_clashes(program: BoardProgram) -> int:
     return sum(task.stuck(f) and f.kind == "overlap" for f in task.faults(task.home))
 
 
-def write_board(case: Case, program: BoardProgram, design, path: Path) -> None:
+def write_board(case: Case, program: BoardProgram, design, path: Path, whole: bool) -> None:
+    """The given file with footprints placed; `whole` keeps the outline as it was drawn."""
     root = parse(case.text)
     at = {p.ref: p.placement for p in design.parts}
+    fixed = set(case.fixed)
     changes = []
     n = -1
     for item in root.children():
         if item.tag in ("footprint", "module"):
             n += 1
             ref = f"F{n}"
-            if ref not in at:
+            if ref in at:
+                changes += _move(item, ref, at[ref], case.angle[ref], whole and ref in fixed)
+            elif not whole or not any(_on(i, "Edge.Cuts") for i in item.children()):
                 changes.append((item.start, item.end, ""))
-                continue
-            changes += _move(item, ref, at[ref], case.angle[ref])
-        elif item.tag in (
-            "segment",
-            "arc",
-            "via",
-            "zone",
-            "dimension",
-            "group",
-            "target",
-            "image",
-            "table",
-            "generated",
-        ) or item.tag.startswith("gr_"):
+        elif item.tag in DROPPED or (
+            item.tag.startswith("gr_")
+            and (_on(item, ".Cu") or not whole and _on(item, "Edge.Cuts"))
+        ):
             changes.append((item.start, item.end, ""))
-    lines = []
-    outline = design.board.outline
-    for loop in outline:
-        for (x1, y1), (x2, y2) in zip(loop, [*loop[1:], loop[0]], strict=True):
-            lines.append(
-                f"(gr_line (start {x1:.6f} {y1:.6f}) (end {x2:.6f} {y2:.6f}) "
-                '(stroke (width 0.05) (type default)) (layer "Edge.Cuts"))'
-            )
-    changes.append((root.end - 1, root.end - 1, "\n".join(lines) + "\n"))
+    if not whole:
+        lines = [
+            f"(gr_line (start {x1:.6f} {y1:.6f}) (end {x2:.6f} {y2:.6f}) "
+            '(stroke (width 0.05) (type default)) (layer "Edge.Cuts"))'
+            for loop in design.board.outline
+            for (x1, y1), (x2, y2) in zip(loop, [*loop[1:], loop[0]], strict=True)
+        ]
+        changes.append((root.end - 1, root.end - 1, "\n".join(lines) + "\n"))
     path.write_text(edit(case.text, changes))
 
 
-def _move(node: Node, ref: str, at, old: float) -> list[tuple[int, int, str]]:
+def _move(node: Node, ref: str, at, old: float, edges: bool) -> list[tuple[int, int, str]]:
     changes = []
     spot = node.child("at")
     changes.append((spot.start, spot.end, f"(at {at.x:.6f} {at.y:.6f} {at.rotation:.6f})"))
@@ -196,6 +270,9 @@ def _move(node: Node, ref: str, at, old: float) -> list[tuple[int, int, str]]:
     if holder:
         atom = holder.atoms()[2]
         changes.append((atom.start, atom.end, quote(ref)))
+    else:
+        name = f'(fp_text reference "{ref}" (at 0 0) (layer "F.SilkS"))'
+        changes.append((node.end - 1, node.end - 1, name))
     for item in node.children():
         if item.tag == "pad":
             place = item.child("at")
@@ -203,23 +280,18 @@ def _move(node: Node, ref: str, at, old: float) -> list[tuple[int, int, str]]:
             turn = (turn + at.rotation - old) % 360
             changes.append((place.start, place.end, f"(at {x} {y} {turn:.6f})"))
         elif item.tag == "zone" or (
-            item.tag.startswith("fp_") and (layer := item.child("layer"))
-            and (layer.value(1) == "Edge.Cuts" or layer.value(1).endswith(".Cu"))
-        ):  # fmt: skip
+            item.tag.startswith("fp_")
+            and (_on(item, ".Cu") or not edges and _on(item, "Edge.Cuts"))
+        ):
             changes.append((item.start, item.end, ""))
     return changes
 
 
-def judge(case: Case, program: BoardProgram, design, folder: Path) -> list[str]:
+def judge(case: Case, program: BoardProgram, design, folder: Path, whole: bool) -> list[str]:
     """KiCad's placement errors that a movable part could have avoided."""
     board, report = folder / "b.kicad_pcb", folder / "drc.json"
-    write_board(case, program, design, board)
-    (folder / "b.kicad_dru").write_text(
-        f"(version 1)\n(rule c (constraint clearance (min {CLEARANCE}mm)))\n"
-        f"(rule e (constraint edge_clearance (min {EDGE}mm)))\n"
-    )
+    write_board(case, program, design, board, whole)
     report.unlink(missing_ok=True)
-    (folder / "config").mkdir(exist_ok=True)
     with kicad_environment() as env:
         done = subprocess.run(
             [find_kicad_cli(), "pcb", "drc", "--format", "json", "--severity-error", "-o", report, board],
@@ -233,93 +305,131 @@ def judge(case: Case, program: BoardProgram, design, folder: Path) -> list[str]:
         if v["type"] not in PLACEMENT:
             continue
         text = [i["description"] for i in v["items"]]
-        refs = {r for t in text for r in re.findall(r"\b(F\d+)\b", t.replace("F.Cu", ""))}
+        refs = {r for t in text for r in re.findall(r"\b(F\d+)\b(?!\.)", t)}
         edge = v["type"] == "copper_edge_clearance"
         if refs <= fixed or (len(refs) == 1 and not edge):
             continue
         faults.append(f"{v['type']}: {', '.join(sorted(refs))}")
+    return faults + _outside(program, design, fixed)
+
+
+def _outside(program: BoardProgram, design, fixed: set[str]) -> list[str]:
+    """Movable footprints beyond the outline, about which KiCad says nothing."""
     outline = Polygon(tuple(tuple(map(tuple, loop)) for loop in design.board.outline))
-    pads = [p for p in design.board.pads if p.ref not in fixed]
-    if pads:
-        out = ~outline.contains([p.x for p in pads], [p.y for p in pads])
-        faults += [f"outside: {pads[k].ref}" for k in np.nonzero(out)[0]]
+    yards = {p.ref: p.courtyard for p in program.parts}
+    faults = []
+    for part in design.parts:
+        if part.ref in fixed:
+            continue
+        at = part.placement
+        spots = [(p.x, p.y) for p in design.board.pads if p.ref == part.ref]
+        c, s = math.cos(math.radians(at.rotation)), math.sin(math.radians(at.rotation))
+        flip = -1 if at.side == "bottom" else 1
+        spots += [
+            (at.x + c * x + s * flip * y, at.y - s * x + c * flip * y) for x, y in yards[part.ref]
+        ]
+        if (outline.distance(*np.array(spots).T) > 0.01).any():
+            faults.append(f"outside: {part.ref}")
     return faults
 
 
 def attempt(case: Case, area: float, method: str, seed: int, seconds: float) -> dict:
     program = shrink(case, area)
-    began = time.perf_counter()
-    r = solve_report(program, method=method, seed=seed, seconds=seconds)
-    took = time.perf_counter() - began
+    row = {"board": case.name, "area": round(area, 4), "method": method, "seed": seed}
+    began, clock = time.thread_time(), time.perf_counter()
+    try:
+        r = solve_report(program, method=method, seed=seed, seconds=seconds)
+    except Exception as e:  # noqa: BLE001
+        return row | {"legal": False, "claimed": False, "crash": repr(e)[:300], "faults": []}
+    took, wall = time.thread_time() - began, time.perf_counter() - clock
     with tempfile.TemporaryDirectory() as folder:
-        faults = judge(case, program, r.design, Path(folder))
+        faults = judge(case, program, r.design, Path(folder), area == 1)
     task = _Task(program)
     mine = [f for f in r.violations if not task.stuck(f)]
-    return {
-        "board": case.name, "area": round(area, 4), "method": method, "seed": seed,
+    return row | {
         "legal": not faults, "claimed": not mine, "seconds": round(took, 2),
-        "wirelength": r.wirelength, "faults": faults[:5],
+        "wall_seconds": round(wall, 2), "wirelength": r.wirelength, "faults": faults[:5],
         "own": [f.message for f in mine[:3]],
     }  # fmt: skip
 
 
 def ladder(job) -> dict:
-    """One board and method: shrink until two steps in a row fail."""
-    case, method, seeds, seconds, start = job
+    """One board: shrink it for each method until that method fails two steps in a row."""
+    case, seeds, seconds, floor = job
+    order = random.Random(case.name)
     base = fixed_clashes(shrink(case, 1.0))
-    area, last, misses, rows = start, None, 0, []
-    while area >= FLOOR and misses < 2:
-        if area != 1 and fixed_clashes(shrink(case, area)) > base:
+    smallest: dict[str, float | None] = dict.fromkeys(METHODS)
+    misses = dict.fromkeys(METHODS, 0)
+    area, rows, ended = 1.0, [], ""
+    while area >= floor:
+        alive = [m for m in METHODS if misses[m] < 2]
+        if not alive:
             break
-        got = [attempt(case, area, method, s, seconds) for s in range(seeds)]
+        try:
+            stop = area != 1 and fixed_clashes(shrink(case, area)) > base
+        except ValueError:
+            stop = True
+        if stop:
+            ended = f"fixed parts collide at {area:.4f}"
+            break
+        turns = [(m, seed) for m in alive for seed in range(seeds)]
+        order.shuffle(turns)
+        got = [attempt(case, area, m, seed, seconds) for m, seed in turns]
         rows += got
-        if sum(r["legal"] for r in got) * 2 > seeds:
-            last, misses = area, 0
-        else:
-            misses += 1
+        for m in alive:
+            if 2 * sum(r["legal"] for r in got if r["method"] == m) > seeds:
+                smallest[m], misses[m] = area, 0
+            else:
+                misses[m] += 1
         area *= STEP
-    return {"board": case.name, "method": method, "smallest": last, "rows": rows}
+    return {"board": case.name, "parts": len(case.program["parts"]), "fixed": len(case.fixed),
+            "smallest": smallest, "ended": ended, "rows": rows}  # fmt: skip
+
+
+def _table(results: list[dict]) -> dict:
+    """The pass mark of docs/PLAN.md on one set of boards."""
+    legal = {
+        m: sum(
+            2 * sum(a["legal"] for a in rows) > len(rows)
+            for r in results
+            if (rows := [a for a in r["rows"] if a["area"] == 1 and a["method"] == m])
+        )
+        for m in METHODS
+    }
+
+    def full(r: dict, m: str) -> bool:
+        rows = [a["legal"] for a in r["rows"] if a["area"] == 1 and a["method"] == m]
+        return 2 * sum(rows) > len(rows)
+
+    shared = [r for r in results if all(full(r, m) for m in METHODS)]
+    size = {
+        m: round(float(np.exp(np.mean([math.log(r["smallest"][m]) for r in shared]))), 4)
+        for m in METHODS
+    } if shared else {}  # fmt: skip
+    rival = max(METHODS[1:], key=lambda m: (legal[m], -size.get(m, 9)))
+    more = legal["shapes"] - legal[rival]
+    less = 1 - size["shapes"] / size[rival] if size else 0.0
+    rows = [a for r in results for a in r["rows"]]
+    return {
+        "boards": len(results), "legal": legal, "solved_by_all": len(shared),
+        "smallest_area_mean": size, "better_box_method": rival, "extra_legal": more,
+        "less_area": round(less, 4), "passes": more >= 3 or (more == 0 and less >= 0.10),
+        "crashes": {m: sum("crash" in a for a in rows if a["method"] == m) for m in METHODS},
+        "claimed_but_illegal": {
+            m: sum(a["claimed"] and not a["legal"] for a in rows if a["method"] == m)
+            for m in METHODS
+        },
+    }  # fmt: skip
 
 
 def summarise(results: list[dict], awkward: set[str]) -> dict:
-    out = {}
-    names = sorted({r["board"] for r in results})
-    for label, group in (("ordinary", [n for n in names if n not in awkward]),
-                         ("awkward", [n for n in names if n in awkward])):  # fmt: skip
-        if not group:
-            continue
-        table = {(r["board"], r["method"]): r for r in results}
-        legal = {
-            m: sum(
-                2 * sum(a["legal"] for a in rows) > len(rows)
-                for n in group
-                if (rows := [a for a in table[n, m]["rows"] if a["area"] == 1])
-            )
-            for m in METHODS
-        }
-        shared = [n for n in group if all(table[n, m]["smallest"] for m in METHODS)]
-        size = {
-            m: round(float(np.exp(np.mean([math.log(table[n, m]["smallest"]) for n in shared]))), 4)
-            for m in METHODS
-        } if shared else {}  # fmt: skip
-        rows = [a for r in results if r["board"] in group for a in r["rows"]]
-        entry = {
-            "boards": len(group), "legal": legal, "smallest_area_mean": size, "shared": len(shared),
-            "claimed_but_illegal": {
-                m: sum(a["claimed"] and not a["legal"] for a in rows if a["method"] == m)
-                for m in METHODS
-            },
-        }  # fmt: skip
-        if label == "ordinary":
-            rival = max(METHODS[1:], key=lambda m: (legal[m], -size.get(m, 9)))
-            more = legal["shapes"] - legal[rival]
-            smaller = 1 - size["shapes"] / size[rival] if size else 0.0
-            entry |= {
-                "better_box_method": rival, "extra_legal": more, "less_area": round(smaller, 4),
-                "passes": more >= 3 or (more == 0 and smaller >= 0.10),
-            }  # fmt: skip
-        out[label] = entry
-    return out
+    """`passes` under "ordinary" is the verdict; the other two tables are for information."""
+    groups = {
+        "ordinary": [r for r in results if r["board"] not in awkward],
+        "awkward": [r for r in results if r["board"] in awkward],
+        "all": results,
+    }
+    return {label: _table(group) for label, group in groups.items() if group}
 
 
 def main() -> None:
@@ -334,6 +444,7 @@ def main() -> None:
     run.add_argument("--out", type=Path, required=True)
     run.add_argument("--seconds", type=float, default=30)
     run.add_argument("--seeds", type=int, default=5)
+    run.add_argument("--floor", type=float, default=FLOOR, help="smallest area; 1 skips shrinking")
     run.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 4))
     dev = sub.add_parser("dev")
     dev.add_argument("folder", type=Path)
@@ -345,22 +456,26 @@ def main() -> None:
         write_dev_boards(args.folder, args.count)
         return
     listed = json.loads(args.boards.read_text())
-    cases, skipped = [], {}
+    cases, unread = [], {}
     for b in listed:
         try:
             case = read_case(b["name"], args.boards.parent / b["path"])
             shrink(case, 1.0)
             cases.append(case)
-        except (ValueError, IndexError, RuntimeError) as e:
-            skipped[b["name"]] = str(e)[:300]
-    jobs = [(c, m, args.seeds, args.seconds, 1.0) for c in cases for m in METHODS]
+        except Exception as e:  # noqa: BLE001
+            unread[b["name"]] = repr(e)[:300]
     results = []
     with ProcessPoolExecutor(args.jobs) as pool:
+        jobs = [(c, args.seeds, args.seconds, args.floor) for c in cases]
         for r in pool.map(ladder, jobs):
             results.append(r)
-            print(r["board"], r["method"], r["smallest"], len(r["rows"]), flush=True)
+            print(r["board"], r["smallest"], r["ended"], len(r["rows"]), flush=True)
+    results += [
+        {"board": n, "smallest": dict.fromkeys(METHODS), "ended": "unread", "rows": []}
+        for n in unread
+    ]
     awkward = {b["name"] for b in listed if b.get("awkward")}
-    summary = summarise(results, awkward) | {"skipped": skipped, "seconds": args.seconds}
+    summary = summarise(results, awkward) | {"unread": unread, "seconds": args.seconds}
     args.out.write_text(json.dumps({"summary": summary, "results": results}, indent=1))
     print(json.dumps(summary, indent=2))
 

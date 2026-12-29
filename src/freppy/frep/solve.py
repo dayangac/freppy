@@ -11,7 +11,7 @@ from freppy.models import Board, Design, Net, Node, Pad, Part, Pin, Placement
 
 from .anneal import Annealer
 from .board import from_design
-from .boxes import Boxes, close_pairs, gap
+from .boxes import Boxes, close_pairs, gap, gap_value
 from .check import check_outline, check_spacing
 from .cover import Row, cover
 from .nodes import Circle, Mirror, Offset, Polygon, Rect, Rotate, Translate, Union, meet
@@ -63,12 +63,12 @@ def solve_report(
     """Search for a legal placement and report on the best one found.
 
     `method` exists for comparison: "boxes" swaps every shape for its bounding box and
-    "anneal" also swaps the gradient search for simulated annealing. With `seconds` the
-    search repeats until something is legal or the time is up, so results then depend on
-    the speed of the machine; without it a seed always gives the same board.
+    "anneal" also swaps the gradient search for simulated annealing. With `seconds`, counted
+    as processor time, the search repeats until something is legal or the time is up, so
+    results then depend on the machine; without it a seed always gives the same board.
     """
-    began = time.perf_counter()
-    deadline = began + seconds if seconds else math.inf
+    clock = time.perf_counter()
+    deadline = time.thread_time() + seconds if seconds else math.inf
     task = _Task(program, boxes=method != "shapes")
     note = task.impossible()
     rng = np.random.default_rng(program.seed if seed is None else seed)
@@ -81,7 +81,7 @@ def solve_report(
     def done() -> bool:
         if legal or note:
             return True
-        return time.perf_counter() >= deadline if seconds else rounds >= ROUNDS
+        return time.thread_time() >= deadline if seconds else rounds >= ROUNDS
 
     while rounds == 0 or not done():
         rounds += 1
@@ -109,12 +109,12 @@ def solve_report(
             pose = poses[k]
             left = cost[k]
             if left > TINY:
-                late = time.perf_counter() >= deadline
+                late = time.thread_time() >= deadline
                 if mended >= (REPAIRS if fresh else 1) or legal or (best and (note or late)):
                     break
                 mended += 1
                 if not note:
-                    until = min(deadline, time.perf_counter() + (seconds or math.inf) * MEND_SHARE)
+                    until = min(deadline, time.thread_time() + (seconds or math.inf) * MEND_SHARE)
                     pose = task.repair(pose, until, gradient=not only_anneal)
                     left = task.energy(pose[None], 0.0)[0][0]
             if left < elite_cost * 0.999:
@@ -145,7 +145,7 @@ def solve_report(
         wirelength=round(float(score[2]), 3),
         starts=tried,
         legal_starts=legal,
-        seconds=round(time.perf_counter() - began, 3),
+        seconds=round(time.perf_counter() - clock, 3),
         note=note if faults else "",
     )
 
@@ -556,6 +556,75 @@ class _Task:
             push(self.net_part, (fx, fy, fy * dx - fx * dy))
         return cost, slopes.T.reshape(starts, parts, 3)
 
+    def trial_cost(self, pose: np.ndarray, i: int, spots: np.ndarray, pull: float) -> np.ndarray:
+        """The energy with part `i` at each spot, less the terms its position cannot change."""
+        cost = np.zeros(len(spots))
+        some = self.pairs_of[i]
+        first = self.pi[some] == i
+        other = np.where(first, self.pj[some], self.pi[some])
+        x, y = self._centres(pose[None])
+        cos, sin = np.cos(spots[:, 2]), np.sin(spots[:, 2])
+        bx, by = self.body[i, :2]
+        mx, my = spots[:, 0] + cos * bx - sin * by, spots[:, 1] + sin * bx + cos * by
+        dx, dy = mx[:, None] - x[0, other], my[:, None] - y[0, other]
+        reach = self.radius[i] + self.radius[other] + self.need[some]
+        s, pair = np.nonzero(dx * dx + dy * dy < reach * reach)
+        s, pair, box = self._spread(some, s, pair)
+        if len(box):
+            swap = first[pair][:, None]
+            mine = np.where(swap, self.box_i[box], self.box_j[box])
+            theirs = np.where(swap, self.box_j[box], self.box_i[box])
+            value = gap_value(self._place(spots[s], mine), self._place(pose[other[pair]], theirs))
+            cost += np.bincount(s, np.maximum(self.need[some][pair] - value, 0) ** 2, len(spots))
+
+        room = self._edge_field(mx, my)[0] + self.radius[i]
+        limits = [(self.copper_id, self.copper_rows, self.program.edge_clearance)]
+        if not self.loose[i]:
+            limits.append((self.body_id, self.body_rows, 0.0))
+        for owner, rows, margin in limits:
+            near = np.nonzero(room > -margin)[0]
+            if not len(near):
+                continue
+            placed = self._place(spots[near, None], rows[owner == i])
+            d = self._edge_field(*placed.corners())[0]
+            over = np.maximum(d + (margin + placed.r)[..., None], 0)
+            cost[near] += np.sum(over**2, axis=(1, 2))
+            if len(self.obstacles):
+                d = placed[..., None].distance(*self.obstacles.T)
+                cost[near] += np.sum(np.maximum(margin - d, 0) ** 2, axis=(1, 2))
+
+        def ends(part, spot):
+            """Points as (spot, point) arrays, moved only where they belong to the part."""
+            px, py, *_ = self._points(pose[None], part, spot)
+            own = part == i
+            u, v = spot[:, 0], spot[:, 1]
+            return (
+                np.where(own, spots[:, 0, None] + cos[:, None] * u - sin[:, None] * v, px),
+                np.where(own, spots[:, 1, None] + sin[:, None] * u + cos[:, None] * v, py),
+            )
+
+        links = (self.li == i) | (self.lj == i)
+        if links.any():
+            ax, ay = ends(self.li[links], self.at_i[links])
+            bx, by = ends(self.lj[links], self.at_j[links])
+            over = np.maximum(np.hypot(ax - bx, ay - by) - self.reach[links], 0)
+            cost += np.sum(over**2, axis=1)
+        for who, axis, sign, side, within, _ in self.edges:
+            if who == i:
+                along = sign * self._place(spots, self.body[i]).corners()[axis]
+                cost += np.maximum(along.min(axis=1) - sign * self.frame[side] - within, 0) ** 2
+        if len(self.net_part):
+            pins = np.isin(self.net_id, self.net_id[self.net_part == i])
+            if pull and pins.any():
+                size, net = self.net_size, self.net_id[pins]
+                total = np.full((len(spots), len(net)), 0.01)
+                share = np.zeros((len(net), len(size)))
+                share[np.arange(len(net)), net] = 1 / size[net]
+                for t in ends(self.net_part[pins], self.net_spot[pins]):
+                    total += (t - (t @ share)[:, net]) ** 2
+                cost += pull * np.sqrt(total).sum(axis=1)
+        return cost
+
     def rule_energy(self, poses: np.ndarray) -> np.ndarray:
         """The share of the energy that comes from the program's own constraints."""
         return self.energy(poses, 0.0, rules_only=True)[0]
@@ -574,12 +643,16 @@ class _Task:
         reach = self.radius[pi] + self.radius[pj] + need
         dx, dy = x[:, pi] - x[:, pj], y[:, pi] - y[:, pj]
         start, pair = np.nonzero(dx * dx + dy * dy < reach * reach)
+        start, pair, box = self._spread(some, start, pair)
+        return start, pi[pair], pj[pair], box, need[pair]
+
+    def _spread(self, some, start, pair):
+        """One row for every box pair of the given part pairs."""
         count = self.count[some][pair]
         skip = np.cumsum(count) - count
         ramp = np.arange(int(count.sum())) - np.repeat(skip, count)
         box = np.repeat(self.first[some][pair], count) + ramp
-        pair = np.repeat(pair, count)
-        return np.repeat(start, count), pi[pair], pj[pair], box, need[pair]
+        return np.repeat(start, count), np.repeat(pair, count), box
 
     def _edge_field(self, x, y):
         """Outline field with its gradient; a plain rectangle needs no edge search."""
@@ -594,9 +667,9 @@ class _Task:
     def gradient_search(self, rng: np.random.Generator, deadline: float) -> np.ndarray:
         poses = self.scatter(rng, self.program.starts)
         if deadline < math.inf and len(poses) > 2:
-            began = time.perf_counter()
+            began = time.thread_time()
             self.energy(poses, 1.0, self.program.grid)
-            now = time.perf_counter()
+            now = time.thread_time()
             # Fewer starts that finish beat many that the clock cuts off.
             fit = (deadline - now) * TIME_SHARE / ((now - began) * STEPS)
             poses = poses[: max(2, int(len(poses) * min(fit, 1)))]
@@ -662,7 +735,7 @@ class _Task:
         m, v = np.zeros_like(poses), np.zeros_like(poses)
         settle = 0 if polish else int(steps * 0.6)
         for n in range(steps):
-            if n % 20 == 0 and time.perf_counter() > deadline:
+            if n % 20 == 0 and time.thread_time() > deadline:
                 break
             t = n / steps
             pull = 0.0 if polish or t >= 0.85 else 0.6 * (1 - t / 0.85) ** 2
@@ -702,7 +775,7 @@ class _Task:
         """Move offending parts to better spots, then let the neighbours make room."""
         best, best_cost = pose, self.energy(pose[None], 0.0)[0][0]
         for _ in range(MENDS):
-            if best_cost <= TINY or time.perf_counter() > deadline:
+            if best_cost <= TINY or time.thread_time() > deadline:
                 break
             if gradient:
                 pose = self.snap(self.descend(pose[None], 150, deadline, polish=True))[0]
@@ -722,7 +795,7 @@ class _Task:
         stale: set[int] = set()
         for _ in range(4 * len(free)):
             cost, slope = self.energy(pose[None], 0.0)
-            if cost[0] <= TINY or time.perf_counter() > deadline:
+            if cost[0] <= TINY or time.thread_time() > deadline:
                 break
             force = np.hypot(slope[0, :, 0], slope[0, :, 1])
             force[self.pinned] = 0
@@ -747,12 +820,10 @@ class _Task:
                 loose = [axis for axis in (0, 1) if axis not in locked]
                 spots[:, loose] = np.round(spots[:, loose] / grid) * grid
                 spots = np.concatenate([pose[None, i], spots])
-                trial = np.repeat(pose[None], len(spots), axis=0)
-                trial[:, i] = spots
-                cost = self.energy(trial, 1e-4, only=i)[0]
+                cost = self.trial_cost(pose, i, spots, 1e-4)
                 best = int(np.argmin(cost))
                 if cost[best] < cost[0] - 1e-9:
-                    pose = trial[best]
+                    pose[i] = spots[best]
                     stale.clear()
             stale.add(i)
         return pose
@@ -775,12 +846,13 @@ class _Task:
             x, y, turn = pose[i]
             degrees = round(-math.degrees(turn), 6) % 360
             back = self.sides[i] == "bottom"
-            face = "B.Cu" if back else "F.Cu"
+            face, flip = ("B.Cu", -1) if back else ("F.Cu", 1)
             c, s = math.cos(turn), math.sin(turn)
             pins: dict[str, Pin] = {}
             for pad, ((px, py), _) in zip(spec.pads, self.pads[i], strict=True):
                 net = self.net_of.get(f"{spec.ref}.{pad.pin}")
-                pins.setdefault(pad.pin, Pin(number=pad.pin, net=net))
+                if pad.pin:
+                    pins.setdefault(pad.pin, Pin(number=pad.pin, net=net))
                 pads.append(
                     Pad(
                         ref=spec.ref,
@@ -795,9 +867,10 @@ class _Task:
                         corner=pad.corner,
                         layers=["F.Cu", "B.Cu"] if pad.drill else [face],
                         drill=pad.drill,
-                        polygons=[
-                            [(px, -py if back else py) for px, py in loop] for loop in pad.polygons
-                        ],
+                        drill_height=pad.drill_height,
+                        drill_offset=(pad.drill_offset[0], flip * pad.drill_offset[1]),
+                        plated=pad.plated,
+                        polygons=[[(px, flip * py) for px, py in loop] for loop in pad.polygons],
                     )
                 )
             parts.append(

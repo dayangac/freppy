@@ -190,12 +190,12 @@ class Annealer:
         grid = task.program.grid
         reach = np.full(CHAINS, size / 3)
         taken = np.zeros(CHAINS)
-        began = time.perf_counter()
+        began = time.thread_time()
         # Cooling follows whichever runs out first, steps or time, so a run always gets cold.
         allowed = (deadline - began) * share
         for n in range(steps):
             if n % 64 == 0:
-                spent = (time.perf_counter() - began) / allowed if allowed > 0 else 1.0
+                spent = (time.thread_time() - began) / allowed if allowed > 0 else 1.0
                 if spent >= 1:
                     break
                 done = max(n / steps, spent)

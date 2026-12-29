@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from freppy.frep import BoardProgram, PlacementError, check_field, from_design, solve, solve_report
+from freppy.frep.boxes import Boxes, gap, gap_value
 from freppy.frep.solve import _Task
 
 
@@ -293,3 +294,55 @@ def test_program_schema_and_json():
     p = program(parts, nets=nets)
     assert BoardProgram.model_validate_json(p.model_dump_json()) == p
     assert "constraints" in BoardProgram.model_json_schema()["properties"]
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_trial_cost_differs_from_the_energy_by_a_constant(seed):
+    rng = np.random.default_rng(seed)
+    ell = [(-2, -2), (3, -2), (3, 0), (0, 0), (0, 3), (-2, 3)]
+    parts = [
+        {
+            "ref": f"P{i}",
+            "pads": [
+                {"pin": "1", "x": -0.8, "y": 0.3, "width": 0.8, "height": 0.5, "rotation": 20},
+                {"pin": "2", "x": 1.9, "y": -1, "width": 1.2, "height": 1.2, "drill": 0.6 * (i % 2) or None},
+            ],
+            "courtyard": ell if i % 3 else [],
+        }
+        for i in range(8)
+    ]  # fmt: skip
+    program = BoardProgram.model_validate({
+        "outline": [(0, 0), (20, 0), (20, 9), (12, 9), (12, 16), (0, 16)],
+        "cutouts": [[(4, 4), (7, 4), (7, 6), (4, 6)]],
+        "parts": parts,
+        "nets": {"A": ["P0.1", "P1.1", "P2.1", "P2.2"], "B": ["P3.1", "P4.2"], "C": ["P5.1"]},
+        "constraints": [
+            {"kind": "near", "a": "P0.1", "b": "P1", "within": 2},
+            {"kind": "group", "parts": ["P1", "P2", "P3"], "within": 4},
+            {"kind": "keep_apart", "a": "P0", "b": "P2", "distance": 5},
+            {"kind": "align", "parts": ["P3", "P4"], "along": "row"},
+            {"kind": "edge", "part": "P5", "edge": "right", "within": 0.5},
+            {"kind": "side", "part": "P6", "side": "bottom"},
+            {"kind": "fixed", "part": "P7", "x": 15, "y": 4, "rotation": 90},
+        ],
+    })  # fmt: skip
+    for boxes in (False, True):
+        task = _Task(program, boxes=boxes)
+        pose = task.snap(task.scatter(rng, 1))[0]
+        for i in range(7):
+            spots = np.column_stack([rng.uniform(-3, 22, (60, 2)), rng.choice([0, 1.5, 2.2], 60)])
+            trial = np.repeat(pose[None], len(spots), axis=0)
+            trial[:, i] = spots
+            whole = task.energy(trial, 0.01)[0]
+            assert np.ptp(whole) > 1
+            assert np.ptp(whole - task.trial_cost(pose, i, spots, 0.01)) < 1e-9
+
+
+def test_gap_value_is_the_value_of_gap():
+    rng = np.random.default_rng(0)
+    rows = rng.uniform(-3, 3, (2, 4000, 7))
+    angle = rng.choice([0, math.pi / 2, 0.3, 2.0], (2, 4000))
+    rows[..., 2], rows[..., 3] = np.cos(angle), np.sin(angle)
+    rows[..., 4:] = np.abs(rows[..., 4:]) * (rng.random((2, 4000, 3)) > 0.2) / 2
+    one, two = Boxes.of(rows[0]), Boxes.of(rows[1])
+    assert np.abs(gap_value(one, two) - gap(one, two).value).max() < 1e-12
