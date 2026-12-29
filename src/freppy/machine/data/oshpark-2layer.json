@@ -1,0 +1,18 @@
+{
+  "name": "oshpark-2layer",
+  "kind": "fab",
+  "max_layers": 2,
+  "min_track": 0.1524,
+  "min_gap": 0.1524,
+  "min_drill": 0.254,
+  "min_annular": 0.127,
+  "edge_clearance": 0.381,
+  "max_size": [
+    406.4,
+    558.8
+  ],
+  "source": {
+    "source": "https://docs.oshpark.com/services/two-layer/",
+    "quote": "read 2026-12-29. Trace spacing 6mil (0.1524mm); trace width 6mil (0.1524mm); annular ring 5mil (0.127mm); board edge keepout 15mil (0.381); minimum drill size 10mil (0.254mm); maximum board size 16in (406.4mm) by 22in (558.8mm); copper 1oz."
+  }
+}

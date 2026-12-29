@@ -1,0 +1,19 @@
+{
+  "name": "mill-1-64",
+  "kind": "mill",
+  "max_layers": 1,
+  "min_track": 0.4,
+  "min_gap": 0.4,
+  "min_drill": 0.8,
+  "max_size": [
+    203.2,
+    152.4
+  ],
+  "tool_diameter": 0.396875,
+  "plated_holes": false,
+  "solder_mask": false,
+  "source": {
+    "source": "https://fabacademy.org/2026/labs/winam/group_assignment/week8/",
+    "quote": "read 2026-12-29. Roland SRM-20 with a 1/64 inch end mill on FR1: reliable minimum trace width 0.4 mm (16 mil); minimum spacing between traces 0.4 mm; practical minimum hole size 0.8 mm. Travel 203.2 (X) x 152.4 (Y) mm from https://www.rolanddga.com/products/3d/srm-20-small-milling-machine, read 2026-12-29. Tool diameter is 1/64 inch exactly. Limited to one layer because holes are unplated. No annular ring or edge clearance was published, so those are not checked."
+  }
+}

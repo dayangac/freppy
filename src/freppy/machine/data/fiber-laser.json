@@ -1,0 +1,15 @@
+{
+  "name": "fiber-laser",
+  "kind": "laser",
+  "max_layers": 2,
+  "min_track": 0.2032,
+  "min_gap": 0.1016,
+  "min_drill": 0.762,
+  "plated_holes": false,
+  "solder_mask": false,
+  "min_via_annular": 1.27,
+  "source": {
+    "source": "https://arxiv.org/pdf/2208.08502",
+    "quote": "read 2026-12-29. 50 W fiber laser cutting copper sheet on Kapton (Fibercuit, sections 4.2 and 4.2.4): minimum trace width with ~100% repeatability 8 mils; minimal clearance width 4 mils; via drill set to 30 mils (0.762 mm) with a 50 mil ring so a wire can be soldered through; single- and dual-layer circuits. No edge clearance, work area or minimum pad ring was published, so those are not checked."
+  }
+}

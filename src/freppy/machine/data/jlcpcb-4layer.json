@@ -1,0 +1,19 @@
+{
+  "name": "jlcpcb-4layer",
+  "kind": "fab",
+  "max_layers": 4,
+  "min_track": 0.09,
+  "min_gap": 0.09,
+  "min_drill": 0.15,
+  "min_annular": 0.15,
+  "min_via_annular": 0.05,
+  "edge_clearance": 0.2,
+  "max_size": [
+    663,
+    593
+  ],
+  "source": {
+    "source": "https://jlcpcb.com/capabilities/pcb-capabilities",
+    "quote": "read 2026-12-29. Multilayer 1 oz track/spacing 0.09/0.09 mm; drill multilayer 0.15 - 6.3 mm (small holes cost more); PTH annular ring multilayer 1 oz absolute minimum 0.15 mm, recommended 0.20 mm; vias are listed separately at 0.15/0.25 mm hole/diameter, a 0.05 mm ring; copper clearance from routed board edges 0.2 mm; FR4 (4-layer) 663 x 593 mm."
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "generic-fab",
+  "kind": "fab",
+  "max_layers": 2,
+  "min_track": 0.1524,
+  "min_gap": 0.1524,
+  "min_drill": 0.254,
+  "min_annular": 0.18,
+  "min_via_annular": 0.15,
+  "edge_clearance": 0.381,
+  "max_size": [
+    406.4,
+    558.8
+  ],
+  "source": {
+    "source": "https://jlcpcb.com/capabilities/pcb-capabilities ; https://www.pcbway.com/capabilities.html ; https://docs.oshpark.com/services/two-layer/",
+    "quote": "read 2026-12-29. The strictest value of each limit across the JLCPCB, PCBWay and OSH Park profiles shipped here, so a board that passes this passes all of them. Track, gap, drill, edge and size come from OSH Park, annular ring from JLCPCB, via ring from PCBWay."
+  }
+}
