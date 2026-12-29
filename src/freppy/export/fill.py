@@ -22,6 +22,8 @@ pcbnew.ZONE_FILLER(board).Fill(board.Zones())
 pcbnew.SaveBoard(sys.argv[2], board, True)
 """
 _SECONDS = 300
+# KiCad crashes now and then on a board that it fills well the next time.
+_TRIES = 3
 
 
 def _python() -> str:
@@ -56,16 +58,23 @@ def fill_zones(source: Path, target: Path) -> None:
                 shutil.copyfile(source.with_suffix(suffix), board.with_suffix(suffix))
         try:
             with kicad_environment() as env:
-                run = subprocess.run(
-                    [python, "-I", "-c", _SCRIPT, str(board), str(done)],
-                    cwd=tmp, capture_output=True, text=True, timeout=_SECONDS, check=False, env=env,
-                )  # fmt: skip
+                for _ in range(_TRIES):
+                    done.unlink(missing_ok=True)
+                    run = subprocess.run(
+                        [python, "-I", "-c", _SCRIPT, str(board), str(done)], cwd=tmp,
+                        capture_output=True, text=True, timeout=_SECONDS, check=False, env=env,
+                    )  # fmt: skip
+                    if run.returncode >= 0:
+                        break
         except IngestError as e:
             raise ExportError(f"filling zones needs an installed KiCad: {e}") from None
         except subprocess.TimeoutExpired:
             raise ExportError(f"KiCad did not fill the zones within {_SECONDS} s") from None
+        if run.returncode < 0:
+            raise ExportError(f"KiCad crashed {_TRIES} times while it filled the zones")
         if run.returncode or not done.is_file():
-            detail = (run.stderr or run.stdout).strip().splitlines()[-1:] or ["no output"]
+            lines = [x for x in (run.stderr or run.stdout).splitlines() if x.strip()]
+            detail = [x for x in lines if "; substituting " not in x][-1:] or ["no output"]
             raise ExportError(f"KiCad could not fill the zones: {detail[0][:200]}")
         with target.open("xb") as out:
             out.write(done.read_bytes())

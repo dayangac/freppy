@@ -635,3 +635,13 @@ def test_a_kicad_10_pour_cannot_be_filled_here(tmp_path):
     with pytest.raises(ExportError, match="KiCad 10"):
         refill_zones(path, tmp_path / "out.kicad_pcb")
     assert not (tmp_path / "out.kicad_pcb").exists()
+
+
+def test_a_via_through_all_layers_is_one_via_however_its_span_is_written():
+    from freppy.export.patch import _via_key
+
+    via = Via(net="A", x=1, y=2, size=0.6, drill=0.3, layers=["F.Cu", "B.Cu"])
+    whole = via.model_copy(update={"layers": ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]})
+    blind = via.model_copy(update={"layers": ["F.Cu", "In1.Cu"]})
+    assert _via_key(via) == _via_key(whole) == _via_key(via.model_copy(update={"layers": ["*.Cu"]}))
+    assert _via_key(blind) != _via_key(via)

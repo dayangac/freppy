@@ -43,7 +43,9 @@ def _track_key(t: Track) -> tuple:
 
 
 def _via_key(v: Via) -> tuple:
-    return _r(v.x), _r(v.y), _r(v.size), _r(v.drill), tuple(sorted(v.layers))
+    whole = "*.Cu" in v.layers or {"F.Cu", "B.Cu"} <= set(v.layers)
+    span = ("*.Cu",) if whole else tuple(sorted(v.layers))
+    return _r(v.x), _r(v.y), _r(v.size), _r(v.drill), span
 
 
 def _bare(item):
