@@ -64,6 +64,8 @@ class Report(Model):
     base: str | None = None
     fail_on: Severity = Severity.error
     designs: list[Checked] = []
+    # Files of designs that the base revision has and this one does not.
+    deleted: list[str] = []
     notes: list[str] = []
 
     def fails(self, item: Item) -> bool:

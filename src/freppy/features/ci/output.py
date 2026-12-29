@@ -52,7 +52,8 @@ def verdict(report: Report) -> str:
         return f"Failed: {number(report.failing, 'new finding')}"
     if report.broken:
         return "Not complete: some checks did not run"
-    return f"Passed: {number(len(report.designs), 'design')}"
+    gone = f"; gone since the base: {len(report.deleted)}" if report.deleted else ""
+    return f"Passed: {number(len(report.designs), 'design')}{gone}"
 
 
 def _counts(design: Checked, base: str | None) -> str:
@@ -170,7 +171,7 @@ def sarif(report: Report) -> str:
         {"level": "error", "message": {"text": clean(f"{d.design}: {p}")}}
         for d in report.designs
         for p in d.problems
-    ]
+    ] + [{"level": "note", "message": {"text": clean(n)}} for n in report.notes]
     run = {
         "tool": {
             "driver": {
@@ -261,12 +262,20 @@ _OURS = {
 }
 
 
+_STREAM = re.compile(r"/dev/(?:null|stdout|stderr|fd/\d+)")
+
+
 def may_replace(path: Path, make: Callable[[Report], str]) -> bool:
-    """Whether `path` is free, empty or an earlier report of the same kind."""
-    if not path.is_file():
+    """Whether `path` is free, empty or an earlier report of the same kind.
+
+    Through a link only an earlier report may be replaced, and nothing may be made.
+    """
+    if _STREAM.fullmatch(str(path)):
         return True
+    if not path.is_file():
+        return not path.is_symlink()
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return False
-    return not text or _OURS[make](text)
+    return _OURS[make](text) if text else not path.is_symlink()

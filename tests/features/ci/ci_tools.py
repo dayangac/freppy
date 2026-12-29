@@ -1,4 +1,5 @@
 import subprocess
+import sys
 
 
 def git(folder, *args):
@@ -14,3 +15,7 @@ def xmllint(schema, path):
         ["xmllint", "--nonet", "--noout", "--schema", str(schema), str(path)],
         capture_output=True, text=True, check=False,
     )  # fmt: skip
+
+
+def python(code, out):
+    return subprocess.run([sys.executable, "-c", code], stdout=out, check=False)

@@ -4,7 +4,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 import pytest
-from ci_tools import git, xmllint
+from ci_tools import git, python, xmllint
 from typer.testing import CliRunner
 
 from freppy import cli
@@ -275,3 +275,36 @@ def test_accepting_touches_no_file_beside_the_baseline(engine, repo):
     assert ci(repo, "--accept", "all", "--reason", "x").exit_code == 0
     assert board.read_bytes() == before and mine.is_symlink()
     assert sorted(p.name for p in repo.glob("*.json*")) == ["freppy-baseline.json", mine.name]
+
+
+@pytest.mark.parametrize("option", ["--json", "--junit", "--sarif", "--markdown"])
+@pytest.mark.parametrize("there", [False, True])
+def test_a_report_is_not_written_through_a_link(engine, repo, tmp_path_factory, option, there):
+    target, link = tmp_path_factory.mktemp("other") / "x", repo / "rep"
+    if there:
+        target.touch()
+    link.symlink_to(target)
+    done = ci(repo, option, link)
+    assert done.exit_code == 2, done.output
+    assert "is a link" in done.output
+    assert target.exists() is there
+    assert not there or target.read_text() == ""
+
+
+def test_a_link_to_an_earlier_report_and_a_device_are_allowed(engine, repo):
+    ci(repo, "--json", repo / "old.json")
+    before = (repo / "old.json").read_text()
+    (repo / "rep").symlink_to(repo / "old.json")
+    move(repo, 9)
+    assert ci(repo, "--json", repo / "rep").exit_code == 1
+    assert (repo / "old.json").read_text() != before
+    assert ci(repo, "--json", "/dev/null").exit_code == 1
+
+
+def test_a_report_goes_to_a_redirected_output(tmp_path):
+    code = (
+        "from pathlib import Path; from freppy.features.ci import output; "
+        "assert output.may_replace(Path('/dev/stdout'), output.as_json)"
+    )
+    with (tmp_path / "out").open("w") as out:
+        assert python(code, out).returncode == 0

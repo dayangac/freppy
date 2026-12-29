@@ -10,9 +10,10 @@ from ... import __version__
 from ...models import Finding, Severity
 from ..diff.compare import compare
 from ..diff.kept import kept_findings
-from ..diff.revisions import GitError, top_of
+from ..diff.revisions import GitError, exists_at, top_of
 from ..diff.sources import Side, _file_of, opened, pair_findings, worse
 from ..diff.words import change_line
+from .lost import MAIN, Lost, find_lost, leads_out, stem_of
 from .model import Accepted, Baseline, Checked, Item, Report
 from .rules import Loose, loosened
 
@@ -24,11 +25,16 @@ MOST_CHANGES = 40
 MAX_DESIGNS = 200
 
 
+class NoDesign(ValueError):
+    pass
+
+
 def root_of(paths: list[Path]) -> Path:
     """The repository of the first path, or else the current folder."""
     first = paths[0].absolute()
     try:
-        return top_of(first if first.is_dir() else first.parent)
+        # A named folder that became a link must not choose another repository.
+        return top_of(first if first.is_dir() and not first.is_symlink() else first.parent)
     except GitError:
         return Path.cwd()
 
@@ -49,7 +55,7 @@ def designs(engine: Engine, paths: list[Path]) -> list[Path]:
             if design.resolve().is_relative_to(top):
                 found[design] = None
     if not found:
-        raise ValueError(f"no design in {', '.join(map(str, paths))}")
+        raise NoDesign(f"no design in {', '.join(map(str, paths))}")
     if len(found) > MAX_DESIGNS:
         raise ValueError(f"more than {MAX_DESIGNS} designs; name fewer folders")
     return list(found)
@@ -112,8 +118,33 @@ async def check(
     root = root_of(paths)
     report = Report(version=__version__, base=base, fail_on=fail_on)
     entries = (baseline or Baseline()).accepted
-    for path in await asyncio.to_thread(designs, engine, paths):
+    lost, none = Lost(), None
+    try:
+        found_now = await asyncio.to_thread(designs, engine, paths)
+    except NoDesign as exc:
+        found_now, none = [], exc
+    if base:
+        for top in dict.fromkeys(root_of([p]) for p in paths):
+            inside = [p for p in paths if root_of([p]) == top]
+            more = await asyncio.to_thread(find_lost, engine, top, inside, found_now, base)
+            lost.hidden |= more.hidden
+            lost.deleted += more.deleted
+    if none and not lost.hidden and not lost.deleted:
+        raise none
+    report.deleted = lost.deleted
+    report.notes += [
+        f"{name} was deleted or renamed after {base}, so it is not checked" for name in lost.deleted
+    ]
+    hidden = {stem_of(name) for name in lost.hidden}
+    report.designs += [Checked(design=n, problems=[why]) for n, why in lost.hidden.items()]
+    for path in found_now:
         name = _shown(path, root)
+        if stem_of(name) in hidden:
+            continue
+        if link := leads_out(path, root):
+            why = f"{link} is a link that leads out of the repository"
+            report.designs.append(Checked(design=name, problems=[why]))
+            continue
         mine = [e for e in entries if e.design == name]
         started = time.monotonic()
         found = Checked(design=name)
@@ -154,6 +185,10 @@ async def _check_one(
 async def _compare_base(
     engine: Engine, path: Path, base: str, now: Loaded, findings: list[Finding], out: Checked
 ) -> list[Loose]:
+    if path.suffix in MAIN and not exists_at(path, base):
+        # A project file that was added beside a board does not make the board a new design.
+        files = (path.with_suffix(s) for s in MAIN)
+        path = next((p for p in files if exists_at(p, base)), path)
     try:
         async with opened(engine, Side(design_path=str(path), revision=base), confine=False) as was:
             before, missing = await asyncio.to_thread(kept_findings, engine, was)
