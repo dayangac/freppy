@@ -25,6 +25,8 @@ def _say(text: str) -> str:
 
 def _note(row: PinRow) -> str:
     said = [f"{row.code}, package pin {row.number}, net {row.net}"]
+    if row.also:
+        said.append(f"the same package pin is also {', '.join(row.also)}")
     if row.direction != "unknown":
         said.append({"input": "input", "output": "output", "both": "both ways"}[row.direction])
     if row.on:
@@ -202,7 +204,7 @@ def table(chips: list[Controller], board: str) -> str:
             cells = [
                 chip.ref,
                 r.number,
-                r.name,
+                f"{r.name} ({r.code}, also {', '.join(r.also)})" if r.also else r.name,
                 r.net or "",
                 r.label,
                 way,

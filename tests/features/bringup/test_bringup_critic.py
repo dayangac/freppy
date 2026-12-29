@@ -155,3 +155,82 @@ def test_the_header_with_left_out_pins_compiles(tmp_path):
     )
     assert subprocess.run([tmp_path / "m"], check=False).returncode == 0
     compile(make("micropython", pico(), "b"), "pins.py", "exec")
+
+
+@pytest.mark.parametrize(("bottom", "volts"), [("5k", "27.3 V"), ("2.41k", "13.8 V")])
+def test_a_linear_regulator_gives_no_more_than_it_gets(bottom, volts):
+    step = supply("VOUT", IN, adjustable(), *divider("240", bottom), known=facts(1.25))
+    assert step.expect.value is None
+    assert step.known == "unknown"
+    for said in (volts, "R1 (240)", f"R2 ({bottom})", "12 V"):
+        assert said in step.why
+
+
+def test_the_drop_from_the_datasheet_counts():
+    known = facts(1.25)
+    known["U2"].limits.append(limit("Dropout voltage", None, 2.0))
+    # 10.6 V is less than the input, but not by 2 V.
+    step = supply("VOUT", IN, adjustable(), *divider("240", "1.8k"), known=known)
+    assert step.expect.value is None
+    assert "R2 (1.8k)" in step.why
+
+
+def test_the_input_behind_a_diode_is_known():
+    device = adjustable(**{"3": ("VI", "RAW", "power_in")})
+    diode = part("D1", "SS14", {"1": ("K", "RAW"), "2": ("A", "+12V")}, "Device:D_Schottky")
+    step = supply("VOUT", IN, diode, device, *divider("240", "5k"), known=facts(1.25))
+    assert step.expect.value is None
+
+
+def test_a_switching_regulator_may_step_up():
+    pins = {
+        "1": ("FB", "MID"), "2": ("SW", "SW", "output"), "3": ("VIN", "+12V", "power_in"),
+        "4": ("GND", "GND", "power_in"),
+    }  # fmt: skip
+    coil = two("L1", "10u", "SW", "VOUT", lib="Device:L")
+    step = supply(
+        "VOUT", IN, part("U2", "X", pins), coil, *divider("290k", "10k"), known=facts(0.8)
+    )
+    assert step.expect.value == pytest.approx(24)
+
+
+@pytest.mark.parametrize(
+    ("value", "volts"),
+    [
+        ("MP2307-23V", None), ("MP1584-28V", None), ("NAMELESS-3.3", None), ("AMS1117-15V", None), ("TPS7805", None),
+        ("LM2596S-5.0", 5.0), ("LM2576-12", 12.0), ("LP2985-3.3", 3.3), ("R-78E5.0-0.5", 5.0), ("MIC5504-1.8YM5", 1.8),
+        ("OKI-78SR-5_1.5-W36H-C", 5.0), ("L7812CV", 12.0),
+    ],
+)  # fmt: skip
+def test_a_suffix_counts_only_in_a_known_family(value, volts):
+    pins = {"1": ("GND", "GND", "power_in"), "2": ("OUT", "VREG", "power_out"), "3": ("IN", "+24V", "power_in")}  # fmt: skip
+    assert supply("VREG", part("U2", value, pins)).expect.value == volts
+
+
+@pytest.mark.parametrize(
+    "net", ["5V_USB_DET", "12V_FAN_PWM", "5V_TOL_RX", "3V3_LEVEL", "5V_USB_DETECT", "12V_TACH"]
+)
+def test_a_signal_with_a_voltage_in_its_name(net):
+    assert supply(net, chip(PA1=net), two("R1", "10k", net, "GND")) is None
+
+
+@pytest.mark.parametrize("net", ["5V_USB", "12V_FAN", "3V3_MCU", "+5V_SW"])
+def test_a_named_part_of_a_supply_stays_one(net):
+    load = part("J2", "LOAD", {"1": ("Pin_1", net), "2": ("Pin_2", "GND")}, "Connector:Conn_01x02")
+    assert supply(net, load, two("C1", "10u", net, "GND")).expect.value is not None
+
+
+@pytest.mark.parametrize("kind", ["c", "arduino", "micropython", "csv"])
+def test_several_ports_on_one_package_pin_are_named(kind):
+    names = {"PB7/PB8/PB9/PC14": "LED", "PA0/PA1/PA2/PF2": "ADC", "PA8/PB0": "PWM", "PA13": "SWDIO"}
+    pins = {str(i): (k, n, "bidirectional") for i, (k, n) in enumerate(names.items(), 1)}
+    chips = make_sheet(design(part("U1", "STM32G030J6M6", pins)), {}).controllers
+    assert chips[0].rows[-1].also == ["PB8", "PB9", "PC14"]
+    assert "also PB8, PB9, PC14" in make(kind, chips, "b")
+
+
+def test_a_fixed_regulator_without_enough_input():
+    pins = {"1": ("GND", "GND", "power_in"), "2": ("OUT", "VREG", "power_out"), "3": ("IN", "+12V", "power_in")}  # fmt: skip
+    step = supply("VREG", IN, part("U2", "LM7812", pins))
+    assert step.expect.value is None
+    assert step.why.startswith("LM7812 is a fixed 12 V regulator, but U2 is a linear regulator")

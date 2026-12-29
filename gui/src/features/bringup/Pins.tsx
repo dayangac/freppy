@@ -24,7 +24,7 @@ export function Pins({ source, controllers }: { source: FieldSource; controllers
       <Table<PinRow>
         label={`Pins of ${chip.ref}`} rows={chip.rows} keyOf={(r) => r.number}
         columns={[
-          { key: 'pin', label: 'Pin', cell: (r) => <code>{r.code ?? r.name.replace(/~\{([^}]*)\}/g, '$1')}</code> },
+          { key: 'pin', label: 'Pin', cell: (r) => <><code>{r.code ?? r.name.replace(/~\{([^}]*)\}/g, '$1')}</code>{r.also.length > 0 && <span className="dim"> also {r.also.join(', ')}</span>}</> },
           { key: 'number', label: 'No.', number: true, cell: (r) => r.number, sort: (r) => (Number.isFinite(Number(r.number)) ? Number(r.number) : r.number) },
           { key: 'net', label: 'Net', cell: (r) => (r.net ? <button type="button" className="link" onClick={() => selectNet(r.net)}>{r.net}</button> : <span className="dim">free</span>), sort: (r) => r.net ?? '~' },
           { key: 'label', label: 'Name in code', cell: (r) => (r.label ? <code>{r.label}</code> : '') },

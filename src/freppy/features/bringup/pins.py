@@ -48,20 +48,30 @@ _INPUT_ONLY = re.compile(
 )
 
 
-def code_of(name: str) -> str | None:
+def codes_of(name: str) -> list[str]:
     """How the maker of the chip calls the pin, if it is one that firmware can drive."""
+    found = []
     for token in re.split(r"[/\s,()|]+", name.upper()):
         if m := _FIRST.fullmatch(token) or _LATER.fullmatch(token):
             token = m[1]
         if m := _PORT.fullmatch(token):
-            return f"P{m[1]}{int(m[2])}"
+            found.append(f"P{m[1]}{int(m[2])}")
         if m := _NRF.fullmatch(token):
-            return f"P{m[1]}.{int(m[2]):02d}"
+            found.append(f"P{m[1]}.{int(m[2]):02d}")
         if m := _GPIO.fullmatch(token):
-            return f"GPIO{int(m[1])}"
+            found.append(f"GPIO{int(m[1])}")
         if _NAMED.fullmatch(token):
-            return token
-    return None
+            found.append(token)
+    return list(dict.fromkeys(found))
+
+
+def code_of(name: str) -> str | None:
+    return next(iter(codes_of(name)), None)
+
+
+def _also(name: str, code: str | None) -> list[str]:
+    """Further ports, not other names of the same one such as GPIO2/A0/D0."""
+    return [x for x in codes_of(name)[1:] if code and code[0] == "P" and x[0] == "P"]
 
 
 def family_of(c: Circuit, part: Part) -> str | None:
@@ -253,7 +263,7 @@ def controllers(c: Circuit) -> list[Controller]:
                 taken.add(label)
             rows.append(
                 PinRow(
-                    number=pin.number, name=pin.name, net=net, label=label, code=code, direction=way,
+                    number=pin.number, name=pin.name, net=net, label=label, code=code, also=_also(pin.name, code) or _also(name, code), direction=way,
                     direction_from=why, on=hangs(c, part, net) if net and not supply(net) else [],
                     reserved=reserved, reserved_from=by, cite=cite,
                 )

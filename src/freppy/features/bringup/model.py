@@ -95,6 +95,8 @@ class PinRow(Item):
     net: str | None = None
     label: str = ""
     code: str | None = None
+    # Other ports of the chip that are joined to the same package pin.
+    also: list[str] = []
     direction: Direction = "unknown"
     direction_from: str = ""
     on: list[str] = []

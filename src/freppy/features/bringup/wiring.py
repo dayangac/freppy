@@ -19,12 +19,20 @@ SWITCH = {"SW", "LX", "PH"}
 _LOW = re.compile(r"(?:^|[_\-\s.])(?:[ADPS]?GND[ADP]?|VSS|0V)(?:$|[_\-\s.])", re.IGNORECASE)
 _VOLTS = re.compile(r"([+-]?)(\d{1,3})V(\d{0,2})(?=$|[_\-\s])|([+-]?)(\d{1,3}\.\d+)V(?=$|[_\-\s])")
 _OUT_VOLTS = re.compile(r"(\d)V(\d{1,2})_?(?:OUT)?")
-_FIXED = re.compile(
-    r"(?:[-_ ]|(?<=[A-Z]))(\d{1,2}\.\d{1,2}|\d{1,2}V\d{0,2}|\d{1,2}\.\d)(?=V?(?:$|[^0-9]))"
+# Families whose symbols in the KiCad 9 library call the number after the hyphen the fixed output.
+_FAMILY = (
+    r"A[MZ]S?1117|LM1117|LT1117|NCP1117|LM108[45]|LT108[3-6]|LT158[457]|LT1129|LT176[12]|LT196[23]|"
+    r"LM257[4-6]|GL2576|LM259[4-6]|LM267[245]|XL1509|LM2931|LM2936|LM3480|LP295[01]|LP298[578]|"
+    r"LP3869[13]|LP396[36]|LP3982|LP5907|LP5912|LTC3406|LTC3525|MIC5205|MIC5219|MIC5317|MIC5353|"
+    r"MIC536[56]|MIC550[14]|AP2112|AP2127|AP2204|ADP7142|SPX2920|TC2014|TC2015|TC2185"
 )
+_NUMBER = r"(\d{1,2}(?:\.\d{1,2}|V\d{1,2})?)(?=V?(?:[^0-9.V]|$))"
+_FIXED = re.compile(rf"(?:{_FAMILY})[A-Z0-9]{{0,6}}-{_NUMBER}")
+_MODULE = re.compile(rf"(?:R-78[A-Z]{{0,2}}|OKI-78SR-){_NUMBER}")
+_FIXED_MOST = 15.0
 # A net named after a supply that only watches or switches it.
 _SIGNAL = re.compile(
-    r"(?:^|[_\-\s.])(?:V?FB\d?|FEEDBACK|EN|ENABLE|PG|PGOOD|PWRGD|MON|DIV|ADC\d*|V?SENSE?\d?|SNS|ADJ|COMP|FAULT|OK|INT|LED)(?:$|[_\-\s.])",
+    r"(?:^|[_\-\s.])(?:V?FB\d?|FEEDBACK|EN|ENABLE|PG|PGOOD|PWRGD|MON|DIV|ADC\d*|V?SENSE?\d?|SNS|ADJ|COMP|FAULT|OK|INT|LED|DET|DETECT|PWM|TACH|TOL|LEVEL|LVL|[TR]XD?\d?|CTRL|CTL|STAT|STATUS|ALERT|IRQ|GPIO\d*|SIG|RST|RESET|SCL|SDA|CLK|DATA|TRIG|BTN)(?:$|[_\-\s.])",
     re.IGNORECASE,
 )
 _FEEDBACK = {"FB", "VFB", "ADJ", "VADJ", "FEEDBACK", "VSENSE", "SET", "ISET", "VSET"}
@@ -35,7 +43,9 @@ _AC = re.compile(
     re.IGNORECASE,
 )
 _AC_PIN = re.compile(r"^(?:AC|~$)", re.IGNORECASE)
-_78XX = re.compile(r"78[LMT]?(05|06|08|09|12|15|18|24)(?!\d)")
+_78XX = re.compile(
+    r"(?:LM|L|UA|MC|KA|KIA|NJM|TA|TS|AN|BA|CJ)?78[LMT]?(05|06|08|09|12|15|18|24)(?!\d)"
+)
 # Cards and test plugs take power from the board and never bring it.
 _TAKES_POWER = re.compile(r"Connector_Card|SD_Card|micro_?SD|SIM_?Card|Tag-Connect", re.IGNORECASE)
 _BRINGS_POWER = re.compile(
@@ -71,6 +81,8 @@ class Feed:
     volts: float | None = None
     reason: str = ""
     dissipates: bool = False
+    # The two resistors that set it.
+    pair: str = ""
 
     def says(self) -> str:
         return f"regulator {self.ref}"
@@ -108,9 +120,18 @@ class Wiring:
 
     def is_signal(self, net: str) -> bool:
         """3V3_FB and 5V_EN are named after a supply and are none, unless a chip runs from them."""
-        return bool(_SIGNAL.search(names.leaf(net))) and not any(
-            self._takes(p, pin) for p, pin in self.c.on(net)
-        )
+        name = names.leaf(net)
+        extra = _VOLTS.match(name) and _VOLTS.sub("", name, count=1).strip("_-. ")
+        if not _SIGNAL.search(name) and not (extra and self._at_a_port(net)):
+            return False
+        made = any(f.net == net for f in self.feeds)
+        return not made and not any(self._takes(p, pin) for p, pin in self.c.on(net))
+
+    def _at_a_port(self, net: str) -> bool:
+        """Whether firmware reads or drives this net."""
+        from .pins import code_of, family_of
+
+        return any(code_of(pin.name) and family_of(self.c, part) for part, pin in self.c.chips(net))
 
     def named_volts(self, net: str) -> float | None:
         if names.is_auto(net) or self.low(net) or self.is_signal(net):
@@ -197,9 +218,12 @@ class Wiring:
                 continue
             for net in sorted(outs):
                 volts, why = self._set_volts(part, net)
+                pair = re.match(r"R\S* \(.*?\) and R\S* \(.*?\)", why)
                 source = min(ins)
                 linear = not switched and not self.ac(source) and self.c.kind(part) != "D"
-                found.append(Feed(part.ref, source, net, volts, why, linear))
+                found.append(
+                    Feed(part.ref, source, net, volts, why, linear, pair[0] if pair else "")
+                )
         return found
 
     def _held_to(self, part: Part, pin: Pin, net: str) -> str | None:
@@ -237,7 +261,10 @@ class Wiring:
                 return None, ""
             page = known[1].cite.page if known[1].cite else None
             says = f"datasheet page {page}" if page else "datasheet"
-            pair, held = f"{top[0].ref} and {bottom[0].ref}", self._held_to(part, pin, net)
+            pair, held = (
+                f"{top[0].ref} ({top[0].value}) and {bottom[0].ref} ({bottom[0].value})",
+                self._held_to(part, pin, net),
+            )
             if held == "ground":
                 return known[0] * (1 + high / low), (
                     f"{pair} divide it down to the {known[0]:g} V reference of {part.ref} ({says})"
@@ -260,15 +287,14 @@ class Wiring:
         for text in (part.mpn, part.value, (part.lib_id or "").rpartition(":")[2]):
             # What stands after a space, such as 20V 500mA, is a rating.
             text = (text or "").strip().split(" ")[0]
-            if match := _78XX.search(text.upper()):
+            if match := _78XX.match(text.upper()):
                 return float(match[1]), f"{text} is a fixed {int(match[1])} V regulator"
-            found = {
-                float(n.replace("V", ".").rstrip(".") if "V" in n else n)
-                for n in _FIXED.findall(text.upper())
-            }
-            several = re.search(r"\d/\d|ADJ", text.upper())
-            if len(found) == 1 and not several and 0.5 <= (volts := found.pop()) <= 60:
-                return volts, f"the part number {text} of {part.ref} says {volts:g} V"
+            found = _FIXED.match(text.upper()) or _MODULE.match(text.upper())
+            if not found or re.search(r"\d/\d", text):
+                continue
+            number = float(found[1].replace("V", "."))
+            if 0.5 <= number <= (5 if "1117" in found[0] else _FIXED_MOST):
+                return number, f"the part number {text} of {part.ref} says {number:g} V"
         return None, ""
 
     def _takes(self, part: Part, pin: Pin) -> bool:
@@ -304,6 +330,8 @@ class Wiring:
             self._path(rail)
         for rail in found.values():
             self._volts(rail, found)
+        for rail in found.values():
+            self._too_high(rail, found)
         return sorted(found.values(), key=lambda r: (r.depth, r.net))
 
     def _ground(self, net: str) -> str | None:
@@ -385,6 +413,50 @@ class Wiring:
             if (volts := self.named_volts(far)) is not None:
                 rail.volts, rail.why = volts, f"{link.what} {link.ref} joins it to {far}"
                 return
+
+    def _input(self, feed: Feed, rails: dict[str, Rail]) -> tuple[float, str] | None:
+        """The highest voltage that reaches a regulator, also through diodes and fuses."""
+        seen, queue, found = {feed.source}, [feed.source], []
+        while queue:
+            net = queue.pop()
+            if net in rails and (volts := rails[net].volts) is not None:
+                found.append((volts, net))
+                continue
+            for link in self.links:
+                far = (
+                    link.a if link.b == net else link.b if link.a == net and not link.drop else None
+                )
+                if far and far not in seen and not self.low(far):
+                    seen.add(far)
+                    queue.append(far)
+        return max(found, default=None)
+
+    def _drop(self, ref: str) -> float:
+        sheet, found = self.c.facts.get(ref), []
+        for limit in sheet.limits if sheet else []:
+            if re.search(r"drop-?\s?out", limit.parameter, re.IGNORECASE):
+                ends = (limit.max, limit.typ, limit.min)
+                volts = next(
+                    (values.in_unit(x, limit.unit, "V") for x in ends if x is not None), None
+                )
+                found.append(volts or 0.0)
+        return max(found, default=0.0)
+
+    def _too_high(self, rail: Rail, rails: dict[str, Rail]) -> None:
+        """A linear regulator gives less than it gets, so a higher result is no expected value."""
+        feed = next((f for f in rail.feeds if f.dissipates and f.reason == rail.why), None)
+        if not feed or rail.volts is None or not (given := self._input(feed, rails)):
+            return
+        drop = self._drop(feed.ref)
+        if rail.volts <= given[0] - drop and rail.volts < given[0]:
+            return
+        need = f" and needs {drop:g} V more than it gives" if drop else ""
+        rail.doubt = (
+            f"{f'{feed.pair} would give {rail.volts:.3g} V' if feed.pair else feed.reason}, but {feed.ref} is a linear "
+            f"regulator, gets {given[0]:g} V from {given[1]}{need}. "
+            + ("Check the values of these two resistors." if feed.pair else "Check the part.")
+        )
+        rail.volts, rail.why, rail.datasheet = None, "", False
 
     def rail(self, net: str | None) -> Rail | None:
         return next((r for r in self.rails if r.net == net), None)

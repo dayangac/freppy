@@ -10,7 +10,7 @@ export interface Step {
   places: Place[]; more_places: number; black: Place | null; expect: Expect | null; look: Look[]; danger: boolean
 }
 export interface Hazard { kind: string; title: string; text: string; refs: string[]; nets: string[] }
-export interface PinRow { number: string; name: string; net: string | null; label: string; code: string | null; direction: 'input' | 'output' | 'both' | 'unknown'; direction_from: string; on: string[]; reserved: string; reserved_from: string; cite: Cite | null }
+export interface PinRow { number: string; name: string; net: string | null; label: string; code: string | null; also: string[]; direction: 'input' | 'output' | 'both' | 'unknown'; direction_from: string; on: string[]; reserved: string; reserved_from: string; cite: Cite | null }
 export interface Controller { ref: string; value: string; family: string; rows: PinRow[]; left: LeftOut[]; marks: string }
 export interface LeftOut { number: string; name: string; net: string; why: string }
 export interface Sheet { name: string; digest: string; hazards: Hazard[]; steps: Step[]; controllers: Controller[]; missing: string[] }
