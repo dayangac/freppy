@@ -120,10 +120,19 @@ def _around(loop: Loop) -> float:
     return sum(math.dist(a, b) for a, b in zip(loop, loop[1:] + loop[:1], strict=True))
 
 
+def without_hairs(shape: PartShape) -> PartShape:
+    """KiCad pads may be drawn with a pen of 0.0001 mm: no copper, only tangled outlines.
+    Only for sources. A file that is read back is compared as it is."""
+    pads = []
+    for pad in shape.pads:
+        loops = [q for q in pad.polygons if o.area(q) > HAIR * _around(q)]
+        keep = not loops or len(loops) == len(pad.polygons)
+        pads.append(pad if keep else pad.model_copy(update={"polygons": loops}))
+    return shape.model_copy(update={"pads": pads})
+
+
 def pad_regions(pad: Pad) -> tuple:
     loops = pad.polygons or [fine_rect(pad.width, pad.height, pad.corner)]
-    # A pen of a few nanometres draws no copper, only tangled outlines.
-    loops = [q for q in loops if o.area(q) > HAIR * _around(q)] or loops
     return tuple(region([moved(loop, pad.x, pad.y, pad.rotation)]) for loop in loops)
 
 

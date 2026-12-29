@@ -4,6 +4,7 @@ from ....ingest.errors import IngestError
 from ....ingest.sexpr import atom, atoms, child, children, parse
 from ....parts.kicad import graphic_path, parse_footprint
 from ..errors import ConvertError
+from ..lands import without_hairs
 from ..model import Component, Mark
 
 _LAYERS = {"F.SilkS": "silk", "F.Fab": "fab"}
@@ -41,6 +42,6 @@ def convert(name: str, text: str, source: str) -> Component:
     status = [atoms(n)[1] for n in children(root, "property")
               if len(atoms(n)) > 1 and atoms(n)[0] == "Status"]  # fmt: skip
     return Component(
-        shape=shape, marks=marks, description=atom(root, "descr")[:300], lost=left,
+        shape=without_hairs(shape), marks=marks, description=atom(root, "descr")[:300], lost=left,
         unproven=status[0][:300] if status else "",
     )  # fmt: skip

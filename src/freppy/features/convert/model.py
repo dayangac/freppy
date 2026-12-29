@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import keyword
 import re
 from typing import Literal
 
@@ -11,6 +12,14 @@ from .errors import ConvertError
 MAX_PADS = 3000
 MAX_POINTS = 200_000
 LIMIT = 1000.0
+# Words of JavaScript, and what a written pcb.py file calls itself.
+_WORDS = (
+    "arguments await case catch const debugger default delete do enum eval export extends false "
+    "function implements interface let new null package private protected public static super "
+    "switch this throw true typeof undefined var void footprint "
+    "part point cube cylinder add convex"
+)
+TAKEN = frozenset(_WORDS.split()).union(keyword.kwlist)
 
 
 class Mark(Model):
@@ -72,7 +81,7 @@ class Output(Model):
 def identifier(name: str) -> str:
     """The name as a word that Python and JavaScript both accept."""
     word = re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_") or "part"
-    return f"part_{word}" if word[0].isdigit() else word
+    return f"part_{word}" if word[0].isdigit() or word in TAKEN else word
 
 
 def filename(name: str) -> str:

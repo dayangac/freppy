@@ -13,6 +13,7 @@ from ...parts import PartError, load_part
 from ...parts.kicad import PROJECT, find_footprint
 from ...parts.placed import shape_of
 from .errors import ConvertError
+from .lands import without_hairs
 from .model import Component
 
 MAX_BYTES = 30_000_000
@@ -66,7 +67,9 @@ def placed(design: Design, ref: str | None, source: str) -> Component:
     except PartError as e:
         raise ConvertError(str(e)) from None
     lost = ["silkscreen", "texts", "3D models"]
-    return Component(shape=shape, lost=lost, origin="board", openings=design.format == "kicad")
+    return Component(
+        shape=without_hairs(shape), lost=lost, origin="board", openings=design.format == "kicad"
+    )
 
 
 def _placed(content: bytes, name: str, suffix: str, kind: str) -> Opened:

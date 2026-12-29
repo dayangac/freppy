@@ -90,7 +90,7 @@ def test_the_first_freppy_draws_the_same_copper(part):
 
 
 def test_names_from_a_file_cannot_leave_their_quotes(part):
-    part.shape.name = "a\n*/ import('x') \"\"\" </title><script>"
+    part.shape.name = 'a\n*/ import(\'x\') """ </title><script>'
     fit(part, "tscircuit")
     for name in FORMATS:
         made = write(part, name)
@@ -108,7 +108,9 @@ def test_a_slanted_slot_is_refused_by_tscircuit(part):
 
 
 def test_copper_around_an_unplated_hole_is_refused_by_tscircuit():
-    pad = Pad(ref="", number="1", x=0, y=0, width=2, height=2, layers=["*.Cu"], drill=1, plated=False)
+    pad = Pad(
+        ref="", number="1", x=0, y=0, width=2, height=2, layers=["*.Cu"], drill=1, plated=False
+    )
     part = Component(shape=PartShape(name="x", pads=[pad], source="made up"))
     with pytest.raises(ConvertError, match="unplated hole"):
         write(part, "tscircuit")

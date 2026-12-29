@@ -15,7 +15,9 @@ SMD = ["F.Cu", "F.Mask", "F.Paste"]
 def circle(r, n=48):
     import math
 
-    return [(r * math.cos(2 * math.pi * i / n), r * math.sin(2 * math.pi * i / n)) for i in range(n)]
+    return [
+        (r * math.cos(2 * math.pi * i / n), r * math.sin(2 * math.pi * i / n)) for i in range(n)
+    ]
 
 
 def every_kind() -> Component:
