@@ -1,0 +1,478 @@
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import re
+import signal
+import socket
+import sys
+import time
+import webbrowser
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from .engine import Conflict, Engine, NotFound
+from .engine.builds import Builder
+from .engine.findings import UNRESOLVED, faults
+from .engine.report import step
+from .models import (
+    Build,
+    BuildConfig,
+    Event,
+    EventType,
+    Finding,
+    Fix,
+    Run,
+    RunConfig,
+    RunStatus,
+    StageName,
+)
+
+app = typer.Typer(no_args_is_help=True, add_completion=False, help="Check a PCB before you buy it.")
+
+EXIT = {RunStatus.passed: 0, RunStatus.failed: 1}
+DEFAULT_PORT = 8000
+
+Workspace = Annotated[Path, typer.Option("--workspace", "-w", help="Folder that holds .freppy.")]
+
+
+def make_engine(root: Path) -> Engine:
+    return Engine(root)
+
+
+def plain(text: object) -> str:
+    """Design text is untrusted, so it must not reach the terminal as control codes."""
+    return re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", str(text)).strip()
+
+
+def fail(message: object) -> typer.Exit:
+    typer.echo(f"error: {plain(message)}", err=True)
+    return typer.Exit(2)
+
+
+def interactive() -> bool:
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+async def read_line() -> str:
+    # A blocking input() in a thread would survive Ctrl-C and hang the exit.
+    loop = asyncio.get_running_loop()
+    line = loop.create_future()
+
+    def ready() -> None:
+        if not line.done():
+            line.set_result(sys.stdin.readline())
+
+    loop.add_reader(sys.stdin, ready)
+    try:
+        return await line
+    finally:
+        loop.remove_reader(sys.stdin)
+
+
+def show(event: Event) -> None:
+    data = event.data
+    if event.type == EventType.stage_started:
+        typer.echo(f"{event.stage:<8} ...")
+    elif event.type == EventType.stage_finished:
+        word = {"passed": "done", "error": "ERROR", "cancelled": "CANCELLED", "skipped": "NOT RUN"}[
+            data["status"]
+        ]
+        typer.echo(f"{event.stage:<8} {word}: {plain(data['summary'])} ({data['seconds']:.1f} s)")
+    elif event.type == EventType.stage_stale:
+        typer.echo(f"{event.stage:<8} stale, an input changed")
+    elif event.type == EventType.finding:
+        finding = Finding.model_validate(data["finding"])
+        if event.stage == StageName.repair and finding.status == "open":
+            return
+        # Native tools repeat themselves; the stage summary and the report count these.
+        if finding.origin == "native" and finding.severity != "error":
+            return
+        status = "" if finding.status == "open" else f" [{finding.status.replace('_', ' ')}]"
+        typer.echo(
+            f"  {'NOT CHECKED' if finding.is_gap else finding.severity.upper()}{status} {plain(finding.title)}"
+        )
+    elif event.type == EventType.worker_finished and data.get("error"):
+        typer.echo(f"  model call {plain(data['label'])} failed: {plain(data['error'])}")
+    elif event.type == EventType.log:
+        typer.echo(f"  {plain(data['message'])}")
+
+
+async def decide(engine: Engine, event: Event, *, prompt: bool) -> None:
+    finding_id, fix = event.data["finding_id"], Fix.model_validate(event.data["fix"])
+    approve = False
+    if prompt:
+        typer.echo(f"\nProposed repair for {finding_id}: {plain(fix.summary)}")
+        for edit in fix.edits:
+            typer.echo(f"  - {step(edit, fmt=plain)}")
+        typer.echo("It is tried on a copy; your files stay as they are. Try it? [y/N] ", nl=False)
+        approve = (await read_line()).strip().lower() in ("y", "yes")
+    else:
+        typer.echo("repair not approved: no terminal to ask on, use --yes to approve", err=True)
+    try:
+        engine.approve(event.run_id, finding_id, approve)
+    except Conflict:
+        return
+
+
+def show_build(event: Event) -> None:
+    data = event.data
+    if event.type == EventType.log:
+        typer.echo(f"  {plain(data['message'])}")
+    if event.type != EventType.author:
+        return
+    kind = data.get("type")
+    if kind == "step_started":
+        count = f" ({data['count']} boards)" if data.get("count") else ""
+        typer.echo(f"{plain(data['step'])}{count} ...")
+    elif kind == "retry":
+        typer.echo(f"  reply rejected: {plain('; '.join(data['errors'][:2]))}")
+    elif kind == "requirements":
+        for question in data["questions"]:
+            typer.echo(f"  open question: {plain(question)}")
+        for assumption in data["assumptions"]:
+            typer.echo(f"  assumed: {plain(assumption)}")
+    elif kind == "candidate" and data.get("leads"):
+        state = f"score {data['score']:.1f}" if data["legal"] else plain(data["lost_because"])
+        typer.echo(f"  {plain(data['id'])} leads: {state}")
+    elif kind == "search_finished":
+        typer.echo(f"  {data['tried']} tried, {data['legal']} legal")
+
+
+async def heed_ctrl_c(builds: Builder, build_id: str, follower: asyncio.Task) -> None:
+    """The first Ctrl-C ends the search and keeps its boards; the second cancels the build."""
+    for press in (1, 2):
+        while signal.SIGINT not in signal.sigpending():
+            await asyncio.sleep(0.05)
+        signal.sigwait({signal.SIGINT})
+        if press == 1:
+            typer.echo("Stopping the search. Press Ctrl-C again to cancel the build.", err=True)
+            with contextlib.suppress(Conflict):
+                builds.stop(build_id)
+    follower.cancel()
+
+
+async def follow_build(builds: Builder, build: Build, *, quiet: bool) -> Build:
+    after = len(builds.events(build.id))
+    builds.start(build.id, build.config)
+    keys = asyncio.create_task(heed_ctrl_c(builds, build.id, asyncio.current_task()))
+    try:
+        async for event in builds.subscribe(build.id, after):
+            if not quiet:
+                show_build(event)
+    except asyncio.CancelledError:
+        return await builds.cancel(build.id)
+    finally:
+        keys.cancel()
+    return await builds.wait(build.id)
+
+
+def execute_build(builds: Builder, build: Build, as_json: bool) -> typer.Exit:
+    # A terminal sends Ctrl-C to every child too; blocked here, it cannot kill KiCad or a worker.
+    before = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
+    try:
+        build = asyncio.run(follow_build(builds, build, quiet=as_json))
+    except (Conflict, ValueError) as exc:
+        return fail(exc)
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, before)
+    if as_json:
+        typer.echo(build.model_dump_json(indent=2))
+        return typer.Exit(EXIT.get(build.status, 2))
+    legal = sum(c.legal for c in build.candidates)
+    typer.echo(f"\n{build.status.upper()}: {legal} legal of {len(build.candidates)} boards tried")
+    for reason in build.reasons:
+        typer.echo(f"  {plain(reason)}")
+    if build.error and build.error not in build.reasons:
+        typer.echo(plain(build.error))
+    if build.best:
+        checked = {
+            "accepted": "accepted by KiCad DRC",
+            "rejected": "REJECTED by KiCad DRC",
+            "not_run": "NOT checked by KiCad DRC",
+        }[build.kicad]
+        typer.echo(f"Best board: {build.best}, {checked}")
+        try:
+            typer.echo(f"  {builds.board(build.id)}")
+        except NotFound:
+            typer.echo("  it could not be exported")
+        typer.echo("Nobody has proven that this circuit does what you described. Check it first.")
+    typer.echo(f"${build.usage.cost_usd:.2f} spent. Build: {build.id}")
+    return typer.Exit(EXIT.get(build.status, 2))
+
+
+async def follow(engine: Engine, run: Run, *, quiet: bool) -> Run:
+    after = len(engine.events(run.id))
+    engine.start(run.id, run.config)
+    try:
+        async for event in engine.subscribe(run.id, after):
+            if not quiet:
+                show(event)
+            if event.type == EventType.approval_requested:
+                await decide(engine, event, prompt=interactive() and not quiet)
+    except asyncio.CancelledError:
+        return await engine.cancel(run.id)
+    return await engine.wait(run.id)
+
+
+def finish(engine: Engine, run: Run, as_json: bool) -> typer.Exit:
+    if as_json:
+        typer.echo(run.model_dump_json(indent=2))
+    else:
+        groups = [g for g in faults(run.findings) if g[0].status in UNRESOLVED]
+        left = [g for g in groups if g[0].severity != "info"]
+        repaired = sum(f.status == "fixed" for f in run.findings)
+        typer.echo(f"\n{run.status.upper()}: {len(left)} unresolved, {repaired} repaired on a copy")
+        for group in left:
+            if group[0].severity == "error":
+                times = f" (x{len(group)})" if group[0].origin == "native" and group[1:] else ""
+                typer.echo(f"  ERROR {plain(group[0].title)}{times}")
+        if run.needs_repairs:
+            typer.echo(
+                "It passes only with the repairs in the report. Your files still have the faults."
+            )
+        elif repaired:
+            typer.echo("Your design files are unchanged; the report lists the changes to make.")
+        if notes := engine.not_checked(run.id):
+            typer.echo("Not checked against a datasheet:")
+            for note in notes[:5]:
+                typer.echo(f"  {plain(note)}")
+            if len(notes) > 5:
+                typer.echo(f"  and {len(notes) - 5} more, see the report")
+        if run.error:
+            typer.echo(plain(run.error))
+        typer.echo(f"${run.usage.cost_usd:.2f} spent. Report: freppy report {run.id}")
+    return typer.Exit(1 if run.needs_repairs else EXIT.get(run.status, 2))
+
+
+def execute(engine: Engine, run: Run, as_json: bool) -> typer.Exit:
+    try:
+        run = asyncio.run(follow(engine, run, quiet=as_json))
+    except (Conflict, ValueError) as exc:
+        return fail(exc)
+    except KeyboardInterrupt:
+        run = engine.get(run.id)
+    return finish(engine, run, as_json)
+
+
+@app.command()
+def check(
+    path: Annotated[Path, typer.Argument(help="KiCad project, folder or circuit.json.")],
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Print the finished run as JSON.")
+    ] = False,
+    repair: Annotated[bool, typer.Option(help="Look for repairs and test them on a copy.")] = True,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Try every repair unasked.")] = False,
+    model: Annotated[str | None, typer.Option(help="Model name.")] = None,
+    max_cost: Annotated[float | None, typer.Option(help="Spending cap in USD.")] = None,
+    workspace: Workspace = Path(),
+) -> None:
+    """Check one design.
+
+    Exit code: 0 passed; 1 findings remain, or it passes only with repairs that you have not
+    applied to your files yet; 2 error or incomplete.
+    """
+    config = RunConfig(repair=repair, require_approval=not yes)
+    if model is not None:
+        config.model = model
+    if max_cost is not None:
+        config.max_cost_usd = max_cost
+    engine = make_engine(workspace)
+    try:
+        run = engine.create_run(path.expanduser().absolute(), config, confine=False)
+    except (ValueError, OSError) as exc:
+        raise fail(exc) from None
+    raise execute(engine, run, as_json)
+
+
+Spec = Annotated[str, typer.Argument(metavar="DESCRIPTION", help="What the board must do.")]
+MachineName = Annotated[str, typer.Option(help="Machine or fab profile that will make it.")]
+Seed = Annotated[int, typer.Option(help="The same seed tries the same boards.")]
+MaxCost = Annotated[float | None, typer.Option(help="Spending cap in USD.")]
+ModelName = Annotated[str | None, typer.Option(help="Model name.")]
+AsJson = Annotated[bool, typer.Option("--json", help="Print the finished build as JSON.")]
+
+
+def author(spec: str, workspace: Path, as_json: bool, **options) -> typer.Exit:
+    builds = make_engine(workspace).builds
+    try:
+        config = BuildConfig(**{k: v for k, v in options.items() if v is not None})
+        build = builds.create(spec, config)
+    except (ValueError, OSError) as exc:
+        return fail(exc)
+    return execute_build(builds, build, as_json)
+
+
+@app.command()
+def build(
+    spec: Spec,
+    machine: MachineName = "generic-fab",
+    seed: Seed = 0,
+    model: ModelName = None,
+    max_cost: MaxCost = None,
+    as_json: AsJson = False,
+    workspace: Workspace = Path(),
+) -> None:
+    """Make a board from a description, stopping at the first legal one.
+
+    Exit code: 0 a legal board that KiCad DRC accepts; 1 no such board; 2 error or incomplete.
+    """
+    raise author(
+        spec, workspace, as_json, machine=machine, seed=seed, model=model, max_cost_usd=max_cost
+    )
+
+
+@app.command()
+def maxx(
+    spec: Spec,
+    candidates: Annotated[
+        int, typer.Option("--candidates", "-n", min=2, max=10_000, help="Boards to try.")
+    ] = 64,
+    machine: MachineName = "generic-fab",
+    seed: Seed = 0,
+    model: ModelName = None,
+    max_cost: MaxCost = None,
+    as_json: AsJson = False,
+    workspace: Workspace = Path(),
+) -> None:
+    """Make many boards from a description and keep the best. Exit codes are those of build."""
+    raise author(
+        spec, workspace, as_json, machine=machine, seed=seed, model=model, max_cost_usd=max_cost,
+        candidates=candidates,
+    )  # fmt: skip
+
+
+def find_build(engine: Engine, job_id: str) -> Build | None:
+    try:
+        return engine.builds.get(job_id, full=False)
+    except NotFound:
+        return None
+
+
+@app.command()
+def resume(
+    run_id: Annotated[str, typer.Argument(metavar="RUN", help="A run or a build.")],
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+    max_cost: Annotated[float | None, typer.Option(help="New total spending cap in USD.")] = None,
+    workspace: Workspace = Path(),
+) -> None:
+    """Continue an interrupted, stopped or outdated run; unchanged stages are reused.
+
+    A build starts again with the same seed and reuses the model replies already paid for.
+    """
+    engine = make_engine(workspace)
+    try:
+        if build := find_build(engine, run_id):
+            if max_cost is not None:
+                build.config.max_cost_usd = max_cost
+            raise execute_build(engine.builds, build, as_json)
+        run = engine.get(run_id)
+        if max_cost is not None:
+            run.config.max_cost_usd = max_cost
+    except (NotFound, ValueError) as exc:
+        raise fail(exc) from None
+    raise execute(engine, run, as_json)
+
+
+@app.command()
+def report(
+    run_id: Annotated[str, typer.Argument(metavar="RUN")], workspace: Workspace = Path()
+) -> None:
+    """Print the markdown report of a run."""
+    try:
+        typer.echo(make_engine(workspace).report(run_id), nl=False)
+    except NotFound as exc:
+        raise fail(exc) from None
+
+
+@app.command()
+def runs(workspace: Workspace = Path()) -> None:
+    """List runs, newest first."""
+    found = make_engine(workspace).list_runs()
+    for run in found:
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(run.created))
+        typer.echo(f"{run.id}  {when}  {run.status:<9}  {plain(run.design_path)}")
+    if not found:
+        typer.echo("no runs yet")
+
+
+def bind(port: int | None) -> socket.socket:
+    """A listening loopback socket; without an explicit port a busy default is replaced."""
+    for candidate in (port,) if port is not None else (DEFAULT_PORT, 0):
+        sock = socket.socket()
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind(("127.0.0.1", candidate))
+            sock.listen()
+            return sock
+        except OSError as exc:
+            sock.close()
+            error = exc
+    raise fail(f"cannot listen on port {port}: {error}")
+
+
+def serve(engine: Engine, port: int | None, browser: bool, **options) -> None:
+    import uvicorn
+
+    from .server import create_app
+
+    class Server(uvicorn.Server):
+        async def shutdown(self, sockets=None) -> None:
+            # Event streams end only once their runs stop, and the server waits for them.
+            await engine.shutdown()
+            await super().shutdown(sockets)
+
+    sock = bind(port)
+    url = f"http://127.0.0.1:{sock.getsockname()[1]}/"
+    config = uvicorn.Config(
+        create_app(engine, **options), log_level="warning", timeout_graceful_shutdown=2
+    )
+    typer.echo(f"freppy is at {url} (Ctrl-C stops it)")
+    if browser:
+        webbrowser.open(url)
+    Server(config).run(sockets=[sock])
+
+
+Port = Annotated[int | None, typer.Option(min=0, max=65535, help="Port on 127.0.0.1.")]
+Browser = Annotated[bool, typer.Option(help="Open a browser window.")]
+
+
+@app.command()
+def gui(
+    workspace: Annotated[Path, typer.Argument(help="Folder with designs.")] = Path(),
+    port: Port = None,
+    browser: Browser = True,
+    dev_origin: Annotated[
+        list[str] | None, typer.Option(help="Extra allowed origin, for a GUI dev server.")
+    ] = None,
+) -> None:
+    """Serve the GUI for a workspace."""
+    if not workspace.is_dir():
+        raise fail(f"not a folder: {workspace}")
+    serve(make_engine(workspace), port, browser, origins=dev_origin or ())
+
+
+@app.command()
+def demo(
+    terminal: Annotated[
+        bool, typer.Option("--terminal", help="Run here, without the GUI.")
+    ] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Try every repair unasked.")] = False,
+    port: Port = None,
+    browser: Browser = True,
+) -> None:
+    """Run a bundled design with scripted model replies; needs no model and no KiCad."""
+    import tempfile
+
+    from .engine.demo import create_demo
+
+    with tempfile.TemporaryDirectory(prefix="freppy-demo-") as folder:
+        engine, run = create_demo(Path(folder), require_approval=not yes)
+        typer.echo("Demo: the model replies and datasheet facts are scripted.")
+        if terminal:
+            code = execute(engine, run, False)
+            typer.echo(engine.report(run.id))
+            raise code
+        serve(engine, port, browser, on_start=lambda: engine.start(run.id))
