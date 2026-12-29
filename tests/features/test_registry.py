@@ -88,9 +88,38 @@ def test_commands_are_added(use):
 
 
 def test_an_action_cannot_be_replaced(use):
-    use(thief=Feature("thief", "Thief", actions=lambda: {"relayout": object()}))
-    with pytest.raises(ValueError, match="taken"):
-        registry.feature_actions({"relayout": object()})
+    use(
+        thief=Feature("thief", "Thief", actions=lambda: {"mine": 1, "relayout": 2}),
+        good=Feature("good", "Good", actions=lambda: {"wave": 3}),
+    )
+    assert registry.feature_actions({"relayout": 0}) == {"wave": 3}
+    assert "taken" in registry.load_features()[1]["thief"]
+
+
+def test_a_feature_that_fails_late_stops_nothing_else(use, tmp_path):
+    def late(*_):
+        raise ImportError("no such module")
+
+    def add(to):
+        to.command("wave")(lambda: typer.echo("waves"))
+
+    use(
+        bad=Feature("bad", "Bad", commands=late, actions=late),
+        good=Feature("good", "Good", commands=add, actions=lambda: {"wave": 3}),
+    )
+    app = typer.Typer()
+    app.command("first")(lambda: None)
+    registry.feature_commands(app)
+    assert "waves" in CliRunner().invoke(app, ["wave"]).output
+    assert registry.feature_actions({}) == {"wave": 3}
+    assert "no such module" in get(create_app(Engine(tmp_path)), "/api/x").json()["broken"]["bad"]
+
+
+def test_the_features_that_come_with_freppy_all_work(tmp_path):
+    registry.load_features.cache_clear()
+    registry.feature_commands(typer.Typer())
+    registry.feature_actions({})
+    assert get(create_app(Engine(tmp_path)), "/api/x").json()["broken"] == {}
 
 
 @pytest.mark.parametrize(

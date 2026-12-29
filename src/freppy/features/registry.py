@@ -4,6 +4,8 @@ import importlib
 import logging
 import pkgutil
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import cache
 from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Any
@@ -57,20 +59,25 @@ def load_features() -> tuple[tuple[Feature, ...], dict[str, str]]:
     return tuple(good.values()), bad
 
 
+@contextmanager
+def _alone(feature: Feature, part: str) -> Iterator[None]:
+    """A feature that fails loses this part, and the others go on."""
+    try:
+        yield
+    except Exception as exc:  # noqa: BLE001
+        log.warning("feature %s has no %s: %s", feature.name, part, exc)
+        load_features()[1][feature.name] = f"{type(exc).__name__}: {exc}"
+
+
 def feature_router(engine: Engine) -> APIRouter:
     from fastapi import APIRouter
 
     router = APIRouter(prefix="/api/x")
-    good, bad = load_features()
-    broken = dict(bad)
+    good, broken = load_features()
     for feature in good:
-        if feature.router is None:
-            continue
-        try:
-            router.include_router(feature.router(engine), prefix=f"/{feature.name}")
-        except Exception as exc:  # noqa: BLE001
-            log.warning("feature %s has no endpoints: %s", feature.name, exc)
-            broken[feature.name] = f"{type(exc).__name__}: {exc}"
+        if feature.router:
+            with _alone(feature, "endpoints"):
+                router.include_router(feature.router(engine), prefix=f"/{feature.name}")
 
     @router.get("")
     async def listing() -> dict[str, Any]:
@@ -83,15 +90,18 @@ def feature_router(engine: Engine) -> APIRouter:
 def feature_commands(app: typer.Typer) -> None:
     for feature in load_features()[0]:
         if feature.commands:
-            feature.commands(app)
+            with _alone(feature, "commands"):
+                feature.commands(app)
 
 
 def feature_actions(known: dict[str, Action]) -> dict[str, Action]:
     """What the chat agent can do besides `known`; a feature cannot replace a built-in action."""
     found: dict[str, Action] = {}
     for feature in load_features()[0]:
-        for name, action in (feature.actions() if feature.actions else {}).items():
-            if name in known or name in found:
-                raise ValueError(f"feature {feature.name}: the action {name!r} is taken")
-            found[name] = action
+        if feature.actions:
+            with _alone(feature, "chat actions"):
+                more = feature.actions()
+                if taken := more.keys() & (known.keys() | found.keys()):
+                    raise ValueError(f"the action {min(taken)!r} is taken")
+                found |= more
     return found

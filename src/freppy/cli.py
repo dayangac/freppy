@@ -18,11 +18,12 @@ from .engine import Conflict, Engine, NotFound
 from .engine.builds import Builder
 from .engine.findings import UNRESOLVED, faults
 from .engine.outlines import parse_outline, reshape
-from .engine.report import ask, counts, doubt, headline, offer, step
+from .engine.report import ask, counts, doubt, headline, offer, step, unmeasured
 from .features import feature_commands
 from .models import (
     Build,
     BuildConfig,
+    ChatConfig,
     Event,
     EventType,
     Finding,
@@ -179,7 +180,15 @@ async def follow_build(builds: Builder, build: Build, *, quiet: bool) -> Build:
     return await builds.wait(build.id)
 
 
+def say_places(config: RunConfig | BuildConfig | ChatConfig) -> None:
+    from .features.workers.health import places
+
+    for place in places(config):
+        typer.echo(plain(place), err=True)
+
+
 def execute_build(builds: Builder, build: Build, as_json: bool) -> typer.Exit:
+    say_places(build.config)
     # A terminal sends Ctrl-C to every child too; blocked here, it cannot kill KiCad or a worker.
     before = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
     try:
@@ -250,7 +259,7 @@ def finish(engine: Engine, run: Run, as_json: bool) -> typer.Exit:
                 typer.echo(f"  {plain(note)}")
             if len(notes) > 5:
                 typer.echo(f"  and {len(notes) - 5} more, see the report")
-        for more in filter(None, (offer(run), ask(run))):
+        for more in filter(None, (unmeasured(run.config), offer(run), ask(run))):
             typer.echo(more)
         if run.error:
             typer.echo(plain(run.error))
@@ -259,6 +268,7 @@ def finish(engine: Engine, run: Run, as_json: bool) -> typer.Exit:
 
 
 def execute(engine: Engine, run: Run, as_json: bool) -> typer.Exit:
+    say_places(run.config)
     try:
         run = asyncio.run(follow(engine, run, quiet=as_json))
     except (Conflict, ValueError) as exc:
