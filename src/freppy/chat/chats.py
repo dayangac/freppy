@@ -64,6 +64,7 @@ class Chats:
         if not math.isfinite(config.max_cost_usd) or config.max_cost_usd < 0:
             raise ValueError("max_cost_usd must be zero or more")
         check_model(config.model)
+        self.engine.modules.make_worker(config)
         self.engine.builds.check_shape(config)
 
     def _design(self, design_path: str | None) -> str | None:
@@ -81,7 +82,7 @@ class Chats:
         build_id: str | None = None,
     ) -> Chat:
         """A new chat, on request about a check or a build that already ended."""
-        config = config or ChatConfig()
+        config = self.engine.modules.settle(config or ChatConfig())
         self._check(config)
         if run_id and build_id:
             raise ValueError("a chat can start from a run or from a build, not from both")

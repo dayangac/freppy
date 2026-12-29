@@ -128,6 +128,9 @@ def chat(
     model: Annotated[str | None, typer.Option(help="Model name.")] = None,
     machine: Annotated[str | None, typer.Option(help="Machine or fab for new boards.")] = None,
     max_cost: Annotated[float | None, typer.Option(help="Spending cap in USD.")] = None,
+    worker: Annotated[str | None, typer.Option(help="Worker, see: freppy workers.")] = None,
+    max_calls: Annotated[int | None, typer.Option(min=1, help="Most model calls.")] = None,
+    max_tokens: Annotated[int | None, typer.Option(min=1, help="Most tokens.")] = None,
 ) -> None:
     """Talk about the boards of a workspace: check them, ask about them, build new ones."""
     from ..cli import fail, make_engine
@@ -136,7 +139,8 @@ def chat(
         raise fail(f"not a folder: {workspace}")
     engine = make_engine(workspace)
     chats = Chats(engine)
-    given = {"model": model, "machine": machine, "max_cost_usd": max_cost}
+    given = {"model": model, "machine": machine, "max_cost_usd": max_cost,
+             "worker": worker, "max_calls": max_calls, "max_tokens": max_tokens}  # fmt: skip
     given = {name: value for name, value in given.items() if value is not None}
     try:
         if resume:
@@ -149,5 +153,5 @@ def chat(
         raise fail(exc) from None
     typer.echo(HELP)
     asyncio.run(talk(engine, chats, found))
-    typer.echo(f"\n${chats.get(found.id).usage.cost_usd:.2f} spent. "
+    typer.echo(f"\n{chats.get(found.id).usage.price()} spent. "
                f"Go on with: freppy chat --resume {found.id}")  # fmt: skip

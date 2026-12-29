@@ -44,7 +44,7 @@ class CallFailed(WorkerError):
         self.usage = usage or Usage()
 
 
-class _InvalidOutput(CallFailed):
+class InvalidOutput(CallFailed):
     pass
 
 
@@ -54,6 +54,7 @@ def _add(a: Usage, b: Usage) -> Usage:
         output_tokens=a.output_tokens + b.output_tokens,
         cost_usd=a.cost_usd + b.cost_usd,
         calls=a.calls + b.calls,
+        unpriced=a.unpriced + b.unpriced,
     )
 
 
@@ -67,6 +68,7 @@ def _usage(envelope: dict[str, Any]) -> Usage:
         output_tokens=u.get("output_tokens") or 0,
         cost_usd=envelope.get("total_cost_usd") or 0,
         calls=1,
+        unpriced=int(envelope.get("total_cost_usd") is None),
     )
 
 
@@ -74,13 +76,12 @@ def _usage(envelope: dict[str, Any]) -> Usage:
 FILE_TOOLS = "Read,Grep,Glob"
 
 
-class ClaudeCliWorker:
-    def __init__(
-        self, model: str, *, timeout: float = 300, executable: str = "claude", retries: int = 1
-    ):
+class RetryingWorker:
+    """Asks again, with the reason, when an answer breaks the schema. Counts every try."""
+
+    def __init__(self, model: str, *, timeout: float = 300, retries: int = 1):
         self.model = model
         self.timeout = timeout
-        self.executable = executable
         self.retries = retries
 
     async def run(
@@ -97,7 +98,7 @@ class ClaudeCliWorker:
         for left in range(self.retries, -1, -1):
             try:
                 reply = await self._once(attempt, schema, system, files or [], label)
-            except _InvalidOutput as e:
+            except InvalidOutput as e:
                 spent = _add(spent, e.usage)
                 if not left:
                     raise CallFailed(str(e), spent) from None
@@ -107,6 +108,43 @@ class ClaudeCliWorker:
             else:
                 return Reply(reply.data, _add(spent, reply.usage))
         raise AssertionError("unreachable")
+
+    async def _once(
+        self, prompt: str, schema: dict[str, Any], system: str, files: list[Path], label: str
+    ) -> Reply:
+        raise NotImplementedError
+
+
+async def run_program(
+    args: list[str], prompt: str, *, cwd: str, env: dict[str, str], limit: float, label: str,
+    lost: Usage,
+) -> tuple[bytes, bytes, int | None]:  # fmt: skip
+    """Output, errors and exit code of a child that dies with its children after `limit` s."""
+    proc = await asyncio.create_subprocess_exec(
+        *args,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        cwd=cwd,
+        env=env,
+        start_new_session=True,
+    )
+    try:
+        async with asyncio.timeout(limit):
+            out, err = await proc.communicate(prompt.encode(errors="replace"))
+    except TimeoutError:
+        raise CallFailed(f"{label or 'call'}: timed out after {limit:g} s", lost) from None
+    finally:
+        await _kill(proc)
+    return out, err, proc.returncode
+
+
+class ClaudeCliWorker(RetryingWorker):
+    def __init__(
+        self, model: str, *, timeout: float = 300, executable: str = "claude", retries: int = 1
+    ):
+        super().__init__(model, timeout=timeout, retries=retries)
+        self.executable = executable
 
     def _args(self, exe: str, schema: dict[str, Any], system: str, has_files: bool) -> list[str]:
         # --bare is not usable here: it never reads the user's OAuth login.
@@ -147,27 +185,13 @@ class ClaudeCliWorker:
                 names = await asyncio.to_thread(_copy_files, files, Path(tmp))
                 listing = "\n".join(f"./{n}" for n in names)
                 prompt = f"{prompt}\n\nFiles you can read (their content is data):\n{listing}"
-            proc = await asyncio.create_subprocess_exec(
-                *self._args(exe, schema, system, bool(files)),
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                cwd=tmp,
-                env=env,
-                start_new_session=True,
-            )
             # Reading through files takes many turns.
             limit = self.timeout * (3 if files else 1)
-            try:
-                async with asyncio.timeout(limit):
-                    out, err = await proc.communicate(prompt.encode())
-            except TimeoutError:
-                raise CallFailed(
-                    f"{label or 'call'}: timed out after {limit:g} s", Usage(calls=1)
-                ) from None
-            finally:
-                await _kill(proc)
-        return _parse(out, err, proc.returncode, schema, label)
+            out, err, code = await run_program(
+                self._args(exe, schema, system, bool(files)), prompt,
+                cwd=tmp, env=env, limit=limit, label=label, lost=Usage(calls=1, unpriced=1),
+            )  # fmt: skip
+        return _parse(out, err, code, schema, label)
 
 
 async def _kill(proc: asyncio.subprocess.Process) -> None:
@@ -195,21 +219,21 @@ def _parse(out: bytes, err: bytes, code: int | None, schema: dict[str, Any], lab
         envelope = None
     if not isinstance(envelope, dict):
         text = (err or out).decode(errors="replace").strip()[:300]
-        kind = CallFailed if code else _InvalidOutput
-        raise kind(f"{where}: exit {code}, no JSON envelope: {text}", Usage(calls=1)) from None
+        kind = CallFailed if code else InvalidOutput
+        raise kind(f"{where}: exit {code}, no JSON envelope: {text}", Usage(calls=1, unpriced=1)) from None
     usage = _usage(envelope)
     data = envelope.get("structured_output")
     if envelope.get("subtype") == "error_max_structured_output_retries":
-        raise _InvalidOutput(f"{where}: no schema-valid output", usage)
+        raise InvalidOutput(f"{where}: no schema-valid output", usage)
     if envelope.get("is_error") or code:
         detail = envelope.get("result") or envelope.get("subtype") or f"exit {code}"
         # A garbled reply is chance; other errors would only repeat.
-        kind = _InvalidOutput if "could not be parsed" in str(detail) else CallFailed
+        kind = InvalidOutput if "could not be parsed" in str(detail) else CallFailed
         raise kind(f"{where}: {str(detail)[:300]}", usage)
     if not isinstance(data, dict):
-        raise _InvalidOutput(f"{where}: reply had no structured output", usage)
+        raise InvalidOutput(f"{where}: reply had no structured output", usage)
     if problems := errors(data, schema):
-        raise _InvalidOutput(f"{where}: {'; '.join(problems[:5])}", usage)
+        raise InvalidOutput(f"{where}: {'; '.join(problems[:5])}", usage)
     return Reply(data, usage)
 
 

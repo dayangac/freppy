@@ -76,6 +76,7 @@ async def test_call_is_isolated_and_reports_usage(cli, monkeypatch):
         "output_tokens": 7,
         "cost_usd": 0.01,
         "calls": 1,
+        "unpriced": 0,
     }
     [call] = cli.calls()
     argv = call["argv"]

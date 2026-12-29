@@ -298,13 +298,35 @@ class RunStatus(StrEnum):
 
 
 class Usage(Model):
+    """`unpriced` counts the calls whose price nobody told; `cost_usd` leaves them out."""
+
     input_tokens: int = 0
     output_tokens: int = 0
     cost_usd: float = 0
     calls: int = 0
+    unpriced: int = 0
+
+    def price(self) -> str:
+        if not self.unpriced:
+            return f"${self.cost_usd:.2f}"
+        calls = f"{self.unpriced} call{'s' * (self.unpriced > 1)}"
+        if not self.cost_usd:
+            return f"unknown price for {calls}"
+        return f"${self.cost_usd:.2f} plus an unknown price for {calls}"
+
+
+ModelJob = Literal["review", "facts", "verify", "build", "chat"]
+
+
+class WorkerChoice(Model):
+    worker: str = Field(max_length=80)
+    model: str = Field(max_length=200)
 
 
 class RunConfig(Model):
+    """Calls and tokens can be limited too, for models without a known price. `jobs` names other
+    models for some jobs."""
+
     model: str = "claude-sonnet-5-5"
     worker: str = "claude-cli"
     max_cost_usd: float = 5.0
@@ -313,6 +335,9 @@ class RunConfig(Model):
     repair: bool = True
     require_approval: bool = True
     deep: bool = False
+    max_calls: int | None = Field(None, ge=1)
+    max_tokens: int | None = Field(None, ge=1)
+    jobs: dict[ModelJob, WorkerChoice] = {}
 
 
 class EventType(StrEnum):
@@ -462,6 +487,9 @@ class BuildConfig(Model):
     model: str = "claude-sonnet-5-5"
     worker: str = "claude-cli"
     max_cost_usd: float = Field(5.0, gt=0)
+    max_calls: int | None = Field(None, ge=1)
+    max_tokens: int | None = Field(None, ge=1)
+    jobs: dict[ModelJob, WorkerChoice] = {}
 
 
 class Build(Model):
@@ -521,10 +549,14 @@ class ChatItem(Model):
 
 class ChatConfig(Model):
     model: str = "claude-sonnet-5-5"
+    worker: str = "claude-cli"
     machine: str = "jlcpcb-2layer"
     outline: Outline | None = None
     layers: Layers | None = None
     max_cost_usd: float = 5.0
+    max_calls: int | None = Field(None, ge=1)
+    max_tokens: int | None = Field(None, ge=1)
+    jobs: dict[ModelJob, WorkerChoice] = {}
 
 
 class Chat(Model):

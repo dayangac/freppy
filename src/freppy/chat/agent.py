@@ -9,6 +9,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from ..engine import Conflict, Engine, NotFound
+from ..engine.budget import limits_for, used_up
 from ..engine.inputs import design_files, hash_files
 from ..engine.outlines import reshape, smaller
 from ..interfaces import WorkerError
@@ -230,6 +231,9 @@ class Agent:
                 f"The budget of this chat is used up: ${self._committed():.2f} of "
                 f"${self.chat.config.max_cost_usd:.2f}. Raise it in the chat's settings to go on."
             )
+        config = self.chat.config
+        if reached := used_up(self._used(), config.max_calls, config.max_tokens):
+            return f"This chat has used {reached}. Set another limit in its settings to go on."
         if self._steps >= MAX_STEPS:
             return f"I stopped after {MAX_STEPS} steps. Send a message if I should go on."
         return ""
@@ -250,7 +254,7 @@ class Agent:
     ) -> M:
         if self.stopping:
             raise Stopped
-        worker = self.engine.modules.make_worker(RunConfig(model=self.chat.config.model))
+        worker = self.engine.modules.make_worker(self.chat.config)
         call = worker.run(prompt, form.model_json_schema(), system=system, label=label)
         self._call = asyncio.ensure_future(call)
         used = Usage(calls=1)
@@ -441,8 +445,25 @@ class Agent:
 
     # Money
 
+    def _used(self) -> Usage:
+        return spent(self.engine, self.chat, self.session.state)
+
     def _committed(self) -> float:
-        return spent(self.engine, self.chat, self.session.state).cost_usd
+        return self._used().cost_usd
+
+    def _models_for_job(self, before: Usage) -> dict[str, Any]:
+        """The chat's models, and what is left of its calls and tokens for a job."""
+        config, used = self.chat.config, self._used()
+        calls, tokens = limits_for(used, config.max_calls, config.max_tokens)
+        found = {"model": config.model, "worker": config.worker, "jobs": config.jobs}
+        found |= {"max_calls": None, "max_tokens": None}
+        if calls is not None:
+            found["max_calls"] = max(before.calls + calls - used.calls, 1)
+        if tokens is not None:
+            now = used.input_tokens + used.output_tokens
+            start = before.input_tokens + before.output_tokens
+            found["max_tokens"] = max(start + tokens - now, 1)
+        return found
 
     def left(self) -> float:
         """What the chat may still spend, with a running job counted at its full cap."""
@@ -468,11 +489,12 @@ class Agent:
             limit = old.usage.cost_usd + cap
             config = old.config.model_copy(
                 update={"deep": deep, "repair": repair, "max_cost_usd": limit}
+                | self._models_for_job(old.usage)
             )
             run = old
         else:
             config = RunConfig(
-                model=self.chat.config.model, max_cost_usd=cap, deep=deep, repair=repair
+                max_cost_usd=cap, deep=deep, repair=repair, **self._models_for_job(Usage())
             )
             run = engine.create_run(path, config)
         after = len(engine.events(run.id))
@@ -481,12 +503,16 @@ class Agent:
         self.session.state.focus = "check"
         return await self._launch(Job("check", run.id, self._item.id, cap, run.usage), after)
 
+    def _same_models(self, config: RunConfig) -> bool:
+        mine = self.chat.config
+        return all(getattr(config, n) == getattr(mine, n) for n in ("model", "worker", "jobs"))
+
     def _resumable(self, path: str, deep: bool) -> Run | None:
         """A run of this chat that can go on instead of starting, and paying, from zero."""
         for run_id in reversed(self.chat.run_ids):
             try:
                 run = self.engine.get(run_id)
-                if run.design_path != path or run.config.model != self.chat.config.model:
+                if run.design_path != path or not self._same_models(run.config):
                     continue
                 if self.engine.interrupted(run_id) or run.status == RunStatus.cancelled:
                     return run if run.config.deep == deep else None
@@ -509,10 +535,12 @@ class Agent:
         options = BuildConfig(
             machine=plan.machine or config.machine,
             outline=plan.outline or config.outline, layers=plan.layers or config.layers,
-            candidates=layouts, model=config.model, max_cost_usd=cap,
+            candidates=layouts, max_cost_usd=cap, **self._models_for_job(Usage()),
         )  # fmt: skip
         build = self._unfinished_build(spec, options) or builds.create(spec, options)
-        options.max_cost_usd = build.usage.cost_usd + cap
+        options = options.model_copy(
+            update={"max_cost_usd": build.usage.cost_usd + cap} | self._models_for_job(build.usage)
+        )
         after = len(builds.events(build.id))
         builds.start(build.id, options)
         state = self.session.state

@@ -40,6 +40,9 @@ DEFAULT_PORT = 8000
 YES = "Try repairs unasked, except those that rest only on the word of a model."
 DEEP = "Read the datasheet of every chip, not only of those that a finding names."
 
+WorkerName = Annotated[str | None, typer.Option(help="Worker, as listed by: freppy workers.")]
+MaxCalls = Annotated[int | None, typer.Option(min=1, help="Most model calls.")]
+MaxTokens = Annotated[int | None, typer.Option(min=1, help="Most tokens, in and out.")]
 Workspace = Annotated[Path, typer.Option("--workspace", "-w", help="Folder that holds .freppy.")]
 
 
@@ -206,7 +209,7 @@ def execute_build(builds: Builder, build: Build, as_json: bool) -> typer.Exit:
         except NotFound:
             typer.echo("  it could not be exported")
         typer.echo("Nobody has proven that this circuit does what you described. Check it first.")
-    typer.echo(f"${build.usage.cost_usd:.2f} spent. Build: {build.id}")
+    typer.echo(f"{build.usage.price()} spent. Build: {build.id}")
     return typer.Exit(EXIT.get(build.status, 2))
 
 
@@ -251,7 +254,7 @@ def finish(engine: Engine, run: Run, as_json: bool) -> typer.Exit:
             typer.echo(more)
         if run.error:
             typer.echo(plain(run.error))
-        typer.echo(f"${run.usage.cost_usd:.2f} spent. Report: freppy report {run.id}")
+        typer.echo(f"{run.usage.price()} spent. Report: freppy report {run.id}")
     return typer.Exit(1 if run.needs_repairs else EXIT.get(run.status, 2))
 
 
@@ -275,6 +278,9 @@ def check(
     yes: Annotated[bool, typer.Option("--yes", "-y", help=YES)] = False,
     model: Annotated[str | None, typer.Option(help="Model name.")] = None,
     max_cost: Annotated[float | None, typer.Option(help="Spending cap in USD.")] = None,
+    worker: WorkerName = None,
+    max_calls: MaxCalls = None,
+    max_tokens: MaxTokens = None,
     deep: Annotated[bool, typer.Option("--deep", help=DEEP)] = False,
     workspace: Workspace = Path(),
 ) -> None:
@@ -284,10 +290,11 @@ def check(
     applied to your files yet; 2 error or incomplete.
     """
     config = RunConfig(repair=repair, require_approval=not yes, deep=deep)
-    if model is not None:
-        config.model = model
-    if max_cost is not None:
-        config.max_cost_usd = max_cost
+    given = {"model": model, "max_cost_usd": max_cost, "worker": worker, "max_calls": max_calls,
+             "max_tokens": max_tokens}  # fmt: skip
+    for name, value in given.items():
+        if value is not None:
+            setattr(config, name, value)
     engine = make_engine(workspace)
     try:
         run = engine.create_run(path.expanduser().absolute(), config, confine=False)
@@ -297,7 +304,9 @@ def check(
 
 
 Spec = Annotated[str, typer.Argument(metavar="DESCRIPTION", help="What the board must do.")]
-MachineName = Annotated[str, typer.Option(help="Machine or fab profile that will make it.")]
+MachineName = Annotated[
+    str | None, typer.Option(help="Machine or fab profile that will make it; else generic-fab.")
+]
 Seed = Annotated[int, typer.Option(help="The same seed tries the same boards.")]
 MaxCost = Annotated[float | None, typer.Option(help="Spending cap in USD.")]
 ModelName = Annotated[str | None, typer.Option(help="Model name.")]
@@ -341,10 +350,13 @@ def author(
 @app.command()
 def build(
     spec: Spec,
-    machine: MachineName = "generic-fab",
+    machine: MachineName = None,
     seed: Seed = 0,
     model: ModelName = None,
     max_cost: MaxCost = None,
+    worker: WorkerName = None,
+    max_calls: MaxCalls = None,
+    max_tokens: MaxTokens = None,
     outline: Edge = None,
     corner: Corner = None,
     margin: Margin = None,
@@ -358,7 +370,7 @@ def build(
     """
     raise author(
         spec, workspace, as_json, machine=machine, seed=seed, model=model, max_cost_usd=max_cost,
-        outline=outline, corner=corner, margin=margin, layers=layers,
+        worker=worker, max_calls=max_calls, max_tokens=max_tokens, outline=outline, corner=corner, margin=margin, layers=layers,
     )  # fmt: skip
 
 
@@ -368,10 +380,13 @@ def maxx(
     candidates: Annotated[
         int, typer.Option("--candidates", "-n", min=2, max=10_000, help="Boards to try.")
     ] = 64,
-    machine: MachineName = "generic-fab",
+    machine: MachineName = None,
     seed: Seed = 0,
     model: ModelName = None,
     max_cost: MaxCost = None,
+    worker: WorkerName = None,
+    max_calls: MaxCalls = None,
+    max_tokens: MaxTokens = None,
     outline: Edge = None,
     corner: Corner = None,
     margin: Margin = None,
@@ -382,6 +397,7 @@ def maxx(
     """Make many boards from a description and keep the best. Exit codes are those of build."""
     raise author(
         spec, workspace, as_json, machine=machine, seed=seed, model=model, max_cost_usd=max_cost,
+        worker=worker, max_calls=max_calls, max_tokens=max_tokens,
         candidates=candidates, outline=outline, corner=corner, margin=margin, layers=layers,
     )  # fmt: skip
 
@@ -418,6 +434,13 @@ def relayout(
     raise execute_build(builds, new, as_json)
 
 
+def raise_limits(config: RunConfig | BuildConfig, cost, calls, tokens) -> None:
+    given = {"max_cost_usd": cost, "max_calls": calls, "max_tokens": tokens}
+    for name, value in given.items():
+        if value is not None:
+            setattr(config, name, value)
+
+
 def find_build(engine: Engine, job_id: str) -> Build | None:
     try:
         return engine.builds.get(job_id, full=False)
@@ -430,6 +453,8 @@ def resume(
     run_id: Annotated[str, typer.Argument(metavar="RUN", help="A run or a build.")],
     as_json: Annotated[bool, typer.Option("--json")] = False,
     max_cost: Annotated[float | None, typer.Option(help="New total spending cap in USD.")] = None,
+    max_calls: Annotated[int | None, typer.Option(min=1, help="New limit on all calls.")] = None,
+    max_tokens: Annotated[int | None, typer.Option(min=1, help="New limit on all tokens.")] = None,
     deep: Annotated[bool, typer.Option("--deep", help=DEEP)] = False,
     ask_me: Annotated[
         bool, typer.Option("--ask", help="Ask about each repair, also after a run with --yes.")
@@ -445,12 +470,10 @@ def resume(
         if build := find_build(engine, run_id):
             if deep or ask_me:
                 raise ValueError("--deep and --ask are for runs, not for builds")
-            if max_cost is not None:
-                build.config.max_cost_usd = max_cost
+            raise_limits(build.config, max_cost, max_calls, max_tokens)
             raise execute_build(engine.builds, build, as_json)
         run = engine.get(run_id)
-        if max_cost is not None:
-            run.config.max_cost_usd = max_cost
+        raise_limits(run.config, max_cost, max_calls, max_tokens)
         run.config.deep = run.config.deep or deep
         run.config.require_approval = run.config.require_approval or ask_me
     except (NotFound, ValueError) as exc:
