@@ -1,0 +1,469 @@
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import re
+from collections.abc import Callable
+from pathlib import Path
+
+from ..models import Board, Design, Finding, Machine, Placement, Severity
+from . import prompts
+from .caller import Caller, Metered
+from .copper import islands
+from .errors import AuthorStop, finding
+from .heat import heat, heat_findings
+from .plan import (
+    REF,
+    Plan,
+    PlanPart,
+    apply_netlist,
+    describe,
+    netlist_design,
+    resolve_pin,
+)
+from .schemas import NetlistReply, PartNeed, Pick, PickReply, RefuteReply, SpecReply
+from .sizes import forgotten, is_upper_limit, mismatch, pitch
+from .toolkit import Toolkit, place_pads
+
+SYMBOLS, FOOTPRINTS = 6, 8
+_SIZE = re.compile(
+    r"(\d+(?:\.\d+)?)\s*(?:mm)?\s*(?:x|×|\*|by)\s*(\d+(?:\.\d+)?)\s*(mm|cm|in(?:ch(?:es)?)?\b|\")",
+    re.IGNORECASE,
+)
+_UNITS = {"mm": 1.0, "cm": 10.0}
+
+
+def stated_sizes(text: str) -> list[tuple[float, float, bool]]:
+    """Each width and height in the text, and whether it is worded as an upper limit."""
+    found = []
+    for match in _SIZE.finditer(text):
+        a, b, unit = match.groups()
+        scale = _UNITS.get(unit.lower(), 25.4)
+        limit = is_upper_limit(text, match.start(), match.end())
+        found.append((float(a) * scale, float(b) * scale, limit))
+    return found
+
+
+def _bad_refs(needs: list[PartNeed], taken: set[str]) -> list[str]:
+    errors, seen = [], set(taken)
+    for need in needs:
+        if not REF.fullmatch(need.ref):
+            errors.append(f"part ref {need.ref!r}: use capital letters and a number, such as U1")
+        elif need.ref in seen:
+            errors.append(f"part ref {need.ref!r} is used twice")
+        seen.add(need.ref)
+    return errors
+
+
+async def read_spec(caller: Caller, text: str, machine: Machine) -> SpecReply:
+    sizes = stated_sizes(text)
+
+    def check(reply: SpecReply) -> list[str]:
+        if reply.impossible:
+            return []
+        errors = _bad_refs(reply.parts, set())
+        if not reply.parts:
+            errors.append("parts is empty: list every component")
+        errors += forgotten(text, reply.parts)
+        given = (reply.width, reply.height)
+        same = [
+            limit for a, b, limit in sizes for c, d in (given, given[::-1])
+            if abs(a - c) < 0.05 and abs(b - d) < 0.05
+        ]  # fmt: skip
+        if bool(reply.width) != bool(reply.height):
+            errors.append("width and height: give both, or 0 for both")
+        elif reply.width and not same and not _mentions(text, given):
+            errors.append(
+                f"width {reply.width:g} and height {reply.height:g} are not in the description; "
+                "use 0 when it gives no board size"
+            )
+        elif same and all(same) and reply.size_is == "exact":
+            errors.append('size_is: the description gives this size as a limit, so use "at most"')
+        return errors
+
+    return await caller.ask("spec", prompts.spec(text, machine), SpecReply, check)
+
+
+def _mentions(text: str, size: tuple[float, float]) -> bool:
+    numbers = {float(n) for n in re.findall(r"\d+(?:\.\d+)?", text)}
+    return all(
+        any(abs(n * unit - side) < 0.05 for n in numbers for unit in (1, 10, 25.4))
+        for side in size
+    )
+
+
+def _search(toolkit: Toolkit, need: PartNeed) -> tuple[list, list]:
+    symbols: dict[str, object] = {}
+    footprints: dict[str, dict] = {}
+    for query in need.symbol_queries:
+        for hit in toolkit.search_symbols(query, SYMBOLS):
+            symbols.setdefault(hit.source, hit)
+    symbols = dict(list(symbols.items())[: 2 * SYMBOLS])
+    for query in need.footprint_queries:
+        for hit in toolkit.search_parts(query, FOOTPRINTS):
+            footprints.setdefault(
+                hit.source, {"name": hit.source, "about": hit.description[:80]}
+            )
+    for hit in symbols.values():
+        if hit.footprint:
+            footprints.setdefault(
+                hit.footprint, {"name": hit.footprint, "about": f"set by symbol {hit.name}"}
+            )
+    if any(d.kind == "pitch" for d in need.dimensions):
+        for source, entry in footprints.items():
+            with contextlib.suppress(ValueError):
+                if gap := pitch(toolkit.load_part(source)):
+                    entry["about"] = f"pads {gap:g} mm apart. {entry['about']}"
+    return list(symbols.values()), list(footprints.items())[: 2 * FOOTPRINTS]
+
+
+async def choose_parts(
+    caller: Caller, toolkit: Toolkit, machine: Machine, needs: list[PartNeed]
+) -> list[PlanPart]:
+    """Real library parts for each need, with pins and pads that agree."""
+    wanted = {n.ref: n for n in needs}
+    found: dict[str, tuple[list, list]] = {}
+    chosen: dict[str, PlanPart] = {}
+
+    async def search() -> list[dict]:
+        for ref, need in wanted.items():
+            if ref not in found:
+                found[ref] = await asyncio.to_thread(_search, toolkit, need)
+        return [
+            {
+                "ref": ref,
+                "role": need.role,
+                "value": need.value,
+                "stated_sizes": [f"{d.kind} {d.mm:g} mm" for d in need.dimensions],
+                "symbols": [
+                    f"{n}: {h.name[:60]} - {h.description[:120]}" for n, h in enumerate(found[ref][0])
+                ],
+                "footprints": [
+                    f"{n}: {f['name'][:90]} - {f['about']}" for n, (_, f) in enumerate(found[ref][1])
+                ],
+            }
+            for ref, need in wanted.items()
+        ]
+
+    for _ in range(3):
+        listing = await search()
+        again: dict[str, list[str]] = {}
+
+        def check(reply: PickReply, again=again) -> list[str]:
+            again.clear()
+            errors = []
+            picks = {p.ref: p for p in reply.picks}
+            for ref in picks.keys() - wanted.keys():
+                errors.append(f"{ref!r} is not one of the parts asked for")
+            for ref, need in wanted.items():
+                if ref not in picks:
+                    errors.append(f"{ref}: no choice given")
+                    continue
+                part, problem, retry = _take(toolkit, machine, need, picks[ref], *found[ref])
+                if part:
+                    chosen[ref] = part
+                elif retry:
+                    again[ref] = retry
+                else:
+                    errors.append(problem)
+            return errors
+
+        reply = await caller.ask("parts", prompts.pick(listing), PickReply, check)
+        if not again:
+            return [chosen[n.ref] for n in needs]
+        for pick in reply.picks:
+            if pick.ref in again:
+                need = wanted[pick.ref]
+                wanted[pick.ref] = need.model_copy(
+                    update={
+                        "symbol_queries": pick.symbol_queries or need.symbol_queries,
+                        "footprint_queries": pick.footprint_queries or need.footprint_queries,
+                    }
+                )
+                del found[pick.ref]
+        for ref in list(wanted):
+            if ref not in again:
+                del wanted[ref]
+    names = ", ".join(f"{n.ref} ({n.value}: {n.role})" for n in wanted.values())
+    raise AuthorStop("author.parts", "No library part fits", names)
+
+
+def _take(
+    toolkit: Toolkit, machine: Machine, need: PartNeed, pick: Pick, symbols: list, footprints: list
+) -> tuple[PlanPart | None, str, list[str]]:
+    """The chosen part, or an error to send back, or new queries to try."""
+    ref = need.ref
+    if pick.symbol == -1 or pick.footprint == -1:
+        queries = [*pick.symbol_queries, *pick.footprint_queries]
+        if not queries:
+            return None, f"{ref}: nothing chosen, so give new search words", []
+        return None, "", queries
+    for kind, n, options in (
+        ("symbol", pick.symbol, symbols),
+        ("footprint", pick.footprint, footprints),
+    ):
+        if not 0 <= n < len(options):
+            return None, f"{ref}: {kind} {n} is not in the list of {len(options)}", []
+    try:
+        symbol = toolkit.load_symbol(symbols[pick.symbol].source)
+        source = footprints[pick.footprint][0]
+        shape = toolkit.load_part(source)
+    except ValueError as e:
+        return None, f"{ref}: {e}", []
+    pins = {p.number: p for p in symbol.pins}
+    shape.pin_names = {n: p.name for n, p in pins.items() if p.name}
+    part = PlanPart(
+        ref=ref, value=need.value, role=need.role, source=source, shape=shape,
+        pin_types={n: p.etype for n, p in pins.items()},
+        datasheet="" if symbol.datasheet == "~" else symbol.datasheet,
+        mouth=toolkit.find_mouth(source) if ref[0] in "JP" else None,
+    )  # fmt: skip
+    if not pins:
+        return None, f"{ref}: symbol {symbol.name} has no pins", []
+    if missing := sorted(set(pins) - set(part.numbers)):
+        listed = ", ".join(f"{n} ({pins[n].name})" if pins[n].name else n for n in missing[:8])
+        return None, (
+            f"{ref}: symbol {symbol.name} has pins {listed}, but footprint {shape.name} only has "
+            f"pads {', '.join(part.numbers[:20])}. Choose a matching pair"
+        ), []  # fmt: skip
+    if problem := mismatch(part, need.dimensions):
+        return None, (
+            f"{ref}: footprint {shape.name} does not fit the description: {problem}. Choose "
+            "another, or answer -1 with new search words"
+        ), []  # fmt: skip
+    part.joined = touching_pads(toolkit, part)
+    if problem := unmakeable(toolkit, machine, part):
+        return None, f"{ref}: {machine.name} cannot make footprint {shape.name}: {problem}", []
+    return part, "", []
+
+
+def _alone(part: PlanPart, owner: dict[tuple[str, str], str]) -> Design:
+    design = netlist_design(Plan(title="part", parts=[part]))
+    pads = place_pads(part, Placement(x=0, y=0), owner)
+    design.board = Board(layers=["F.Cu", "B.Cu"], pads=pads)
+    return design
+
+
+def touching_pads(toolkit: Toolkit, part: PlanPart) -> list[list[str]]:
+    """Pins whose pads overlap by design, such as A1 and B12 of a USB-C receptacle."""
+    groups = []
+    for island in islands(_alone(part, {}), toolkit.pairs):
+        numbers = {s.pin for s in island if s.pin}
+        if len(numbers) > 1:
+            groups.append(sorted(numbers))
+    return sorted(groups)
+
+
+def unmakeable(toolkit: Toolkit, machine: Machine, part: PlanPart) -> str:
+    """Why this footprint alone breaks the machine's limits, or an empty string."""
+    first = {n: group[0] for group in part.joined for n in group}
+    owner = {(part.ref, n): f"{part.ref}-{first.get(n, n)}" for n in part.numbers}
+    design = _alone(part, owner)
+    faults = [f for f in toolkit.machine_check(design, machine) if f.severity == Severity.error]
+    return faults[0].detail if faults else ""
+
+
+def _objections(plan: Plan, reply: RefuteReply) -> tuple[list[Finding], int]:
+    """Objections that point at something real, and how many did not."""
+    index = {p.ref: p for p in plan.parts}
+    kept, dropped = [], 0
+    for item in reply.objections:
+        places = [
+            {"ref": r, "pin": n}
+            for text in item.pins
+            for r, n in resolve_pin(index, re.sub(r"\s*\(.*\)$", "", text))[0]
+        ]
+        places += [{"net": n} for n in item.nets if n in plan.nets]
+        if not places:
+            dropped += 1
+            continue
+        kept.append(
+            finding(
+                "author.refuted",
+                item.claim[:160],
+                f"{item.claim} Requirement: {item.requirement}",
+                Severity(item.severity),
+                key=str(len(kept)),
+                locations=places,
+                origin="review",
+                confidence=0.7,
+            )
+        )
+    return kept, dropped
+
+
+async def write_circuit(
+    caller: Caller,
+    toolkit: Toolkit,
+    machine: Machine,
+    text: str,
+    spec: SpecReply,
+    plan: Plan,
+    emit: Callable[..., None],
+    *,
+    cache: Path,
+    rounds: int = 3,
+) -> tuple[Plan, list[Finding]]:
+    """A netlist that passes the pin rules, the circuit checks and a fresh reviewer.
+
+    Returns the plan and what still stands against it. Errors in that list mean it is not proven.
+    """
+    asked = {"requirements": spec.requirements, "assumptions": spec.assumptions}
+    notes: list[str] = []
+    facts = _Facts(caller, toolkit, cache, emit)
+    previous: NetlistReply | None = None
+    standing: list[Finding] = []
+    for attempt in range(1, rounds + 1):
+        plan, previous = await _netlist(
+            caller, toolkit, machine, text, asked, plan, notes, previous, facts
+        )
+        emit("netlist", attempt=attempt, **describe(plan))
+        checks = [
+            *toolkit.circuit_check(netlist_design(plan), plan.facts), *heat_findings(plan)
+        ]
+        circuit = describe(plan)
+        reply = await caller.ask(
+            "refute",
+            prompts.refute(text, circuit, facts_data(plan), [h.model_dump() for h in heat(plan)]),
+            RefuteReply,
+            system=prompts.REFUTE_SYSTEM,
+        )
+        objections, dropped = _objections(plan, reply)
+        standing = [*checks, *objections]
+        emit(
+            "review",
+            attempt=attempt,
+            findings=[f.model_dump(mode="json") for f in standing],
+            dropped=dropped,
+        )
+        # Warnings are worth one more try, but only errors keep the circuit from going on.
+        serious = [f for f in standing if f.severity == Severity.error]
+        useful = [f for f in standing if f.severity == Severity.warning]
+        if not serious and (attempt > 1 or not useful):
+            break
+        notes = [f"{f.severity}: {f.title}. {f.detail}"[:700] for f in [*serious, *useful]]
+        notes.append(
+            "Fix each point that is right. If a point is wrong, keep the circuit and say why in "
+            "notes."
+        )
+    return plan, [*standing, *facts.gaps]
+
+
+class _Facts:
+    """Datasheet facts for the chosen chips, read again only when the parts change."""
+
+    def __init__(self, caller: Caller, toolkit: Toolkit, cache: Path, emit) -> None:
+        self._caller, self._toolkit, self._cache, self._emit = caller, toolkit, cache, emit
+        self._known: list | None = None
+        self.gaps: list[Finding] = []
+
+    async def add(self, plan: Plan) -> Plan:
+        chips = [(p.ref, p.value, p.source, p.datasheet) for p in plan.parts]
+        if chips == self._known:
+            return plan
+        self._emit("step_started", step="facts")
+        # Datasheets the user adds are looked for beside this path.
+        design = netlist_design(plan).model_copy(update={"source": str(self._cache / "author")})
+        self._cache.mkdir(parents=True, exist_ok=True)
+        found = await self._toolkit.gather_facts(
+            design, Metered(self._caller, "facts"), self._cache
+        )
+        notes = self._toolkit.facts_notes(design, found, self._cache)
+        self.gaps = [
+            finding(
+                "author.no-facts", "Not checked against a datasheet", note, Severity.info,
+                key=str(n), is_gap=True,
+            )
+            for n, note in enumerate(notes)
+        ]  # fmt: skip
+        self._emit(
+            "facts",
+            parts=[
+                {"ref": ref, "mpn": f.mpn, "source": f.source, "pins": len(f.pins),
+                 "limits": len(f.limits), "requirements": len(f.requirements)}
+                for ref, f in found.items()
+            ],
+            missing=notes,
+        )  # fmt: skip
+        self._known = chips
+        return plan.model_copy(update={"facts": found})
+
+
+MAX_FACTS = 45
+
+
+def facts_data(plan: Plan) -> dict:
+    """Cited limits and needs of each chip, as plain data for a prompt."""
+    out = {}
+    for ref, facts in plan.facts.items():
+        part = plan.part(ref)
+        if part is None:
+            continue
+
+        def at(number: str | None, part=part) -> str:
+            return f"{part.ref}.{part.label(number)}: " if number in part.numbers else ""
+
+        limits = []
+        for x in facts.limits[:MAX_FACTS]:
+            ends = {"min": x.min, "typ": x.typ, "max": x.max}
+            shown = ", ".join(f"{k} {v:g}" for k, v in ends.items() if v is not None)
+            quote = f" [{x.cite.quote[:160]}]" if x.cite else ""
+            limits.append(f"{at(x.pin)}{x.parameter[:80]}: {shown} {x.unit} ({x.kind}){quote}")
+        needs = [f"{at(p.number)}{p.requirement[:300]}" for p in facts.requirements[:MAX_FACTS]]
+        out[ref] = {"limits": limits, "requirements": needs}
+    return out
+
+
+async def _netlist(
+    caller: Caller,
+    toolkit: Toolkit,
+    machine: Machine,
+    text: str,
+    asked: dict,
+    plan: Plan,
+    notes: list[str],
+    previous: NetlistReply | None,
+    facts: _Facts,
+) -> tuple[Plan, NetlistReply]:
+    points = list(notes)
+    if previous:
+        points.insert(0, "Your last netlist: " + json.dumps(previous.model_dump()["nets"]))
+    for _ in range(3):
+        plan = await facts.add(plan)
+        current = plan
+
+        def check(reply: NetlistReply, current=current) -> list[str]:
+            taken = {p.ref for p in current.parts}
+            errors = _bad_refs(reply.add_parts, taken)
+            errors += [f"remove_parts: no part {r!r}" for r in reply.remove_parts if r not in taken]
+            if errors or reply.add_parts or reply.remove_parts:
+                return errors
+            return apply_netlist(current, reply)[1]
+
+        reply = await caller.ask(
+            "netlist",
+            prompts.netlist(text, asked, describe(plan, nets=False), points, facts_data(plan)),
+            NetlistReply,
+            check,
+        )
+        if not reply.add_parts and not reply.remove_parts:
+            return apply_netlist(plan, reply)[0], reply
+        added = (
+            await choose_parts(caller, toolkit, machine, reply.add_parts) if reply.add_parts else []
+        )
+        values = {v.ref: v.value for v in reply.values}
+        kept = [
+            p.model_copy(update={"value": values.get(p.ref, p.value)})
+            for p in plan.parts
+            if p.ref not in reply.remove_parts
+        ]
+        if not kept + added:
+            raise AuthorStop("author.netlist", "The netlist step removed every part")
+        plan = plan.model_copy(update={"parts": kept + added})
+        points.append(
+            f"The parts list now has your changes (added: {[p.ref for p in added]}, removed: "
+            f"{reply.remove_parts}). Your last netlist: {json.dumps(reply.model_dump()['nets'])}. "
+            "Send the complete netlist with add_parts and remove_parts empty."
+        )
+    raise AuthorStop("author.netlist", "The netlist step kept changing the parts list")

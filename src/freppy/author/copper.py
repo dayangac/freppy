@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Callable
+
+from ..models import Design, Finding, Location
+from .errors import finding
+from .plan import Plan
+
+Pairs = Callable[[Design, float], tuple[list, list[tuple[int, int, float]]]]
+TOUCH = 1e-9
+
+
+def islands(design: Design, pairs: Pairs) -> list[list]:
+    """Groups of touching copper, found without looking at any net label."""
+    shapes, close = pairs(design, 0.0)
+    parent = list(range(len(shapes)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for a, b, gap in close:
+        if gap <= TOUCH and "hole" not in (shapes[a].kind, shapes[b].kind):
+            parent[find(a)] = find(b)
+    found = defaultdict(list)
+    for i, shape in enumerate(shapes):
+        if shape.kind != "hole":
+            found[find(i)].append(shape)
+    return list(found.values())
+
+
+def compare(plan: Plan, design: Design, pairs: Pairs) -> list[Finding]:
+    """Differences between the copper as drawn and the netlist as declared."""
+    if design.board is None:
+        return [finding("author.no-board", "There is no board to compare with the netlist")]
+    owner = plan.net_of()
+    found: list[Finding] = []
+    where: dict[tuple[str, str], set[int]] = defaultdict(set)
+    for n, island in enumerate(islands(design, pairs)):
+        pins = {(s.ref, s.pin) for s in island if s.kind == "pad" and s.pin}
+        for pin in pins:
+            where[pin].add(n)
+        nets = sorted({owner[p] for p in pins if p in owner})
+        loose = sorted(p for p in pins if p not in owner)
+        spots = [Location(ref=r, pin=p, net=owner.get((r, p))) for r, p in sorted(pins)][:20]
+        if len(nets) > 1:
+            found.append(
+                finding(
+                    "author.copper-short",
+                    f"Copper joins {' and '.join(nets)}",
+                    f"One piece of copper touches {_names(pins)}.",
+                    key="-".join(nets),
+                    locations=spots,
+                )
+            )
+        if loose and len(pins) > 1:
+            found.append(
+                finding(
+                    "author.copper-extra",
+                    f"Copper joins a pin the netlist leaves open: {_names(loose)}",
+                    f"One piece of copper touches {_names(pins)}.",
+                    key=_names(loose),
+                    locations=spots,
+                )
+            )
+    for net, pins in sorted(plan.nets.items()):
+        absent = [p for p in pins if p not in where]
+        if absent:
+            found.append(
+                finding(
+                    "author.missing-pad",
+                    f"{net} names pins with no pad on the board: {_names(absent)}",
+                    key=net,
+                )
+            )
+        groups = sorted({n for p in pins for n in where.get(p, ())})
+        if len(groups) > 1:
+            text = "; ".join(_names(p for p in pins if g in where.get(p, ())) for g in groups[:8])
+            found.append(
+                finding(
+                    "author.copper-open",
+                    f"{net} is in {len(groups)} separate pieces of copper",
+                    f"These groups are not joined: {text}.",
+                    key=net,
+                    locations=[Location(ref=r, pin=p, net=net) for r, p in pins][:20],
+                )
+            )
+    return found
+
+
+def _names(pins) -> str:
+    return ", ".join(f"{r}.{p}" for r, p in sorted(pins)[:12])

@@ -1,0 +1,72 @@
+# Author events
+
+`build(..., on_event=fn)` calls the plain function `fn(dict)` on the event loop thread, in order, never from another thread. Every event has `type`, `seq` (1, 2, 3, ...) and `t` (seconds since the build began). A listener that raises is logged and ignored.
+
+All values are JSON-ready. Text that came from the model or a library (`title`, `value`, `errors`, ...) is untrusted: escape it before showing it.
+
+| type | fields | when |
+|---|---|---|
+| `build_started` | `machine`, `candidates`, `seed` | once, first |
+| `step_started` | `step`: `spec`, `parts`, `netlist`, `layout` or `search`; `round` for the last two; `count` for `search` | a step begins; the next `step_started` or `build_finished` ends it |
+| `model_started` | `step` | a model call begins; `step` can also be `refute` |
+| `model_finished` | `step`, `seconds`, `usage` (`Usage`), `error` or null | a model call ends |
+| `retry` | `step`, `attempt`, `errors: [str]` | a reply was rejected; the errors go back to the model |
+| `requirements` | `title`, `requirements`, `assumptions`, `questions`, `impossible`, `placement` (demands about where parts sit), `width`, `height` (0 = free) | the description was read |
+| `parts` | `parts: [{ref, value, role, footprint, pads, warnings}]` | library parts were chosen |
+| `netlist` | `attempt`, `parts: [{ref, value, footprint, pins: {number: name}}]`, `nets: {name: [pin]}`, `not_connected: [pin]` | every pin name was resolved |
+| `review` | `attempt`, `findings: [Finding]`, `dropped` | circuit checks and the independent reviewer ran; `dropped` counts objections that named nothing real |
+| `ideas` | `ideas: [{name, rationale, rules, width, height}]` | layouts to explore; `baseline` is made without the model |
+| `layout_fallback` | `reason` | the layout call failed, so only `baseline` is used |
+| `candidate` | see below | a variant was placed, routed and checked |
+| `generation` | `generation`, `tried`, `left`, `legal`, `best` (id or null), `score` | a batch of the search ended |
+| `search_finished` | `reason`, `tried`, `legal` | the search ended |
+| `repair` | `round`, `failures: [str]` | nothing was legal; the failures go into the next layout request, if a round is left |
+| `ranking` | `best` (id or null), `candidates: [{id, legal, score, lost_because}]`, best first | the final order of every candidate tried |
+| `build_finished` | `legal`, `best`, `score`, `reasons: [str]`, `usage` | once, last, unless cancelled |
+| `build_cancelled` | `usage` | last, when the task was cancelled |
+
+`search_finished.reason`: `legal` (first legal board, when `candidates=1`), `count` (all tried), `levelled` (the best score stopped rising), `stuck` (nothing legal and no longer getting closer), `crashed` (every candidate hit an internal error), `stopped` (the `stop` callback).
+
+## `candidate`
+
+```json
+{"type": "candidate", "id": "c0007", "parent": "c0002", "generation": 0, "note": "left header", "step": "done",
+ "variant": {"idea": 0, "seed": 81, "slack": 1.0, "spacing": 0.25, "width": 30, "height": 20,
+             "rotations": {"R1": 90}, "bottom": ["C1"]},
+ "legal": true, "score": 63.2,
+ "metrics": {"wire_mm": 36.1, "vias": 0, "area_mm2": 600, "slack": 1, "decoupling_mm": 2.4, "unrouted": 0},
+ "lost_because": "", "errors": [], "leads": true}
+```
+
+- Ids restart as `r1c0000` in a repair round. `parent` is null for a first-generation layout.
+- `step` is how far it got: `program`, `place`, `route`, `check`, or `done` for a legal board.
+- `lost_because` is one plain sentence. It is set at once for an illegal candidate. A legal one gets its reason in `ranking`, when the winner is known; the winner's stays empty.
+- `leads` is true when this candidate beats every earlier one. It can be overtaken: `ranking.best` names the winner.
+- `note` is the name of the layout idea, plus any machine limit the maker does not publish.
+- The design is never in an event. Take it from `on_candidate`, or from the list that `build` returns, which holds every candidate by the same id.
+- Candidates of one batch arrive in the order they finish, which can differ between runs. Ids, scores and the returned list do not.
+- An illegal candidate has `score: null`. If placement failed, `metrics` holds only `placement_off_mm`.
+- `legal` here covers geometry and code checks. If the reviewer's objections still stand, or a placement demand could not be applied, the returned candidates are illegal even though these events said legal; `ranking` and `build_finished` are the final word.
+
+## `on_candidate`
+
+`build(..., on_candidate=fn)` calls the plain function `fn(Candidate)` with the full candidate, design included, just before its `candidate` event, on the same thread and in the same order. If it raises, that is logged and ignored.
+
+- It is called directly, so it holds up the event loop: keep it short, and hand slow work such as disk writes to a queue or thread.
+- Treat the object as read-only. It is the one the search ranks and `build` returns.
+- It is not final. `ranking` can still set `lost_because` and make the candidate illegal, and those changes appear on this same object.
+- `design` is null when the variant failed before anything was placed. Id `none`, returned when a build stops early, has no event and no call.
+
+## Score
+
+0 to 100, higher is better, legal boards only: `100 * sum(weight * term)`, each term in 0..1.
+
+| term | weight | value |
+|---|---|---|
+| wire | 0.30 | `c / (c + track_mm / 8)`, `c` = pin-to-pin links the netlist needs |
+| vias | 0.15 | `c / (c + 2 * vias)` |
+| area | 0.20 | `min(1, 2 * courtyard_area / board_area)` |
+| slack | 0.15 | smallest ratio of drawn size to machine limit, minus 1, held to 0..1; covers gaps between parts and tracks, tracks and vias to the board edge, and track width. A limit the maker does not publish is left out |
+| decoupling | 0.20 | `2 / (2 + mm)`, `mm` = mean centre distance from each supply pin to the nearest capacitor pad on its net; 1 when there is none |
+
+The score compares boards made from one description. It says nothing about whether the circuit is right.
