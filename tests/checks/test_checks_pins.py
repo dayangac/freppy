@@ -35,7 +35,9 @@ def test_unconnected_pin_and_foreign_numbering_are_quiet():
 
 
 def test_exposed_pad_without_pin_is_only_a_warning():
-    (found,) = board(["1", "2", "3", "4"]).run("pin-pad-mismatch")
+    b = board(["1", "2", "3", "4"])
+    b.pads[-1].width = b.pads[-1].height = 3
+    (found,) = b.run("pin-pad-mismatch")
     assert found.severity == "warning"
     assert found.confidence < 0.7
 
@@ -176,3 +178,52 @@ def test_default_pull_wordings_from_repeated_real_runs(text):
     b = Builder().part("U1", "A", {"1 X": None, "2 GND": "GND"})
     sheet = table(pin("1", "X", requirement=text))
     assert b.run("required-level-floating", {"U1": sheet}) == []
+
+
+def chip_on(pads, count=8, kind="U1", names=None, **kw):
+    pins = {f"{n} {(names or {}).get(n, f'IO{n}')}": f"N{n}" for n in range(1, count + 1)}
+    b = Builder().part(kind, "CHIP", pins, **kw)
+    for n, size in pads.items():
+        b.pad(kind, str(n), n, size=size)
+    return b
+
+
+def test_hidden_no_connect_pins_are_not_reported():
+    b = chip_on({n: 1 for n in range(1, 9)})
+    b.parts[0].pins = [p for p in b.parts[0].pins if p.number not in {"1", "5"}]
+    assert b.run("pin-pad-mismatch") == []
+
+
+def test_one_small_pad_past_the_last_pin_is_an_omitted_pin():
+    assert chip_on({n: 1 for n in range(1, 10)}).run("pin-pad-mismatch") == []
+
+
+def test_footprint_with_more_pins_than_the_symbol():
+    (found,) = chip_on({n: 1 for n in range(1, 13)}).run("pin-pad-mismatch")
+    assert "9, 10, 11, 12" in found.title
+    assert "package" in found.detail
+    assert found.severity == "warning"
+
+
+def test_exposed_pad_wired_on_the_board_only():
+    b = chip_on({n: 1 for n in range(1, 9)} | {9: 3})
+    assert len(b.run("pin-pad-mismatch")) == 1
+    b.pads[-1].net = "GND"
+    assert b.run("pin-pad-mismatch") == []
+
+
+def test_same_part_used_often_gives_one_finding():
+    b = chip_on({n: 1 for n in range(1, 9)} | {9: 3}, footprint="QFN")
+    b.part("U2", "CHIP", {f"{n} IO{n}": f"M{n}" for n in range(1, 9)}, footprint="QFN")
+    for n in range(1, 10):
+        b.pad("U2", str(n), n, size=3 if n == 9 else 1)
+    (found,) = b.run("pin-pad-mismatch")
+    assert {x.ref for x in found.locations} == {"U1", "U2"}
+
+
+def test_shell_pins_that_share_one_pad_number():
+    pins = {f"{n} CAGE": "GND" for n in range(1, 5)}
+    b = Builder().part("Cage1", "SFP", pins).two("C1", "1u", "GND", "+5V").pad("Cage1", "2", 0)
+    assert b.run("pin-pad-mismatch") == []
+    b = Builder().part("U1", "CHIP", pins).two("C1", "1u", "GND", "+5V").pad("U1", "2", 0)
+    assert len(b.run("pin-pad-mismatch")) == 1

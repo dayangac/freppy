@@ -130,3 +130,12 @@ def test_reversed_led_across_the_supply_also_gets_a_resistor():
     # Pull-ups elsewhere on the rail do not limit this LED.
     b.two("R1", "10k", "+3V3", "SDA").part("U1", "X", {"1 IO": "SDA"})
     repair(b, b.run("polarity-reversed")[0])
+
+
+def test_rail_too_low_to_overload_an_led():
+    # 1.8 V barely reaches the forward voltage of any visible LED.
+    assert led("+1V8", "GND").run("led-no-resistor") == []
+    linked = led("A", "GND", "Yellow").two("R1", "0R", "+1V8", "A")
+    assert linked.run("led-no-resistor") == []
+    linked.parts[-1].pins[0].net = "+3V3"
+    assert len(linked.run("led-no-resistor")) == 1

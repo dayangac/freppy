@@ -184,3 +184,20 @@ def test_paste_apertures_are_not_pads():
     assert b.run("decoupling-far") == []
     b.pads[-1].layers = ["F.Paste"]
     assert len(b.run("decoupling-far")) == 1
+
+
+def test_through_hole_chips_allow_a_longer_distance():
+    def dip(distance):
+        b = placed(distance)
+        b.pads[0].drill = 0.8
+        return b.run("decoupling-far")
+
+    assert dip(20) == []
+    assert len(dip(40)) == 1
+
+
+def test_memory_module_sockets_carry_their_own_capacitors():
+    for footprint in ("footprints:sim72", "Socket:SODIMM-200"):
+        b = placed(40)
+        b.parts[0].footprint = footprint
+        assert b.run("decoupling-far") == []

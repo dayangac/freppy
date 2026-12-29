@@ -303,6 +303,7 @@ class RunConfig(Model):
     concurrency: int = 3
     repair: bool = True
     require_approval: bool = True
+    deep: bool = False
 
 
 class EventType(StrEnum):
@@ -329,7 +330,18 @@ class Event(Model):
     data: dict[str, Any] = {}
 
 
+class StageResult(Model):
+    """`added` and `changed` are finding ids; `changed` means status, severity or verdict."""
+
+    usage: Usage = Usage()
+    seconds: float = 0
+    added: list[str] = []
+    changed: list[str] = []
+
+
 class Run(Model):
+    """`unchecked_parts` leaves out passives, connectors and mechanical parts."""
+
     id: str
     design_path: str
     config: RunConfig
@@ -340,6 +352,8 @@ class Run(Model):
     findings: list[Finding] = []
     faults: list[list[str]] = []
     not_checked: list[str] = []
+    unchecked_parts: list[str] = []
+    results: dict[StageName, StageResult] = {}
     repairs: list[RepairAttempt] = []
     usage: Usage = Usage()
     needs_repairs: bool = False

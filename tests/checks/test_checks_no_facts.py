@@ -40,6 +40,23 @@ def test_can_wired_right_with_wrong_symbol_types():
     assert b.run("serial-reversed") == []
 
 
+def as_printed(b, swapped):
+    """KiCad prints the chosen alternate as the pin name, and some names carry a note."""
+    b = mcu(b, PB8="CRX", PB9="CTX")
+    rx, tx = (next(p for p in b.parts[0].pins if p.name == name) for name in ("PB8", "PB9"))
+    rx.name, tx.name = "FDCAN1_RX (PA11)", "FDCAN1_TX"
+    rx.alternates[0] = "FDCAN1_RX (PA11)"
+    b.parts[0].pins[0].name = "~{RESET}"
+    return can(b, "CRX", "CTX") if swapped else can(b, "CTX", "CRX")
+
+
+def test_chosen_alternates_and_notes_in_pin_names():
+    (found,) = as_printed(Builder(), swapped=True).run("serial-reversed")
+    assert {x.pin for x in found.locations if x.ref == "U1"} == {"4", "5"}
+    wired = as_printed(Builder(), swapped=False)
+    assert wired.run("serial-reversed") == wired.run("pin-lacks-function") == []
+
+
 def test_two_swapped_channels_are_one_finding():
     b = mcu(Builder(), PB8="R1", PB9="T1", PC5="R2", PC4="T2")
     pins = {
