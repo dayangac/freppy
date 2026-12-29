@@ -7,6 +7,7 @@ import author_fakes as f
 import pytest
 
 from freppy.author import build
+from freppy.author.edge import size_of, with_edge
 from freppy.author.errors import finding
 from freppy.author.explore import Variant
 from freppy.author.heat import heat, heat_findings, missing_loads
@@ -27,6 +28,7 @@ from freppy.models import (
     Board,
     Cite,
     Limit,
+    Outline,
     Pad,
     PartFacts,
     PartShape,
@@ -191,14 +193,14 @@ async def test_a_limit_called_exact_is_sent_back_and_the_board_shrinks():
     worker = FakeWorker(f.replies(spec=[f.SPEC, limited]))
     found, events = await go(worker, LIMITED, candidates=48)
     assert "gives this size as a limit" in retries(events)[0][0]
-    boxes = [c.design.board.outline[0][2] for c in found]
+    boxes = [size_of(c.design.board.outline[0]) for c in found]
     assert all(w <= 30 and h <= 20 for w, h in boxes)
     assert found[0].metrics["area_mm2"] < 500
 
 
 async def test_an_exact_size_stays():
     found, _ = await go(FakeWorker(f.replies()), candidates=16)
-    assert {c.design.board.outline[0][2] for c in found} == {(30, 20)}
+    assert {size_of(c.design.board.outline[0]) for c in found} == {(30, 20)}
 
 
 def two_pads(pitch, drill=None, **more):
@@ -344,7 +346,8 @@ def test_the_mouth_ends_up_at_the_board_edge(side, edge, back):
 
     line = {"left": -3, "right": 8, "top": -3, "bottom": 3}[side]
     part = two_pads(5, ref="J1", reach=4, mouth=Mouth(side=side, line=line, how=""))
-    plan = Plan(title="t", parts=[part], width=30, height=30)
+    square = Outline(shape="rect", width=30, height=30, corner=0)
+    plan = with_edge(Plan(title="t", parts=[part]), square)
     rules = [Rule(kind="edge", items=["J1"], edge=edge)]
     rules += [Rule(kind="bottom", items=["J1"])] if back else []
     data = program_data(plan, Idea(name="i", rationale="", rules=rules),

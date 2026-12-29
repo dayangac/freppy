@@ -58,6 +58,12 @@ class SpecReply(Model):
     pours: Literal["wanted", "not wanted", "unstated"] = Field(
         "unstated", description="What the description says about copper pours or ground planes"
     )
+    round: bool = Field(
+        False, description="The description asks for a round board; width is its diameter"
+    )
+    layers: Literal[0, 1, 2, 4] = Field(
+        0, description="Copper layers the description asks for, 0 if it does not say"
+    )
     parts: list[PartNeed] = Field(max_length=60)
 
 
@@ -98,7 +104,7 @@ class NetlistReply(Model):
     )
     values: list[ValueReply] = Field(max_length=60, description="Values to change")
     currents: list[RailCurrent] = Field(
-        default_factory=list, max_length=20, description="One entry per supply net"
+        default_factory=list, max_length=20, description="One entry per supply net and per net with 0.5 A or more"
     )
     add_parts: list[PartNeed] = Field(max_length=20, description="Parts the circuit still needs")
     remove_parts: list[Ref] = Field(max_length=20)

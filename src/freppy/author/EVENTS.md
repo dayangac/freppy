@@ -6,12 +6,13 @@ All values are JSON-ready. Text that came from the model or a library (`title`, 
 
 | type | fields | when |
 |---|---|---|
-| `build_started` | `machine`, `candidates`, `seed` | once, first |
+| `build_started` | `machine` (as asked for), `candidates`, `seed` | once, first |
 | `step_started` | `step`: `spec`, `parts`, `netlist`, `facts`, `layout` or `search`; `round` for the last two; `count` for `search` | a step begins; the next `step_started` or `build_finished` ends it. `facts` runs inside `netlist` and ends with the `facts` event |
 | `model_started` | `step` | a model call begins; `step` can also be `refute`. Calls of step `facts` overlap |
 | `model_finished` | `step`, `seconds`, `usage` (`Usage`), `error` or null | a model call ends |
 | `retry` | `step`, `attempt`, `errors: [str]` | a reply was rejected; the errors go back to the model |
 | `requirements` | `title`, `requirements`, `assumptions`, `questions`, `impossible`, `placement` (demands about where parts sit), `functional` (placement assumed from what the board does), `width`, `height` (0 = free), `size_is` (`exact` or `at most`), `pours` (`wanted`, `not wanted` or `unstated`) | the description was read |
+| `board` | `outline` (`Outline`), `layers`, `machine` (the rules used, which can be another profile of the same maker), `width`, `height` (0 = free), `size_limit` (they are an upper limit) | the edge and layer count are settled |
 | `parts` | `parts: [{ref, value, role, footprint, pads, warnings}]` | library parts were chosen |
 | `facts` | `parts: [{ref, mpn, source, pins, limits, requirements}]` (the last three are counts), `missing: [str]` | datasheets of the chosen chips were read; again when parts change |
 | `netlist` | `attempt`, `parts: [{ref, value, footprint, pins: {number: name}}]`, `nets: {name: [pin]}`, `not_connected: [pin]` | every pin name was resolved |
@@ -49,6 +50,14 @@ All values are JSON-ready. Text that came from the model or a library (`title`, 
 - `metrics` describe the routed board before the ground pour, so vias that only join ground areas are not counted. `tab_copper` (0 to 1) is there only when a chip needs copper on its tab: the share it got.
 - An illegal candidate has `score: null`. If placement failed, `metrics` holds only `placement_off_mm`.
 - `legal` here covers geometry and code checks. If the reviewer's objections still stand, or a placement demand could not be applied, the returned candidates are illegal even though these events said legal; `ranking` and `build_finished` are the final word.
+
+## `relayout`
+
+The same events, without `requirements`, `parts`, `facts`, `netlist`, `review` and every `model_*` event: `build_started`, `board`, `step_started` (`layout`), `ideas`, then the search. `usage` is all zeros.
+
+## `on_plan`
+
+`build(..., on_plan=fn)` calls the plain function `fn(dict)` with the JSON that `relayout` needs, just after the `ideas` event, and again if a repair round makes new ideas: keep the last one. It holds the circuit with its footprints and datasheet facts, the layout ideas with the placement demands in them, the findings to carry along, the edge and the layer count. `relayout` reads it as untrusted and raises `ValueError` when it is not such a plan.
 
 ## `on_candidate`
 

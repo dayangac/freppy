@@ -5,18 +5,23 @@ import logging
 from ..checks.names import is_ground
 from ..models import Candidate, Design, Finding, Machine, Model, Severity
 from . import copper
+from .ampacity import route_wide, thin_copper, widths_for
+from .edge import fit, nearest_pad, slide
 from .errors import finding
-from .labels import label
+from .labels import label, under_parts
 from .plan import Plan
+from .planes import add_planes, set_planes, split_planes
 from .pour import pour
 from .schemas import Idea
 from .score import measure, score, unpublished
 from .tabs import Tab, shares, tab_findings
-from .toolkit import Toolkit, Variant, realise
+from .toolkit import Toolkit, Variant, edge_room, facing_edges, realise
 
 log = logging.getLogger(__name__)
 
 ROUTE_SECONDS = 30
+# Finding wire links takes longer, and a busy machine must not make a board look impossible.
+ONE_LAYER_SECONDS = 120
 
 
 class Job(Model):
@@ -80,6 +85,10 @@ def _evaluate(
         ] or [finding("author.placement", "No legal placement", str(e))]
         done.design = realise(plan, result.design)
         return _lost(done, known)
+    hugs = plan.outline.shape == "fit"
+    facing = facing_edges(plan, idea, job.variant, machine) if hugs else {}
+    if hugs:
+        solved = slide(solved, facing, plan.outline.margin)
     placed = realise(plan, solved)
     # Copper that is not connected yet is normal before routing; anything else is not.
     early = [f for f in errors_in(toolkit.machine_check(placed, machine))]
@@ -88,11 +97,34 @@ def _evaluate(
         return _lost(done, known)
     done.step = "route"
 
-    routed = toolkit.route(placed, machine, seed=job.variant.seed, timeout=ROUTE_SECONDS)
+    limits = machine
+    if hugs:
+        # Tracks keep the margin too, unless a pad already sits nearer to the edge.
+        near = min(plan.outline.margin, nearest_pad(placed))
+        limits = machine.model_copy(update={"edge_clearance": max(edge_room(machine), near)})
+    options: dict = {"seed": job.variant.seed, "timeout": ROUTE_SECONDS}
+    joined: set[str] = set()
+    if machine.max_layers == 1:
+        options |= {"jumpers": True, "timeout": ONE_LAYER_SECONDS}
+    if machine.max_layers >= 4:
+        placed, joined = add_planes(plan, placed, limits, widths_for(plan, machine))
+    placed, narrow = route_wide(plan, placed, limits, toolkit, joined, **options)
+    if joined:
+        options["nets"] = [n for n in plan.nets if n not in joined]
+    routed = toolkit.route(placed, limits, **options)
     design = routed.design
+    if hugs:
+        fixed = any(r.kind == "fixed" for r in idea.rules)
+        design = fit(plan, design, facing, edge_room(machine), ("left", "top") if fixed else ())
+    if machine.max_layers >= 4:
+        design = set_planes(design)
     done.design = design
     found = [
-        *routed.findings,
+        # The planes are filled at the end, so tracks that cut them now mean nothing.
+        *(f for f in routed.findings if f.rule != "route.refill"),
+        *split_planes(design, machine),
+        *under_parts(plan, design),
+        *narrow,
         *judge(plan, design, machine, toolkit),
         *toolkit.circuit_check(design, plan.facts),
     ]
@@ -110,7 +142,10 @@ def _evaluate(
     design, tabs = _poured(plan, design, machine, toolkit)
     if (share := shares(tabs)) is not None:
         done.metrics["tab_copper"] = share
-    done.findings += tab_findings(tabs)
+    done.findings += tab_findings(tabs) + thin_copper(plan, design, machine, toolkit)
+    if errors_in(done.findings):
+        done.design, done.legal = design, False
+        return _lost(done, [])
     if plan.pours == "wanted" and not any(is_ground(z.net or "") for z in design.board.zones):
         done.findings.append(
             finding(

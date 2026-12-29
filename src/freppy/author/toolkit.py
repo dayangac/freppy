@@ -9,7 +9,8 @@ from typing import Any
 from pydantic import Field
 
 from ..models import Design, Finding, Machine, Model, Pad, PartFacts, Placement
-from .plan import Plan, PlanPart, box, design_part, netlist_design, resolve_pin
+from .edge import depth, loop_of
+from .plan import Plan, PlanPart, box, design_part, leaded, netlist_design, resolve_pin
 from .schemas import Idea
 
 
@@ -47,6 +48,13 @@ def _field_check(design: Design, machine: Machine) -> list[Finding]:
     # With no published limit this still finds copper that crosses the outline.
     edge = machine.edge_clearance or 0.0
     return frep.check_field(frep.from_design(design), gap_limit(machine), edge)
+
+
+def _unjoined(design: Design, machine: Machine) -> list[str]:
+    """Nets that the copper as filled leaves in pieces."""
+    from ..route.verify import verify
+
+    return sorted({name for name, *_ in verify(design, machine, None, [])[1]})
 
 
 def _edge_gaps(design: Design) -> list[float]:
@@ -103,6 +111,7 @@ class Toolkit:
     find_mouth: Callable[..., Any] = field(default=_Late("freppy.author.mouth", "find_mouth"))
     silkscreen: Callable[..., list] = field(default=_Late("freppy.export", "silkscreen"))
     fill: Callable[..., Design] = field(default=_Late("freppy.author.filled", "fill"))
+    unjoined: Callable[..., list[str]] = _unjoined
     pairs: Callable[..., Any] = _pairs
     edge_gaps: Callable[..., list[float]] = _edge_gaps
 
@@ -163,6 +172,24 @@ def _facing(part: PlanPart, idea: Idea, variant: Variant, back: bool) -> tuple[s
     return edge, float((_TURNS.index(edge) - _TURNS.index(side)) % 4 * 90)
 
 
+def on_back(plan: Plan, idea: Idea, variant: Variant, machine: Machine) -> set[str]:
+    """The parts that go on the far side of the board."""
+    if machine.max_layers > 1:
+        return set(variant.bottom) | {i for r in idea.rules if r.kind == "bottom" for i in r.items}
+    # On one copper layer the leads of a through-hole part are soldered where the tracks are.
+    if not machine.plated_holes and any(not leaded(p) for p in plan.parts):
+        return {p.ref for p in plan.parts if leaded(p)}
+    return set()
+
+
+def facing_edges(plan: Plan, idea: Idea, variant: Variant, machine: Machine) -> dict[str, str]:
+    """The board edge that each sideways connector faces in this variant."""
+    back = on_back(plan, idea, variant, machine)
+    found = {p.ref: _facing(p, idea, variant, p.ref in back) for p in plan.parts}
+    fixed = {i for r in idea.rules if r.kind == "fixed" for i in r.items}
+    return {ref: f[0] for ref, f in found.items() if f and ref not in fixed}
+
+
 def _cut(outline: list, part: PlanPart, cx: float, cy: float) -> list:
     """The outline without what hangs over the board edge in front of a connector's mouth."""
     side, line = part.mouth.side, part.mouth.line
@@ -176,9 +203,10 @@ def _cut(outline: list, part: PlanPart, cx: float, cy: float) -> list:
 
 def program_data(plan: Plan, idea: Idea, variant: Variant, machine: Machine) -> dict:
     """The BoardProgram for one variant. Part origins are moved to their body centres."""
-    parts, sides = [], set(variant.bottom)
+    parts, sides = [], on_back(plan, idea, variant, machine)
+    hug = plan.outline.margin if plan.outline.shape == "fit" else 0.0
+    loop = None if plan.outline.shape == "fit" else loop_of(plan.outline)
     constraints: list[dict] = []
-    sides |= {i for r in idea.rules if r.kind == "bottom" for i in r.items}
     facing = {
         p.ref: f for p in plan.parts if (f := _facing(p, idea, variant, p.ref in sides))
     }
@@ -210,6 +238,15 @@ def program_data(plan: Plan, idea: Idea, variant: Variant, machine: Machine) -> 
                 "rotations": [0, 90, 180, 270] if turn is None else [turn],
             }
         )
+    # Parts along one curved edge need room beside each other, not only for themselves.
+    row: dict[str, float] = {}
+    at_edge = {
+        (i, s) for r in idea.rules if r.kind in ("edge", "corner")
+        for i in r.items for s in r.edge.split("-")
+    }  # fmt: skip
+    for part, side in sorted(at_edge) if loop else ():
+        x0, y0, x1, y1 = box(plan.part(part))
+        row[side] = row.get(side, 0) + max(x1 - x0, y1 - y0) + variant.spacing
     for rule in idea.rules:
         scale = 1 if rule.must else variant.slack
         if rule.kind == "near":
@@ -218,11 +255,17 @@ def program_data(plan: Plan, idea: Idea, variant: Variant, machine: Machine) -> 
             constraints.append({"kind": "near", "a": a, "b": b, "within": within})
         elif rule.kind in ("edge", "corner"):
             loose = max(rule.distance, edge_room(machine) + 0.5) * max(scale, 1)
-            constraints += [
-                {"kind": "edge", "part": i, "edge": side,
-                 "within": MOUTH_GAP if facing.get(i, ("",))[0] == side else loose}
-                for i in rule.items for side in rule.edge.split("-")
-            ]  # fmt: skip
+            for i in rule.items:
+                x0, y0, x1, y1 = box(plan.part(i))
+                for side in rule.edge.split("-"):
+                    mouth = facing.get(i, ("",))[0] == side
+                    wide = row[side] if loop and not mouth else max(x1 - x0, y1 - y0)
+                    if mouth:
+                        wide = y1 - y0 if plan.part(i).mouth.side in ("left", "right") else x1 - x0
+                    within = MOUTH_GAP if mouth else loose
+                    # A curved or slanted edge leaves room for the part only further in.
+                    within += depth(loop, side, wide) if loop else 0
+                    constraints.append({"kind": "edge", "part": i, "edge": side, "within": within})
         elif rule.kind in ("row", "column"):
             constraints.append({"kind": "align", "parts": rule.items, "along": rule.kind})
         elif rule.kind == "group":
@@ -239,7 +282,7 @@ def program_data(plan: Plan, idea: Idea, variant: Variant, machine: Machine) -> 
             )  # fmt: skip
         elif rule.kind == "fixed":
             constraints.append(
-                {"kind": "fixed", "part": rule.items[0], "x": rule.x, "y": rule.y,
+                {"kind": "fixed", "part": rule.items[0], "x": rule.x - hug, "y": rule.y - hug,
                  "rotation": variant.rotations.get(rule.items[0], 0)}
             )  # fmt: skip
     constraints += [
@@ -247,12 +290,13 @@ def program_data(plan: Plan, idea: Idea, variant: Variant, machine: Machine) -> 
     ]
     return {
         "name": plan.title or "board",
-        "outline": {"width": variant.width, "height": variant.height},
+        "outline": loop if loop and (len(loop) > 4 or plan.outline.shape != "rect")
+        else {"width": variant.width - 2 * hug, "height": variant.height - 2 * hug},
         "parts": parts,
         "nets": {name: [f"{r}.{p}" for r, p in pins] for name, pins in plan.nets.items()},
         "constraints": constraints,
         "clearance": gap_limit(machine),
-        "edge_clearance": edge_room(machine),
+        "edge_clearance": round(max(0.0, edge_room(machine) - hug), 4),
         "spacing": variant.spacing,
         "seed": variant.seed,
         "starts": 8,

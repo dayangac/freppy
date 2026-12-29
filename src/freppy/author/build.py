@@ -4,7 +4,7 @@ import asyncio
 import logging
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from pathlib import Path
 from typing import Any
 
@@ -12,13 +12,17 @@ from ..checks.names import is_ground, is_power_pin
 from ..engine.cache import user_cache
 from ..export import ExportError
 from ..interfaces import Worker
-from ..models import Candidate, Finding, Machine, Severity
+from ..machine import with_layers
+from ..models import Candidate, Finding, Machine, Outline, Severity, Usage
 from . import prompts
+from .ampacity import thin_copper, unknown_currents
 from .caller import STOPPED, Caller
 from .circuit import choose_parts, read_spec, write_circuit
+from .copper import planes_of
+from .edge import edge_conflict, outline_problem, stated_edge, told, with_edge
 from .errors import AuthorStop, finding
 from .evaluate import errors_in, judge
-from .explore import Pool, Search, default_jobs, explore
+from .explore import Pool, Search, check_workers, default_jobs, explore
 from .plan import (
     Plan,
     box,
@@ -29,6 +33,7 @@ from .plan import (
     size_problem,
     with_demands,
 )
+from .saved import SavedPlan, read_plan
 from .schemas import Idea, LayoutReply, Rule
 from .score import why_worse
 from .toolkit import Toolkit
@@ -56,6 +61,9 @@ async def build(
     stop: Callable[[], bool] = lambda: False,
     toolkit: Toolkit | None = None,
     cache: Path | None = None,
+    outline: Outline | None = None,
+    layers: int | None = None,
+    on_plan: Callable[[dict[str, Any]], None] | None = None,
 ) -> list[Candidate]:
     """Turn a description into boards, best first.
 
@@ -65,91 +73,175 @@ async def build(
     read it, do not change it. Cancelling the task ends model calls and worker processes.
     `stop` is asked before each model call and each batch, and boards built so far are kept.
     Datasheets and facts are kept in `cache`.
+
+    `outline` and `layers` win over the description. `on_plan` gets the JSON for `relayout` as soon
+    as the circuit and its layout ideas stand, and again if new ideas are made.
     """
-    began = time.monotonic()
-    count = 0
-
-    def emit(kind: str, **data) -> None:
-        nonlocal count
-        if on_event is None:
-            return
-        count += 1
-        try:
-            on_event({"type": kind, "seq": count, "t": round(time.monotonic() - began, 3), **data})
-        except Exception:
-            log.exception("on_event failed for %s", kind)
-
-    def share(candidate: Candidate) -> None:
-        if on_candidate is None:
-            return
-        try:
-            on_candidate(candidate)
-        except Exception:
-            log.exception("on_candidate failed for %s", candidate.id)
-
-    if candidates < 1:
-        raise ValueError("candidates must be 1 or more")
-    caller = Caller(
-        worker, emit, max_calls=max_calls, max_cost_usd=max_cost_usd, tries=tries, stop=stop
-    )
     run = _Build(
-        spec, machine, caller, toolkit or Toolkit(), emit, candidates, seed,
-        default_jobs() if jobs is None else jobs, layout_rounds, stop, share,
-        cache or user_cache(),
+        spec, machine, toolkit or Toolkit(), on_event, on_candidate, candidates, seed, jobs,
+        layout_rounds, stop, cache, outline, layers, on_plan,
     )  # fmt: skip
-    emit("build_started", machine=machine.name, candidates=candidates, seed=seed)
-    try:
-        found = await run.go()
-    except AuthorStop as e:
-        reason = finding(e.rule, e.title, e.detail)
-        lost = f"{e.title}: {e.detail}" if e.detail else e.title
-        found = [
-            Candidate(id="none", findings=[reason, *e.findings], note=e.title, lost_because=lost)
-        ]
-    except asyncio.CancelledError:
-        emit("build_cancelled", usage=caller.usage.model_dump())
-        raise
-    emit(
-        "build_finished",
-        legal=sum(c.legal for c in found),
-        best=found[0].id if found[0].legal else None,
-        score=found[0].score,
-        reasons=[] if found[0].legal else [f.title for f in errors_in(found[0].findings)][:5],
-        usage=caller.usage.model_dump(),
+    run.caller = Caller(
+        worker, run.emit, max_calls=max_calls, max_cost_usd=max_cost_usd, tries=tries, stop=stop
     )
-    return found
+    return await run.report(run.go())
+
+
+async def relayout(
+    plan: dict[str, Any],
+    machine: Machine,
+    *,
+    outline: Outline | None = None,
+    layers: int | None = None,
+    candidates: int = 1,
+    on_event: Callable[[dict[str, Any]], None] | None = None,
+    on_candidate: Callable[[Candidate], None] | None = None,
+    seed: int = 0,
+    jobs: int | None = None,
+    stop: Callable[[], bool] = lambda: False,
+    toolkit: Toolkit | None = None,
+    on_plan: Callable[[dict[str, Any]], None] | None = None,
+) -> list[Candidate]:
+    """Place and route a circuit from `on_plan` again, without a model.
+
+    What is left out stays as it was. The events and the result are those of `build`, from the
+    `layout` step on. Raises ValueError if `plan` is not a plan that `on_plan` could have given.
+    """
+    saved = read_plan(plan, machine)
+    run = _Build(
+        "", machine, toolkit or Toolkit(), on_event, on_candidate, candidates, seed, jobs, 1, stop,
+        None, outline or saved.outline, layers or saved.layers, on_plan,
+    )  # fmt: skip
+    return await run.report(run.again(saved))
 
 
 class _Build:
     def __init__(
-        self, text, machine, caller, toolkit, emit, candidates, seed, jobs, rounds, stop, share, cache
-    ) -> None:
+        self, text, machine, toolkit, on_event, on_candidate, candidates, seed, jobs, rounds, stop,
+        cache, outline, layers, on_plan,
+    ) -> None:  # fmt: skip
+        if candidates < 1:
+            raise ValueError("candidates must be 1 or more")
         self.text: str = text
         self.machine: Machine = machine
-        self.caller: Caller = caller
+        self.caller: Caller | None = None
         self.toolkit: Toolkit = toolkit
-        self.emit = emit
+        self.on_event, self.on_candidate, self.on_plan = on_event, on_candidate, on_plan
         self.candidates: int = candidates
         self.seed: int = seed
-        self.jobs: int = jobs
+        self.jobs: int = default_jobs() if jobs is None else jobs
         self.rounds: int = rounds
         self.stop = stop
-        self.share = share
-        self.cache: Path = cache
+        self.cache: Path = cache or user_cache()
+        self.outline: Outline | None = outline
+        self.layers: int | None = layers
         self.placement: list[str] = []
         self.functional: list[str] = []
+        self.began, self.count = time.monotonic(), 0
+
+    def emit(self, kind: str, **data) -> None:
+        if self.on_event is None:
+            return
+        self.count += 1
+        t = round(time.monotonic() - self.began, 3)
+        try:
+            self.on_event({"type": kind, "seq": self.count, "t": t, **data})
+        except Exception:
+            log.exception("on_event failed for %s", kind)
+
+    def share(self, candidate: Candidate) -> None:
+        if self.on_candidate is None:
+            return
+        try:
+            self.on_candidate(candidate)
+        except Exception:
+            log.exception("on_candidate failed for %s", candidate.id)
+
+    @property
+    def usage(self) -> dict[str, Any]:
+        return (self.caller.usage if self.caller else Usage()).model_dump()
+
+    async def report(self, work: Coroutine[Any, Any, list[Candidate]]) -> list[Candidate]:
+        """Run the build with its first and last event, and turn a stop into a finding."""
+        self.emit(
+            "build_started", machine=self.machine.name, candidates=self.candidates, seed=self.seed
+        )
+        try:
+            found = await work
+        except AuthorStop as e:
+            reason = finding(e.rule, e.title, e.detail)
+            lost = f"{e.title}: {e.detail}" if e.detail else e.title
+            found = [
+                Candidate(
+                    id="none", findings=[reason, *e.findings], note=e.title, lost_because=lost
+                )
+            ]
+        except asyncio.CancelledError:
+            self.emit("build_cancelled", usage=self.usage)
+            raise
+        self.emit(
+            "build_finished",
+            legal=sum(c.legal for c in found),
+            best=found[0].id if found[0].legal else None,
+            score=found[0].score,
+            reasons=[]
+            if found[0].legal
+            else [f.title for f in errors_in(found[0].findings)][:5],
+            usage=self.usage,
+        )
+        return found
+
+    def _settle(self, plan: Plan, said: int = 0, stated: Outline | None = None) -> Plan:
+        """Fix the edge and the layer count, and say on what they rest."""
+        self.conflicts: list[Finding] = []
+        chosen = self.outline or stated or Outline()
+        if problem := outline_problem(chosen):
+            raise AuthorStop("author.impossible", "This board edge cannot be made", problem)
+        if self.outline and (against := edge_conflict(chosen, stated, plan.limit)):
+            self._conflict("edge", f"The board edge is {told(chosen)} as chosen", against)
+        most = self.machine.max_layers
+        layers = self.layers or said or min(2, most)
+        if self.layers and said and said != self.layers:
+            self._conflict("layers", f"The board has {_layers(layers)} as chosen", _layers(said))
+        self.machine = _chosen(self.machine, layers)
+        plan = with_edge(plan, chosen)
+        self.emit(
+            "board", outline=chosen.model_dump(), layers=layers, machine=self.machine.name,
+            width=plan.width, height=plan.height, size_limit=plan.size_limit,
+        )  # fmt: skip
+        return plan
+
+    def _conflict(self, key: str, chosen: str, stated: str) -> None:
+        text = f"{chosen}; the description says {stated}."
+        self.conflicts.append(
+            finding("author.assumption", text[:160], text, Severity.info, key=f"chosen-{key}")
+        )
+
+    async def again(self, saved: SavedPlan) -> list[Candidate]:
+        plan = self._settle(saved.plan)
+        # What an earlier choice said against the description is not true of this edge.
+        old = [f for f in saved.findings if not f.id.startswith("author.assumption-chosen-")]
+        notes = [*old, *self.conflicts]
+        self._must_fit(plan, notes)
+        if self.jobs:
+            await check_workers()
+        return await self._boards(plan, notes, saved.ideas)
 
     async def go(self) -> list[Candidate]:
         if not self.text.strip():
             raise AuthorStop("author.spec", "The description is empty")
         if len(self.text) > MAX_SPEC:
             raise AuthorStop("author.spec", f"The description is over {MAX_SPEC} characters")
+        if self.jobs:
+            await check_workers()
         plan, notes = await self._circuit()
         return await self._boards(plan, notes)
 
     async def _circuit(self) -> tuple[Plan, list[Finding]]:
         self.emit("step_started", step="spec")
-        spec = await read_spec(self.caller, self.text, self.machine)
+        if self.layers:
+            self.machine = _chosen(self.machine, self.layers)
+        spec = await read_spec(self.caller, self.text, self.machine, open_layers=not self.layers)
         self.emit("requirements", **spec.model_dump(exclude={"parts"}))
         asked = [
             finding("author.question", q[:160], q, Severity.info, key=str(n))
@@ -172,12 +264,12 @@ class _Build:
         plan = Plan(
             title=spec.title,
             parts=[],
-            width=spec.width,
-            height=spec.height,
-            size_fixed=spec.width > 0 and spec.size_is == "exact",
-            size_limit=spec.width > 0 and spec.size_is == "at most",
+            limit=(spec.width, spec.height) if spec.width and spec.size_is == "at most" else None,
             pours=spec.pours,
         )
+        stated = stated_edge(spec.width, spec.height, spec.size_is, spec.round)
+        plan = self._settle(plan, spec.layers, stated)
+        assumed += self.conflicts
         self.emit("step_started", step="parts")
         parts = await choose_parts(self.caller, self.toolkit, self.machine, spec.parts, self.text)
         plan = plan.model_copy(update={"parts": parts})
@@ -276,7 +368,9 @@ class _Build:
         ]
         return [with_demands(i, reply.demands, len(self.placement)) for i in ideas], unmet
 
-    async def _boards(self, plan: Plan, notes: list[Finding]) -> list[Candidate]:
+    async def _boards(
+        self, plan: Plan, notes: list[Finding], known: list[Idea] | None = None
+    ) -> list[Candidate]:
         trouble: list[str] = []
         attempts: list[Candidate] = []
         unmet: list[Finding] = []
@@ -285,13 +379,14 @@ class _Build:
                 break
             self.emit("step_started", step="layout", round=n)
             try:
-                ideas, unmet = await self._ideas(plan, trouble)
+                ideas, unmet = (known, []) if known else await self._ideas(plan, trouble)
             except AuthorStop:
                 # Only a stop gets here, and it keeps the boards of earlier rounds.
                 if not attempts:
                     raise
                 break
             self.emit("ideas", ideas=[i.model_dump() for i in ideas])
+            self._save(plan, ideas, notes + unmet)
             search = Search(plan, ideas, self.machine, self.seed + n, "c" if not n else f"r{n}c")
             pool = Pool(plan, ideas, self.machine, self.toolkit, self.jobs)
             single = self.candidates == 1
@@ -302,6 +397,10 @@ class _Build:
                     search, pool, total, self.emit,
                     first_legal=single, stop=self.stop, share=self.share,
                 )
+            except AuthorStop:
+                if not attempts:
+                    raise
+                break
             finally:
                 pool.close()
             ranked = search.ranked()
@@ -319,10 +418,22 @@ class _Build:
                 break
             trouble = failures(ranked)
             self.emit("repair", round=n + 1, failures=trouble)
-        notes = notes + unmet
+        notes = notes + unmet + unknown_currents(plan)
         if not errors_in(notes):
             await self._fill(plan, attempts)
         return self._finish(plan, sorted(attempts, key=_order), notes)
+
+    def _save(self, plan: Plan, ideas: list[Idea], notes: list[Finding]) -> None:
+        if self.on_plan is None:
+            return
+        saved = SavedPlan(
+            plan=plan, ideas=ideas, findings=notes, outline=plan.outline,
+            layers=self.machine.max_layers,
+        )  # fmt: skip
+        try:
+            self.on_plan(saved.model_dump(mode="json"))
+        except Exception:
+            log.exception("on_plan failed")
 
     async def _fill(self, plan: Plan, found: list[Candidate]) -> None:
         """Fill the copper areas of the best board and check it again, until one passes."""
@@ -340,6 +451,12 @@ class _Build:
                 )  # fmt: skip
                 return
             faults = errors_in(judge(plan, design, self.machine, self.toolkit))
+            faults += errors_in(thin_copper(plan, design, self.machine, self.toolkit))
+            if planes_of(c.design.board):
+                faults += [
+                    finding("author.plane-split", f"The filled plane does not join {n}", key=n)
+                    for n in self.toolkit.unjoined(design, self.machine)
+                ]
             if not faults:
                 c.design = design
                 return
@@ -369,6 +486,17 @@ class _Build:
             ],
         )
         return found
+
+
+def _layers(count: int) -> str:
+    return f"{count} copper layer{'s' * (count > 1)}"
+
+
+def _chosen(machine: Machine, layers: int) -> Machine:
+    try:
+        return with_layers(machine, layers)
+    except ValueError as e:
+        raise AuthorStop("author.impossible", "This layer count cannot be made", str(e)) from None
 
 
 def _doubts(plan: Plan) -> list[Finding]:

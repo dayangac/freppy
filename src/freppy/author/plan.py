@@ -8,7 +8,19 @@ from typing import Literal
 
 from pydantic import Field
 
-from ..models import Design, Machine, Model, Net, Node, Pad, Part, PartFacts, PartShape, Pin
+from ..models import (
+    Design,
+    Machine,
+    Model,
+    Net,
+    Node,
+    Outline,
+    Pad,
+    Part,
+    PartFacts,
+    PartShape,
+    Pin,
+)
 from .mouth import Mouth
 from .schemas import Demand, Idea, LayoutReply, NetlistReply, Rule
 
@@ -58,6 +70,17 @@ class Plan(Model):
     currents: dict[str, float] = Field(default_factory=dict)
     volts: dict[str, float] = Field(default_factory=dict)
     pours: Literal["wanted", "not wanted", "unstated"] = "unstated"
+    outline: Outline = Outline()
+    # The largest size the description allows, kept for a later layout with another edge.
+    limit: tuple[float, float] | None = None
+
+    def space(self) -> float:
+        """Board area in mm² for a stated size or edge."""
+        from .edge import area_of, loop_of
+
+        if self.outline.shape == "fit":
+            return self.width * self.height
+        return area_of(loop_of(self.outline))
 
     def part(self, ref: str) -> PlanPart | None:
         return next((p for p in self.parts if p.ref == ref), None)
@@ -265,6 +288,12 @@ def part_area(plan: Plan) -> float:
     return sum((x1 - x0) * (y1 - y0) for x0, y0, x1, y1 in map(box, plan.parts))
 
 
+def leaded(part: PlanPart) -> bool:
+    """Whether every pad has a hole, so that the part can stand on either side."""
+    pads = [p for p in part.shape.pads if _copper(p)]
+    return bool(pads) and all(p.drill for p in pads)
+
+
 def size_problem(plan: Plan, machine: Machine) -> str:
     """Why this board size cannot work, or an empty string."""
     if not (plan.size_fixed or plan.size_limit):
@@ -275,10 +304,16 @@ def size_problem(plan: Plan, machine: Machine) -> str:
         if min(w, h) > small or max(w, h) > large:
             return f"{w:g} x {h:g} mm is larger than {machine.name} makes ({large:g} x {small:g} mm)"
     need, sides = part_area(plan), 2 if machine.max_layers > 1 else 1
-    if need > w * h * sides:
+    room = plan.space()
+    if sides == 1 and not machine.plated_holes:
+        # Through-hole parts stand on the far side, so the fuller side decides.
+        behind = part_area(plan.model_copy(update={"parts": [p for p in plan.parts if leaded(p)]}))
+        need = max(behind, need - behind)
+    if need > room * sides:
+        shape = "" if plan.outline.shape in ("fit", "rect") else f"{plan.outline.shape} of "
         return (
-            f"the parts need {need:.0f} mm2 with their courtyards, but {w:g} x {h:g} mm offers "
-            f"{w * h * sides:.0f} mm2 on {sides} side{'s' * (sides > 1)}"
+            f"the parts need {need:.0f} mm2 with their courtyards, but the {shape}{w:g} x {h:g} mm "
+            f"offers {room * sides:.0f} mm2 on {sides} side{'s' * (sides > 1)}"
         )
     for part in plan.parts:
         x0, y0, x1, y1 = box(part)

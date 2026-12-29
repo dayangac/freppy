@@ -10,7 +10,7 @@ from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 
 from ..models import Candidate, Machine
-from .errors import finding
+from .errors import AuthorStop, finding
 from .evaluate import Job, errors_in, evaluate, fitness
 from .plan import Plan, box, part_area
 from .schemas import Idea
@@ -40,6 +40,21 @@ def _work(job: Job) -> Candidate:
     return evaluate(*_state, job)
 
 
+async def check_workers() -> None:
+    """Start one worker process, so that a script that cannot is told before anything is paid."""
+    pool = ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn"))
+    try:
+        await asyncio.get_running_loop().run_in_executor(pool, os.getpid)
+    except BrokenProcessPool as e:
+        raise AuthorStop(
+            "author.workers", "Layout workers cannot start",
+            "Most likely the script that calls build has no `if __name__ == \"__main__\":` guard, so "
+            f"each worker runs the script again. Its own error is on stderr. {e}",
+        ) from None  # fmt: skip
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
 class Pool:
     """Runs jobs in processes, or in one thread when `jobs` is 0."""
 
@@ -47,6 +62,7 @@ class Pool:
         self._args = (plan, ideas, machine, toolkit)
         self._jobs = jobs
         self._pool: ProcessPoolExecutor | None = None
+        self._returned = False
 
     def _open(self) -> ProcessPoolExecutor:
         plan, ideas, machine, toolkit = self._args
@@ -69,8 +85,16 @@ class Pool:
             self._pool = self._open()
         pool = self._pool
         try:
-            return await asyncio.get_running_loop().run_in_executor(pool, _work, job)
+            done = await asyncio.get_running_loop().run_in_executor(pool, _work, job)
+            self._returned = True
+            return done
         except BrokenProcessPool as e:
+            if not self._returned:
+                raise AuthorStop(
+                    "author.workers", "The layout workers died before any layout came back",
+                    "They had started, so the likely cause is too little memory or a crash in the "
+                    f"solver or router. {e}",
+                ) from None  # fmt: skip
             if self._pool is pool:
                 self._pool = None
             lost = finding("author.crash", "The worker process for this candidate died", str(e))
@@ -102,10 +126,16 @@ def first_size(plan: Plan, idea: Idea) -> tuple[float, float]:
         # Start with room to route; the search shrinks from there.
         share = min(1.0, max(0.5, (4 * area / (plan.width * plan.height)) ** 0.5))
         return round(plan.width * share, 1), round(plan.height * share, 1)
-    if idea.width * idea.height >= 1.3 * area and max(idea.width, idea.height) >= longest + 2:
-        return idea.width, idea.height
-    width = max(longest + 3, (3 * area * 1.4) ** 0.5)
-    return round(width, 1), round(max(3 * area / width, 8), 1)
+    # The board is trimmed to what is on it, so the start only has to be possible to place.
+    most, edge = 2.2 * area, 2 * plan.outline.margin
+    width, height = idea.width, idea.height
+    if width * height < 1.3 * area or max(width, height) < longest + 2:
+        width = max(longest + 1, (1.4 * most) ** 0.5)
+        height = max(most / width, 6)
+    shrink = min(1.0, (most / (width * height)) ** 0.5)
+    if max(width, height) * shrink >= longest + 1:
+        width, height = width * shrink, height * shrink
+    return round(width + edge, 1), round(height + edge, 1)
 
 
 class Search:
@@ -247,6 +277,7 @@ async def explore(
         finally:
             for task in tasks:
                 task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
         ranked = search.ranked()
         best = ranked[0] if ranked[0].legal else None
         emit(

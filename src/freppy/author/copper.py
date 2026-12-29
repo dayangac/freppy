@@ -3,12 +3,24 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Callable
 
-from ..models import Design, Finding, Location
+from ..models import Board, Design, Finding, Location
 from .errors import finding
 from .plan import Plan
 
 Pairs = Callable[[Design, float], tuple[list, list[tuple[int, int, float]]]]
 TOUCH = 1e-9
+INNER = ("In1.Cu", "In2.Cu")
+# The value the router gives the parts it adds for crossings on one layer.
+WIRE_LINK = "wire link"
+
+
+def planes_of(board: Board) -> dict[str, set[str]]:
+    """Nets with a plane inside the board, and its layers."""
+    found: dict[str, set[str]] = {}
+    for zone in board.zones:
+        if zone.net and not zone.keepout and (inner := set(zone.layers) & set(INNER)):
+            found.setdefault(zone.net, set()).update(inner)
+    return found
 
 
 def islands(design: Design, pairs: Pairs) -> list[list]:
@@ -25,6 +37,19 @@ def islands(design: Design, pairs: Pairs) -> list[list]:
     for a, b, gap in close:
         if gap <= TOUCH and "hole" not in (shapes[a].kind, shapes[b].kind):
             parent[find(a)] = find(b)
+    first: dict[tuple, int] = {}
+    links = {(p.ref, n): (p.ref, k) for p in design.parts if p.value == WIRE_LINK
+             for k, group in enumerate(p.joined) for n in group}  # fmt: skip
+    planes = planes_of(design.board)
+    for i, shape in enumerate(shapes):
+        if shape.kind not in ("via", "pad"):
+            continue
+        keys = [links[shape.ref, shape.pin]] if (shape.ref, shape.pin) in links else []
+        # KiCad joins a plane to every plated hole of its net and keeps it off all others.
+        if shape.net in planes and planes[shape.net] & set(shape.layers):
+            keys.append((shape.net,))
+        for key in keys:
+            parent[find(i)] = find(first.setdefault(key, i))
     found = defaultdict(list)
     for i, shape in enumerate(shapes):
         if shape.kind != "hole":
@@ -39,8 +64,9 @@ def compare(plan: Plan, design: Design, pairs: Pairs) -> list[Finding]:
     owner = plan.net_of()
     found: list[Finding] = []
     where: dict[tuple[str, str], set[int]] = defaultdict(set)
+    wires = {p.ref for p in design.parts if p.value == WIRE_LINK}
     for n, island in enumerate(islands(design, pairs)):
-        pins = {(s.ref, s.pin) for s in island if s.kind == "pad" and s.pin}
+        pins = {(s.ref, s.pin) for s in island if s.kind == "pad" and s.pin and s.ref not in wires}
         for pin in pins:
             where[pin].add(n)
         nets = sorted({owner[p] for p in pins if p in owner})

@@ -8,9 +8,14 @@ from ..ingest import load
 from ..models import Design, Machine, Zone
 
 
-def _key(zone: Zone) -> tuple:
-    corners = sorted((round(x, 2), round(y, 2)) for x, y in zone.polygon)
-    return zone.net, *sorted(zone.layers), *corners
+def _like(a: Zone, b: Zone) -> bool:
+    """Whether KiCad saved zone `a` as `b`; coordinates may differ by a rounding step."""
+    if (a.net, sorted(a.layers)) != (b.net, sorted(b.layers)):
+        return False
+    return all(
+        abs(f(p[k] for p in a.polygon) - f(p[k] for p in b.polygon)) < 0.02
+        for k in (0, 1) for f in (min, max)
+    )  # fmt: skip
 
 
 def fill(design: Design, machine: Machine) -> Design:
@@ -21,6 +26,8 @@ def fill(design: Design, machine: Machine) -> Design:
         fill_zones(raw, done)
         saved = load(done).board.zones
     # KiCad may reorder zones, so each is found again by its outline.
-    fills = {_key(z): z.filled for z in saved}
-    zones = [z.model_copy(update={"filled": fills.get(_key(z), {})}) for z in design.board.zones]
+    zones = []
+    for zone in design.board.zones:
+        same = next((s for s in saved if _like(zone, s)), None)
+        zones.append(zone.model_copy(update={"filled": same.filled if same else {}}))
     return design.model_copy(update={"board": design.board.model_copy(update={"zones": zones})})

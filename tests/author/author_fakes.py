@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import itertools
 import math
+import os
 import random
 import time
 from types import SimpleNamespace
@@ -79,16 +80,19 @@ class NoPlace(Exception):
 
 def arrange(program):
     rng = random.Random(program["seed"])
-    w, h = program["outline"]["width"], program["outline"]["height"]
+    outline = program["outline"]
+    if isinstance(outline, dict):
+        w, h = outline["width"], outline["height"]
+        outline = [(0, 0), (w, 0), (w, h), (0, h)]
+    w, h = (max(p[k] for p in outline) for k in (0, 1))
     parts = [
         Part(ref=p["ref"], placement=Placement(
             x=w / 2 + rng.uniform(-1, 1), y=1 + (h - 2) * (n + 0.5) / len(program["parts"]),
         ))
         for n, p in enumerate(program["parts"])
     ]  # fmt: skip
-    outline = [[(0, 0), (w, 0), (w, h), (0, h)]]
     return Design(name="fake", format="kicad", source="fake", parts=parts,
-                  board=Board(outline=outline, layers=["F.Cu", "B.Cu"]))  # fmt: skip
+                  board=Board(outline=[outline], layers=["F.Cu", "B.Cu"]))  # fmt: skip
 
 
 def solve(program):
@@ -104,11 +108,15 @@ def solve_slowly(program):
     return arrange(program)
 
 
+def solve_kills_the_worker(program):
+    os._exit(1)
+
+
 def solve_crashes(program):
     raise ZeroDivisionError("solver bug")
 
 
-def route(design, machine, *, seed=0, timeout=60):
+def route(design, machine, *, seed=0, timeout=60, **more):
     """One straight track per link; the fake `pairs` treats equal nets as touching."""
     done = design.model_copy(deep=True)
     last = {}
@@ -122,7 +130,7 @@ def route(design, machine, *, seed=0, timeout=60):
     return RouteResult(design=done, complete=True)
 
 
-def route_shorted(design, machine, *, seed=0, timeout=60):
+def route_shorted(design, machine, *, seed=0, timeout=60, **more):
     result = route(design, machine)
     next(p for p in result.design.board.pads if p.net == "GND").net = "VCC"
     return result
@@ -258,7 +266,7 @@ def replies(**changes):
     return base | {f"author.{k}": v for k, v in changes.items()}
 
 
-def route_flat(design, machine, *, seed=0, timeout=60):
+def route_flat(design, machine, *, seed=0, timeout=60, **more):
     """Joined by the fake `pairs` and drawn without copper, so every board scores alike."""
     done = design.model_copy(deep=True)
     for n, pad in enumerate(done.board.pads):

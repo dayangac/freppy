@@ -5,6 +5,8 @@ import math
 
 from ..checks.names import is_ground, is_power_pin
 from ..models import Design, Machine
+from .copper import WIRE_LINK
+from .edge import area_of
 from .plan import Plan, part_area
 from .toolkit import Toolkit, gap_limit
 
@@ -63,14 +65,14 @@ def slack(design: Design, machine: Machine, toolkit: Toolkit) -> float:
 
 def measure(plan: Plan, design: Design, machine: Machine, toolkit: Toolkit) -> dict[str, float]:
     board = design.board
-    xs = [p[0] for p in board.outline[0]]
-    ys = [p[1] for p in board.outline[0]]
     found = {
         "wire_mm": sum(math.dist((t.x1, t.y1), (t.x2, t.y2)) for t in board.tracks),
         "vias": len(board.vias),
-        "area_mm2": (max(xs) - min(xs)) * (max(ys) - min(ys)),
+        "area_mm2": area_of(board.outline[0]),
         "slack": slack(design, machine, toolkit),
     }
+    if machine.max_layers == 1:
+        found["wire_links"] = sum(p.value == WIRE_LINK for p in design.parts)
     near = decoupling(plan, design)
     if near is not None:
         found["decoupling_mm"] = near
@@ -88,8 +90,8 @@ def terms(plan: Plan, metrics: dict[str, float]) -> dict[str, float]:
     near = metrics.get("decoupling_mm")
     return {
         "wire": need / (need + metrics["wire_mm"] / 8),
-        "vias": need / (need + 2 * metrics["vias"]),
-        "area": min(1.0, 2 * part_area(plan) / metrics["area_mm2"]),
+        "vias": need / (need + 2 * metrics["vias"] + 4 * metrics.get("wire_links", 0)),
+        "area": min(1.0, 1.4 * part_area(plan) / metrics["area_mm2"]),
         "slack": metrics["slack"],
         "decoupling": 1.0 if near is None else 2 / (2 + near),
         "tabs": metrics.get("tab_copper", 1.0) - 1,
@@ -120,4 +122,6 @@ def why_worse(plan: Plan, loser: dict[str, float], winner: dict[str, float]) -> 
     if loss[worst] <= 1e-6:
         return "Scores the same; the earlier candidate is kept"
     name, text = _WHY[worst]
+    if worst == "vias" and "wire_links" in loser:
+        name, text = "wire_links", "More wire links: {0:.0f} against {1:.0f}"
     return text.format(loser[name], winner[name])

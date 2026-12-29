@@ -4,7 +4,7 @@ import numpy as np
 
 from ..checks.names import is_ground
 from ..machine.shapes import Shape, board_shapes
-from ..models import Design, Machine, Via, Zone
+from ..models import Board, Design, Machine, Via, Zone
 from .plan import Plan
 from .raster import FAR, RELIEF, STEP, THIN, Grid, cut_out, pieces_of, ring, spokes
 from .tabs import Tab, find_tabs, grow, joined_area
@@ -21,7 +21,39 @@ MAX_VIAS = 12
 Box = tuple[float, float, float, float]
 
 
-class _Board:
+def _inwards(x: np.ndarray, y: np.ndarray, loop: list[tuple[float, float]]) -> np.ndarray:
+    """Distance to the board edge, negative outside."""
+    gap, inside = np.full(x.shape, np.inf), np.zeros(x.shape, bool)
+    for (ax, ay), (bx, by) in zip(loop, [*loop[1:], loop[0]], strict=True):
+        dx, dy = bx - ax, by - ay
+        size = dx * dx + dy * dy
+        t = np.clip(((x - ax) * dx + (y - ay) * dy) / size, 0, 1) if size else 0.0
+        gap = np.minimum(gap, np.hypot(x - ax - t * dx, y - ay - t * dy))
+        if ay != by:
+            inside ^= ((ay > y) != (by > y)) & (x < dx * (y - ay) / dy + ax)
+    return np.where(inside, gap, -gap)
+
+
+def copper_room(machine: Machine) -> float:
+    return max(edge_room(machine), 0.5 if machine.edge_clearance is None else 0)
+
+
+def inset(board: Board, machine: Machine) -> Box | None:
+    """The box that copper areas may use, or None if it is too small or too large to work on."""
+    (xs, ys), room = zip(*board.outline[0], strict=True), copper_room(machine)
+    x0, y0, x1, y1 = min(xs) + room, min(ys) + room, max(xs) - room, max(ys) - room
+    if min(x1 - x0, y1 - y0) < 1 or (x1 - x0) * (y1 - y0) / STEP**2 > MAX_CELLS:
+        return None
+    return x0, y0, x1, y1
+
+
+def _side(board: Board) -> str:
+    """The copper side of a board with one layer."""
+    layers = [t.layer for t in board.tracks]
+    return max(("F.Cu", "B.Cu"), key=layers.count)
+
+
+class Ground:
     """The routed copper as distances on a grid, and the areas laid out on it so far."""
 
     def __init__(self, design: Design, machine: Machine, frame: Box, layers: list[str]) -> None:
@@ -35,8 +67,7 @@ class _Board:
         self.shapes = board_shapes(design)
         self.grid = Grid(*frame)
         x, y = np.meshgrid(self.grid.xs, self.grid.ys)
-        x0, y0, x1, y1 = frame
-        self.rim = np.minimum.reduce([x - x0, x1 - x, y - y0, y1 - y])
+        self.rim = _inwards(x, y, design.board.outline[0]) - copper_room(machine)
         self.cuts: dict[str, list[Box]] = {name: [] for name in layers}
 
     def distance(self, layer: str, net: str, same: bool) -> np.ndarray:
@@ -115,14 +146,11 @@ def pour(plan: Plan, design: Design, machine: Machine) -> tuple[Design, list[Tab
     ground = max(grounds, key=lambda n: len(plan.nets[n])) if grounds and wanted else None
     if plan.pours == "not wanted" or not (tabs or ground) or len(board.outline) != 1:
         return design, tabs
-    xs, ys = [p[0] for p in board.outline[0]], [p[1] for p in board.outline[0]]
-    room = max(edge_room(machine), 0.5 if machine.edge_clearance is None else 0)
-    x0, y0, x1, y1 = min(xs) + room, min(ys) + room, max(xs) - room, max(ys) - room
-    square = len(board.outline[0]) == 4 and len(set(xs)) == len(set(ys)) == 2
-    if not square or min(x1 - x0, y1 - y0) < 1 or (x1 - x0) * (y1 - y0) / STEP**2 > MAX_CELLS:
+    frame = inset(board, machine)
+    if frame is None:
         return design, tabs
     two = machine.max_layers > 1 and machine.plated_holes
-    state = _Board(design, machine, (x0, y0, x1, y1), ["F.Cu", "B.Cu"] if two else ["F.Cu"])
+    state = Ground(design, machine, frame, ["F.Cu", "B.Cu"] if two else [_side(board)])
     zones = [z for t in tabs if t.net != ground for z in _tab_area(state, t, ground)]
     vias: list[Via] = []
     if ground:
@@ -134,7 +162,7 @@ def pour(plan: Plan, design: Design, machine: Machine) -> tuple[Design, list[Tab
     return design.model_copy(update={"board": board.model_copy(update=changed)}), tabs
 
 
-def _tab_area(state: _Board, tab: Tab, ground: str | None) -> list[Zone]:
+def _tab_area(state: Ground, tab: Tab, ground: str | None) -> list[Zone]:
     for layer in state.layers:
         pads = state.tab_pads(tab, layer)
         if not pads:
@@ -158,7 +186,7 @@ def _tab_area(state: _Board, tab: Tab, ground: str | None) -> list[Zone]:
     return []
 
 
-def _ground(state: _Board, net: str, tabs: list[Tab]) -> tuple[list[Zone], list[Via]]:
+def _ground(state: Ground, net: str, tabs: list[Tab]) -> tuple[list[Zone], list[Via]]:
     grid, layers = state.grid, state.layers
     free = {name: state.free(name, net) for name in layers}
     pieces = {name: pieces_of(free[name]) for name in layers}

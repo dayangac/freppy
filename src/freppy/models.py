@@ -427,8 +427,36 @@ class Candidate(Model):
     note: str = ""
 
 
+class Outline(Model):
+    """The board edge. `fit` hugs the parts, every other shape is kept exactly. Millimetres."""
+
+    shape: Literal["fit", "rect", "circle", "polygon"] = "fit"
+    width: float | None = Field(None, gt=0, le=1000)
+    height: float | None = Field(None, gt=0, le=1000)
+    corner: float = Field(1.0, ge=0, le=100)
+    margin: float = Field(1.0, ge=0, le=100)
+    points: list[tuple[float, float]] = Field([], max_length=500)
+
+    @model_validator(mode="after")
+    def _complete(self) -> Outline:
+        if self.shape == "rect" and not (self.width and self.height):
+            raise ValueError("a rect needs width and height")
+        if self.shape == "circle" and not self.width:
+            raise ValueError("a circle needs width, its diameter")
+        if self.shape == "polygon" and len(self.points) < 3:
+            raise ValueError("a polygon needs 3 points or more")
+        return self
+
+
+Layers = Literal[1, 2, 4]
+
+
 class BuildConfig(Model):
+    """`outline` and `layers` win over the description; None leaves them to it."""
+
     machine: str = "generic-fab"
+    outline: Outline | None = None
+    layers: Layers | None = None
     candidates: int = Field(1, ge=1, le=10_000)
     seed: int = 0
     model: str = "claude-sonnet-5-5"
@@ -441,6 +469,7 @@ class Build(Model):
 
     id: str
     spec: str
+    parent: str | None = None
     config: BuildConfig = BuildConfig()
     status: RunStatus = RunStatus.queued
     created: float
@@ -457,7 +486,7 @@ class Build(Model):
 class Target(Model):
     """Something to show in the side panel."""
 
-    tab: Literal["board", "frep", "circuit", "findings", "layouts", "report", "steps"]
+    tab: str = Field(pattern=r"^(board|frep|circuit|findings|layouts|report|steps|x-[a-z0-9-]+)$")
     design_path: str | None = None
     run_id: str | None = None
     build_id: str | None = None
@@ -493,6 +522,8 @@ class ChatItem(Model):
 class ChatConfig(Model):
     model: str = "claude-sonnet-5-5"
     machine: str = "jlcpcb-2layer"
+    outline: Outline | None = None
+    layers: Layers | None = None
     max_cost_usd: float = 5.0
 
 

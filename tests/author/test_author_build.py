@@ -5,6 +5,7 @@ import copy
 import itertools
 import threading
 import time
+from pathlib import Path
 
 import author_fakes as f
 import pytest
@@ -488,3 +489,35 @@ async def test_stop_in_a_repair_round_keeps_the_boards_already_tried():
     )  # fmt: skip
     assert len(found) == 2 and found[0].design is not None
     assert [c.label for c in worker.calls].count("author.layout") == 1
+
+
+async def test_workers_that_die_at_once_end_the_build_with_one_message():
+    worker = FakeWorker(f.replies())
+    found, events = await go(worker, candidates=64, jobs=2,
+                             tools=f.toolkit(solve=f.solve_kills_the_worker))  # fmt: skip
+    assert [c.id for c in found] == ["none"] and not found[0].legal
+    assert [x.rule for x in found[0].findings] == ["author.workers"]
+    assert not of(events, "candidate") and not of(events, "repair")
+    assert len(prompts_for(worker, "layout")) <= 1
+    assert events[-1]["type"] == "build_finished" and events[-1]["reasons"]
+
+
+def test_a_script_without_a_main_guard_is_told_so_before_anything_is_paid(tmp_path):
+    import subprocess
+    import sys
+
+    script = tmp_path / "noguard.py"
+    script.write_text(f"""
+import asyncio, sys
+sys.path.insert(0, {str(Path(f.__file__).parent)!r})
+import author_fakes as f
+from freppy.author import build
+from freppy.review import FakeWorker
+worker = FakeWorker(f.replies())
+found = asyncio.run(build(f.SPEC_TEXT, f.MACHINE, worker, jobs=1, toolkit=f.toolkit()))
+print(len(worker.calls), found[0].findings[0].rule, found[0].findings[0].detail)
+""")
+    done = subprocess.run([sys.executable, str(script)], capture_output=True, text=True,
+                          check=False, timeout=60)  # fmt: skip
+    assert done.stdout.startswith("0 author.workers") and "__main__" in done.stdout
+    assert len(done.stdout.splitlines()) == 1

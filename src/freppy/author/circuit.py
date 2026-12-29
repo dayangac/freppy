@@ -56,7 +56,9 @@ def _bad_refs(needs: list[PartNeed], taken: set[str]) -> list[str]:
     return errors
 
 
-async def read_spec(caller: Caller, text: str, machine: Machine) -> SpecReply:
+async def read_spec(
+    caller: Caller, text: str, machine: Machine, open_layers: bool = False
+) -> SpecReply:
     sizes = stated_sizes(text)
 
     def check(reply: SpecReply) -> list[str]:
@@ -83,7 +85,7 @@ async def read_spec(caller: Caller, text: str, machine: Machine) -> SpecReply:
             errors.append('size_is: the description gives this size as a limit, so use "at most"')
         return errors
 
-    return await caller.ask("spec", prompts.spec(text, machine), SpecReply, check)
+    return await caller.ask("spec", prompts.spec(text, machine, open_layers), SpecReply, check)
 
 
 def _mentions(text: str, size: tuple[float, float]) -> bool:

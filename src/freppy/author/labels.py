@@ -3,8 +3,10 @@ from __future__ import annotations
 import itertools
 import math
 
-from ..models import Design, Label, Machine, Pad
-from .plan import Plan, box
+from ..models import Design, Finding, Label, Location, Machine, Pad
+from .edge import body
+from .errors import finding
+from .plan import Plan
 
 Box = tuple[float, float, float, float]
 
@@ -73,24 +75,18 @@ def label(
 ) -> tuple[Design, list[str]]:
     """The design with each reference text in a free spot by its part, and the refs left hidden."""
     outline = design.board.outline[0]
-    xs, ys = [p[0] for p in outline], [p[1] for p in outline]
-    frame = (min(xs), min(ys), max(xs), max(ys))
     least = max(TEXT, machine.min_text or 0)
     pen = max(PEN, machine.min_text_width or 0)
     sizes = [s for s in SIZES if s >= least] or [least]
     bodies, sides = {}, {}
     for part in design.parts:
-        at, (x0, y0, x1, y1) = part.placement, box(plan.part(part.ref))
-        flip = -1 if at.side == "bottom" else 1
-        a = math.radians(at.rotation)
-        corners = [
-            (at.x + x * math.cos(a) + flip * y * math.sin(a),
-             at.y + flip * y * math.cos(a) - x * math.sin(a))
-            for x in (x0, x1) for y in (y0, y1)
-        ]  # fmt: skip
-        px, py = [c[0] for c in corners], [c[1] for c in corners]
-        bodies[part.ref] = (min(px), min(py), max(px), max(py))
-        sides[part.ref] = at.side
+        sides[part.ref] = part.placement.side
+        if known := plan.part(part.ref):
+            bodies[part.ref] = body(known, part.placement)
+        else:
+            # A wire link is labelled at its first landing.
+            pad = next(p for p in design.board.pads if p.ref == part.ref)
+            bodies[part.ref] = _pad_box(pad)
     taken: dict[str, list[Box]] = {}
     for side, layer in (("top", "F"), ("bottom", "B")):
         taken[side] = [b for r, b in bodies.items() if sides[r] == side]
@@ -111,7 +107,7 @@ def label(
     }  # fmt: skip
     for ref in sorted(bodies, key=lambda r: (-crowd[r], r)):
         others = [b for r, b in bodies.items() if r != ref and sides[r] == sides[ref]]
-        found = _place(ref, bodies[ref], taken[sides[ref]], frame, sizes, pen, others)
+        found = _place(ref, bodies[ref], taken[sides[ref]], outline, sizes, pen, others)
         if found is None:
             hidden.append(ref)
             x0, y0, x1, y1 = bodies[ref]
@@ -122,6 +118,24 @@ def label(
         chosen[ref] = found
     parts = [p.model_copy(update={"label": chosen[p.ref]}) for p in design.parts]
     return design.model_copy(update={"parts": parts}), sorted(hidden)
+
+
+def under_parts(plan: Plan, design: Design) -> list[Finding]:
+    """Landings of wire links that a part covers, so that no iron reaches them."""
+    known = {p.ref for p in plan.parts}
+    bodies = [(p, body(plan.part(p.ref), p.placement)) for p in design.parts if p.ref in known]
+    found = []
+    for pad in design.board.pads:
+        if pad.ref in known or not pad.drill:
+            continue
+        for part, over in bodies:
+            if _hit(_pad_box(pad), over, 0):
+                title = f"Wire link {pad.ref} ends under {part.ref}"
+                found.append(
+                    finding("author.wire-under-part", title, "It cannot be soldered there.",
+                            key=f"{pad.ref}-{pad.number}", locations=[Location(ref=pad.ref, net=pad.net)])
+                )  # fmt: skip
+    return found
 
 
 def _text_box(ref: str, at: Label) -> Box:
@@ -137,8 +151,28 @@ def _away(a: Box, b: Box) -> float:
     return math.hypot(dx, dy)
 
 
+def _on_board(spot: Box, edge: list[tuple[float, float]]) -> bool:
+    """Whether the text lies inside the board edge with some room to spare."""
+    x0, y0, x1, y1 = spot[0] - ROOM, spot[1] - ROOM, spot[2] + ROOM, spot[3] + ROOM
+    x, y, inside = (x0 + x1) / 2, (y0 + y1) / 2, False
+    for (ax, ay), (bx, by) in zip(edge, [*edge[1:], edge[0]], strict=True):
+        if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+            inside = not inside
+        # Clip this piece of the edge to the box; what is left of it runs through the text.
+        low, high = 0.0, 1.0
+        for start, step, least, most in ((ax, bx - ax, x0, x1), (ay, by - ay, y0, y1)):
+            if abs(step) < 1e-12:
+                low, high = (low, high) if least < start < most else (1.0, 0.0)
+                continue
+            a, b = sorted(((least - start) / step, (most - start) / step))
+            low, high = max(low, a), min(high, b)
+        if low < high:
+            return False
+    return inside
+
+
 def _place(
-    ref: str, body: Box, taken: list[Box], frame: Box, sizes: list[float], pen: float,
+    ref: str, body: Box, taken: list[Box], edge: list[tuple[float, float]], sizes: list[float], pen: float,
     others: list[Box],
 ) -> Label | None:  # fmt: skip
     # First only where the text is clearly nearer to its own part than to any other.
@@ -149,11 +183,7 @@ def _place(
             x0, y0, x1, y1 = _text_box(ref, one)
             for x, y in _spots(body, x1 - x0, y1 - y0):
                 spot = (x + x0, y + y0, x + x1, y + y1)
-                inside = (
-                    spot[0] >= frame[0] + ROOM and spot[1] >= frame[1] + ROOM
-                    and spot[2] <= frame[2] - ROOM and spot[3] <= frame[3] - ROOM
-                )  # fmt: skip
-                if not inside or any(_hit(spot, t, 0.05) for t in taken):
+                if any(_hit(spot, t, 0.05) for t in taken) or not _on_board(spot, edge):
                     continue
                 if all(_away(spot, o) >= _away(spot, body) + clear for o in others):
                     return one.model_copy(update={"x": round(x, 3), "y": round(y, 3)})

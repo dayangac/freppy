@@ -28,21 +28,30 @@ def data(name: str, value) -> str:
     return f"<DATA name={name}>\n{text}\n</DATA>"
 
 
-def machine_text(machine: Machine) -> str:
-    layers = "one copper layer" if machine.max_layers < 2 else "two copper layers"
+def machine_text(machine: Machine, open_layers: bool = False) -> str:
+    layers = (
+        "one copper layer, so all copper and all surface-mount parts sit on one side, without vias"
+        if machine.max_layers < 2
+        else "two copper layers"
+        if machine.max_layers < 4
+        else "four copper layers: signals on the two outer ones, a ground plane and a supply plane "
+        "inside"
+    )
+    if open_layers:
+        layers += " unless the description asks for 1, 2 or 4"
     extra = "" if machine.plated_holes else " Holes are not plated."
     return (
-        f"Made on {machine.name}: at most {layers} used here, tracks {machine.min_track:g} mm, "
+        f"Made on {machine.name}: {layers}. Tracks {machine.min_track:g} mm, "
         f"gaps {max(machine.min_gap, machine.tool_diameter or 0):g} mm.{extra}"
     )
 
 
-def spec(text: str, machine: Machine) -> str:
+def spec(text: str, machine: Machine, open_layers: bool = False) -> str:
     return f"""Turn this board description into requirements and a parts list.
 
 {data("description", text)}
 
-{machine_text(machine)}
+{machine_text(machine, open_layers)}
 
 - requirements: what the board must do, one short testable statement each.
 - assumptions: every choice you make that the description does not state, as settled statements.
@@ -56,7 +65,9 @@ board needs it to work, choose parts that do not.
 - impossible: set it only if the description contradicts itself or physics, or asks for what this \
 machine cannot make.
 - width, height: the board size in mm if the description gives one, otherwise 0. size_is: \
-"at most" for wording such as "no larger than" or "must fit in".
+"at most" for wording such as "no larger than" or "must fit in". round: true only if it asks for a \
+round board; give its diameter as both width and height.
+- layers: the number of copper layers if the description names one, otherwise 0.
 - placement: each demand in the description about where something sits, such as "connector on the \
 left edge" or "holes in the corners". Not the board size, and not your own wishes.
 - functional: placement that the board needs to do its job although the description does not say \
@@ -109,7 +120,8 @@ enough. An output reaches only the voltage the facts give for it, often well bel
 it drives must still switch fully there. Meet each requirement that applies here.
 - currents: for each supply net, the highest continuous current its loads draw: what the \
 description states, or the sum of what is on the net. volts: \
-its highest normal voltage.
+its highest normal voltage. Add each other net that carries 0.5 A or more, such as the output to a \
+motor or a heater: the tracks are made as wide as these currents need.
 - Name pins as `U1.VCC` or `U1.8`. A name shared by several pads joins them all.
 - Name power nets by voltage or function: GND, +3V3, +5V, VIN. Use the voltage when it is known.
 - Every pin of every part must be in exactly one net or in no_connect. Pins that must not float \
