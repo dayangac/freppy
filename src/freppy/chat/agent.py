@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import re
 import time
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -12,6 +13,7 @@ from ..engine import Conflict, Engine, NotFound
 from ..engine.budget import limits_for, used_up
 from ..engine.inputs import design_files, hash_files
 from ..engine.outlines import reshape, smaller
+from ..features.plan import chat as planning
 from ..interfaces import WorkerError
 from ..models import (
     Build,
@@ -175,6 +177,11 @@ class Agent:
                 self._inbox.clear()
                 self._steps = self._jobs = 0
                 self._asked, self._ended = False, ""
+                if self._job is None and (plan := planning.released(self)):
+                    # The button on the plan is the consent; no model can press it.
+                    call = Call(name="build_plan", args={"plan": plan})
+                    results = [*results, await self._act(call, asked=True)]
+                    continue
             if why := self._must_end():
                 return self._say(" ".join([*(r["plain"] for r in results if "plain" in r), why]))
             self._steps += 1
@@ -202,6 +209,9 @@ class Agent:
                     results.append({"action": call.name[:40], "ok": False})
                     continue
                 results.append(await self._act(call))
+                if self._asked:
+                    self._flush()
+                    return None
             if reply.ask and clean(reply.ask.question):
                 options = [clean(o, 80) for o in reply.ask.options[:4] if clean(o)]
                 self._flush()
@@ -248,6 +258,20 @@ class Agent:
         )
         system = prompts.SYSTEM.replace("{actions}", guide())
         return await self._ask_model(prompt, Reply, system, "chat.step")
+
+    async def stoppable[T](self, work: Awaitable[T]) -> T:
+        """Paid work that ends when the user stops the turn."""
+        if self.stopping:
+            raise Stopped
+        self._call = asyncio.ensure_future(work)
+        try:
+            return await self._call
+        except asyncio.CancelledError:
+            if self.stopping:
+                raise Stopped from None
+            raise
+        finally:
+            self._call = None
 
     async def _ask_model[M: BaseModel](
         self, prompt: str, form: type[M], system: str, label: str
@@ -366,7 +390,7 @@ class Agent:
 
     # Acting
 
-    async def _act(self, call: Call) -> dict[str, Any]:
+    async def _act(self, call: Call, asked: bool = False) -> dict[str, Any]:
         """Validate and execute one action; what went wrong goes back to the model."""
         name = call.name
 
@@ -389,7 +413,9 @@ class Agent:
             if not action.free and self._budget_for_job() < MIN_JOB_USD:
                 return refused(f"only ${self.left():.2f} are left, too little to start a job")
             try:
-                consent = await self._consent(name, given)
+                consent = (
+                    Consent(reason="", asked=True) if asked else await self._consent(name, given)
+                )
             except WorkerError as exc:
                 return refused(f"could not verify that the user asked for this: {exc}")
             except EXPECTED as exc:
@@ -416,6 +442,8 @@ class Agent:
                 self._put(item.id, status=RunStatus.passed, summary=outcome.summary)
             raise Stopped
         if action.job:
+            if self._asked:
+                return {"action": name, "ok": True, "seen": True, "data": outcome.data}
             return outcome.data
         self._put(
             item.id, targets=outcome.targets, status=RunStatus.passed, summary=outcome.summary
@@ -524,8 +552,11 @@ class Agent:
         return None
 
     async def build(
-        self, description: str, changes: list[str], layouts: int, old: str | None = None
+        self, description: str, changes: list[str], layouts: int, old: str | None = None, *,
+        settle: Callable[[BuildConfig], BuildConfig] | None = None,
+        approved: dict[str, Any] | None = None, started: Callable[[str], None] = lambda _: None,
     ) -> Outcome:
+        """Show a plan, or build at once if it is `approved` or the user wants no plans."""
         cap, builds, config = self._budget_for_job(), self.engine.builds, self.chat.config
         spec = join_plan(description, changes)
         plans, plan = self.session.state.plans, Plan(description=description, changes=changes)
@@ -537,12 +568,25 @@ class Agent:
             outline=plan.outline or config.outline, layers=plan.layers or config.layers,
             candidates=layouts, max_cost_usd=cap, **self._models_for_job(Usage()),
         )  # fmt: skip
-        build = self._unfinished_build(spec, options) or builds.create(spec, options)
+        if approved is None and planning.asks_first():
+            outcome = await planning.propose(self, spec, options, self._item.id)
+            self._asked = True
+            return outcome
+        if settle:
+            options = settle(options)
+            cap = options.max_cost_usd
+            plan.outline, plan.layers, plan.machine = (
+                options.outline, options.layers, options.machine
+            )
+        build = self._unfinished_build(spec, options) or builds.create(
+            spec, options, approved=approved
+        )
         options = options.model_copy(
             update={"max_cost_usd": build.usage.cost_usd + cap} | self._models_for_job(build.usage)
         )
         after = len(builds.events(build.id))
         builds.start(build.id, options)
+        started(build.id)
         state = self.session.state
         state.plans[build.id] = plan
         state.focus = "build"

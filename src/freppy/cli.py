@@ -345,13 +345,17 @@ def edge(outline: str | None, corner: float | None, margin: float | None) -> dic
 
 def author(
     spec: str, workspace: Path, as_json: bool, *, outline: str | None, corner: float | None,
-    margin: float | None, **options,
+    margin: float | None, plan: Path | None = None, **options,
 ) -> typer.Exit:  # fmt: skip
-    builds = make_engine(workspace).builds
+    builds, approved = make_engine(workspace).builds, None
     try:
         options["outline"] = reshape(None, None, **edge(outline, corner, margin))
         config = BuildConfig(**{k: v for k, v in options.items() if v is not None})
-        build = builds.create(spec, config)
+        if plan:
+            from .features.plan.command import open_plan
+
+            spec, config, approved = open_plan(plan, config)
+        build = builds.create(spec, config, approved=approved)
     except (ValueError, OSError) as exc:
         return fail(exc)
     return execute_build(builds, build, as_json)
@@ -359,7 +363,12 @@ def author(
 
 @app.command()
 def build(
-    spec: Spec,
+    spec: Annotated[
+        str | None, typer.Argument(metavar="[DESCRIPTION]", help="What the board must do.")
+    ] = None,
+    plan: Annotated[
+        Path | None, typer.Option("--plan", help="Build this plan, made by: freppy plan --out.")
+    ] = None,
     machine: MachineName = None,
     seed: Seed = 0,
     model: ModelName = None,
@@ -374,12 +383,16 @@ def build(
     as_json: AsJson = False,
     workspace: Workspace = Path(),
 ) -> None:
-    """Make a board from a description, stopping at the first legal one.
+    """Make a board from a description or a plan, stopping at the first legal one.
 
     Exit code: 0 a legal board that KiCad DRC accepts; 1 no such board; 2 error or incomplete.
     """
+    if (spec is None) == (plan is None):
+        raise fail("give a description or --plan, not both")
+    if plan and any(x is not None for x in (machine, outline, corner, margin, layers)):
+        raise fail("the plan holds machine, edge and layers; change them there")
     raise author(
-        spec, workspace, as_json, machine=machine, seed=seed, model=model, max_cost_usd=max_cost,
+        spec or "", workspace, as_json, plan=plan, machine=machine, seed=seed, model=model, max_cost_usd=max_cost,
         worker=worker, max_calls=max_calls, max_tokens=max_tokens, outline=outline, corner=corner, margin=margin, layers=layers,
     )  # fmt: skip
 

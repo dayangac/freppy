@@ -4,6 +4,7 @@ import type { Build } from '../api/build-types'
 import type { Health, Run } from '../api/types'
 import { setPrefs, usePrefs } from '../lib/prefs'
 import { featureJson } from '../features/api'
+import { featureSettings } from '../features/registry'
 import { useLoad } from '../lib/use-load'
 import { Notice, Segmented, type Option } from '../ui/kit'
 import { ShortcutList } from '../ui/Palette'
@@ -39,6 +40,7 @@ export function Settings() {
       <section>
         <Choice label="Theme" value={prefs.theme} options={[['dark', 'Dark'], ['light', 'Light']]} onPick={(theme) => setPrefs({ theme })} />
         <Choice label="Board colours" value={prefs.copper} options={[['mono', 'Black and white'], ['kicad', 'KiCad']]} onPick={(copper) => setPrefs({ copper })} />
+        {featureSettings.map((f) => { const Row = f.Setting!; return <Row key={f.id} /> })}
         {health && <div className="setting"><span>KiCad</span><span>{health.kicad ? 'Found' : 'Not installed, so ERC and DRC cannot run'}</span></div>}
         {health && <div className="setting"><span>Version</span><span className="mono">{health.version}</span></div>}
         <div className="setting"><span>Benchmark</span><a href="#/bench">Open results</a></div>

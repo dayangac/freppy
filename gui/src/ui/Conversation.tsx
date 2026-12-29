@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { Chat, ChatItem } from '../api/chat-types'
+import { cardFor } from '../features/registry'
 import { findingIds, isAnswering } from '../lib/chat-state'
 import { useLive } from '../lib/live'
 import { pendingIds } from '../lib/run-state'
@@ -52,6 +53,8 @@ export function Conversation({ chat, theme, show, onAnswer }: Props) {
         return <><Markdown text={item.text} />{found.length > 0 && <div className="f-rows">{found.map(({ f, t, reports }) => <FindingRow key={f.id} finding={f} reports={reports} onOpen={() => show(t)} />)}</div>}</>
       }
       case 'action': {
+        const Own = cardFor(item)
+        if (Own) return <Own item={item} chat={chat} onAnswer={onAnswer} />
         const { run_id, build_id } = item.action!
         const id = run_id ?? build_id
         if (!id || seen.has(id)) return <ActionLine item={item} />
