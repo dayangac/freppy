@@ -11,6 +11,8 @@ from . import names
 _KINDS = {
     "control-pin-inactive": "enable strap_or_reset pull_resistor",
     "crystal-load": "clock value missing_part",
+    "crystal-pads": "clock pinout footprint",
+    "crystal-pin-grounded": "clock pinout ground",
     "decoupling-far": "decoupling layout",
     "decoupling-missing": "decoupling missing_part",
     "feedback-divider": "value",
