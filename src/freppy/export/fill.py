@@ -8,7 +8,12 @@ import tempfile
 from pathlib import Path
 
 from ..ingest import IngestError, kicad_environment
-from .kicad import ExportError
+from .patch import put_fill, read_text, write_text
+from .sexpr import ExportError, node, nodes
+from .source import NEWEST as INSTALLED
+from .source import version
+from .spans import Edits, item_id, parse_spans
+from .zones import outline
 
 _SCRIPT = """
 import sys, pcbnew
@@ -64,3 +69,55 @@ def fill_zones(source: Path, target: Path) -> None:
             raise ExportError(f"KiCad could not fill the zones: {detail[0][:200]}")
         with target.open("xb") as out:
             out.write(done.read_bytes())
+
+
+def refill_zones(source: Path, target: Path) -> None:
+    """Save `source` as the new file `target` with KiCad's fill in every zone that has none.
+
+    Unlike `fill_zones`, all other text of the board stays as it is.
+    """
+    source, target = Path(source), Path(target)
+    text = read_text(source)
+    root = parse_spans(text)
+    zones = [z for f in (*nodes(root, "footprint", "module"), root) for z in nodes(f, "zone")]
+    empty = [
+        z
+        for z in zones
+        if node(z, "keepout") is None and node(z, "filled_polygon") is None and node(z, "polygon")
+    ]
+    if empty:
+        if version(root) > INSTALLED:
+            raise ExportError(
+                f"{source.name} was saved by KiCad 10, and its zones can only be filled there"
+            )
+        with tempfile.TemporaryDirectory(prefix="refill-") as tmp:
+            done = Path(tmp) / "filled.kicad_pcb"
+            fill_zones(source, done)
+            made = read_text(done)
+        edits = Edits(text)
+        found = _by_place(parse_spans(made))
+        for zone in empty:
+            twins = found.get(item_id(zone)) or found.get(_place(zone)) or []
+            if len(twins) != 1:
+                raise ExportError(f"KiCad's fill does not match the zones of {source.name}")
+            fills = [made[x.start : x.end] for x in nodes(twins[0], "filled_polygon")]
+            put_fill(edits, zone, version(root), fills)
+        text = edits.apply()
+    if target.suffix != ".kicad_pcb":
+        raise ExportError(f"{target.name} must end in .kicad_pcb")
+    write_text(target, text)
+
+
+def _place(zone: list) -> tuple:
+    layers = sorted(str(v) for x in nodes(zone, "layer", "layers") for v in x[1:])
+    corners = [(round(x, 4), round(y, 4)) for x, y in outline(zone)]
+    return tuple(layers), str((node(zone, "net_name") or [""])[-1]), tuple(corners)
+
+
+def _by_place(root: list) -> dict:
+    found: dict = {}
+    for owner in (*nodes(root, "footprint"), root):
+        for zone in nodes(owner, "zone"):
+            for key in {item_id(zone), _place(zone)} - {None}:
+                found.setdefault(key, []).append(zone)
+    return found

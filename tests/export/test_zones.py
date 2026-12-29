@@ -123,3 +123,19 @@ def test_an_unclear_match_gets_fixed_settings_and_a_note(overlapping, tmp_path):
     assert sum("fixed settings" in n for n in notes) == 2
     names = [node(z, "name") for z in nodes(parse((tmp_path / "out.kicad_pcb").read_text()), "zone")]
     assert [bool(n) for n in names] == [True, False, False]
+
+
+def test_solid_zones_have_no_spokes(overlapping, tmp_path):
+    d = load(overlapping)
+    d.board.zones[0].solid = True
+    d.board.zones.append(Zone(net="LED_A", layers=["B.Cu"], polygon=[(101, 101), (103, 101), (103, 103)], solid=True))
+    write_kicad_pcb(d, tmp_path / "out.kicad_pcb")
+    found = nodes(parse((tmp_path / "out.kicad_pcb").read_text()), "zone")
+    pads = [node(z, "connect_pads") for z in found]
+    assert [p[1] == "yes" for p in pads] == [True, False, True]
+    assert node(pads[0], "clearance")[1] == "0.5"
+    again = load(tmp_path / "out.kicad_pcb")
+    assert [z.solid for z in again.board.zones] == [True, False, True]
+    again.board.zones[0].solid = False
+    write_kicad_pcb(again, tmp_path / "third.kicad_pcb")
+    assert not load(tmp_path / "third.kicad_pcb").board.zones[0].solid

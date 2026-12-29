@@ -105,4 +105,8 @@ def rewrite(stored: list, zone: Zone, net: list) -> list:
     else:
         border = [n("polygon", points_node(zone.polygon))]
     label = n("net_name", (zone.net or "") if not zone.keepout else "")
-    return copy.deepcopy([Raw("zone"), net, label, *kept, *border])
+    made = copy.deepcopy([Raw("zone"), net, label, *kept, *border])
+    pads = node(made, "connect_pads")
+    if pads and not zone.keepout and zone.solid != (pads[1:2] == ["yes"]):
+        pads[1:] = [*([Raw("yes")] if zone.solid else []), *(x for x in pads if isinstance(x, list))]
+    return made

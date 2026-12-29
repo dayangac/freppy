@@ -5,10 +5,11 @@ import math
 import re
 import uuid
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
 
 from ..frep import Circle, Polygon, Rect, Union
-from ..models import Board, Design, Machine, Pad, Part, Placement, Zone
+from ..models import Board, Design, Machine, Pad, Part, Placement, Track, Via, Zone
 from ..parts.outline import turn
 from .carry import Carried, ids_of
 from .footprints import Match, drawings, match, reference, renew_ids
@@ -356,23 +357,8 @@ class _Writer:
         out = []
         for t in self.board.tracks:
             self._check_layers([t.layer], "a track")
-            if t.width <= 0:
-                raise ExportError(f"a track on {t.layer} has no width")
-            out.append(
-                n("segment", n("start", t.x1, t.y1), n("end", t.x2, t.y2),
-                   n("width", t.width), n("layer", t.layer), self._net(t.net))
-            )  # fmt: skip
-        for v in self.board.vias:
-            if not 0 < v.drill < v.size:
-                raise ExportError(f"a via at {v.x:g}, {v.y:g} has no copper ring")
-            named = [n for n in self.copper if n in v.layers] or self.copper
-            whole = len(named) < 2 or (named[0] == "F.Cu" and named[-1] == "B.Cu")
-            ends = [self.copper[0], self.copper[-1]] if whole else [named[0], named[-1]]
-            out.append(
-                n("via", *([] if whole else [Raw("blind")]), n("at", v.x, v.y),
-                   n("size", v.size), n("drill", v.drill), n("layers", *ends),
-                   self._net(v.net))
-            )  # fmt: skip
+            out.append(track_node(t, self._net(t.net)))
+        out += [via_node(v, self.copper, self._net(v.net)) for v in self.board.vias]
         for item in out:
             kept = self.carried.track_id(item)
             item.append(n("uuid", kept) if kept else self._id())
@@ -394,7 +380,8 @@ class _Writer:
             out.append(
                 n("zone", self._net(z.net), n("net_name", z.net or ""), n("layers", *z.layers),
                    self._id(), n("hatch", Raw("edge"), 0.5),
-                   n("connect_pads", n("clearance", 0.2)), n("min_thickness", 0.2),
+                   n("connect_pads", *([Raw("yes")] if z.solid else []), n("clearance", 0.2)),
+                   n("min_thickness", 0.2),
                    n("filled_areas_thickness", Raw("no")),
                    n("fill", Raw("yes"), n("thermal_gap", 0.3),
                       n("thermal_bridge_width", 0.3)),
@@ -414,6 +401,37 @@ class _Writer:
                n("copperpour", no), n("footprints", yes)),
             n("polygon", points_node(zone.polygon)),
         )  # fmt: skip
+
+
+def track_node(t: Track, *rest: list) -> list:
+    if t.width <= 0:
+        raise ExportError(f"a track on {t.layer} has no width")
+    return n("segment", n("start", t.x1, t.y1), n("end", t.x2, t.y2),
+             n("width", t.width), n("layer", t.layer), *rest)  # fmt: skip
+
+
+def via_node(v: Via, copper: list[str], *rest: list) -> list:
+    if not 0 < v.drill < v.size:
+        raise ExportError(f"a via at {v.x:g}, {v.y:g} has no copper ring")
+    named = [n for n in copper if n in v.layers] or copper
+    whole = len(named) < 2 or (named[0] == "F.Cu" and named[-1] == "B.Cu")
+    ends = [copper[0], copper[-1]] if whole else [named[0], named[-1]]
+    return n("via", *([] if whole else [Raw("blind")]), n("at", v.x, v.y),
+             n("size", v.size), n("drill", v.drill), n("layers", *ends), *rest)  # fmt: skip
+
+
+def footprint_node(
+    part: Part, pads: list[Pad], layers: list[str], used: set[str]
+) -> tuple[list, list[str]]:
+    """One footprint from the installed library, and what it lacks. Adds its ids to `used`."""
+    board = Board(layers=layers, pads=pads)
+    writer = _Writer(
+        Design(name=part.ref, format="kicad", source="", parts=[part], board=board), board
+    )
+    writer.carried.ids = used
+    made = writer._footprint(part, pads)
+    used.update(ids_of(made))
+    return made, writer.notes
 
 
 def _rules(machine: Machine, name: str) -> str:
@@ -455,6 +473,20 @@ def _rules(machine: Machine, name: str) -> str:
     )
 
 
+def write_new(path: Path, machine: Machine | None, write: Callable[[Path], None]) -> None:
+    """Have `write` make the board, and with `machine` add its rules. Never replaces a file."""
+    if path.suffix != ".kicad_pcb":
+        raise ExportError(f"{path.name} must end in .kicad_pcb")
+    project = path.with_suffix(".kicad_pro")
+    for target in (path, project) if machine else (path,):
+        if target.exists() or target.is_symlink():
+            raise FileExistsError(f"{target} already exists")
+    write(path)
+    if machine:
+        with project.open("x", encoding="utf-8", newline="\n") as f:
+            f.write(_rules(machine, project.name))
+
+
 def write_kicad_pcb(design: Design, path: Path, machine: Machine | None = None) -> list[str]:
     """Write a new KiCad 9 board. With `machine`, also a `.kicad_pro` holding its DRC rules.
 
@@ -468,13 +500,10 @@ def write_kicad_pcb(design: Design, path: Path, machine: Machine | None = None) 
         raise ExportError(f"{design.name} has no board")
     writer = _Writer(design, design.board)
     text = writer.document()
-    project = path.with_suffix(".kicad_pro")
-    for target in (path, project) if machine else (path,):
-        if target.exists() or target.is_symlink():
-            raise FileExistsError(f"{target} already exists")
-    with path.open("x", encoding="utf-8", newline="\n") as f:
-        f.write(text)
-    if machine:
-        with project.open("x", encoding="utf-8", newline="\n") as f:
-            f.write(_rules(machine, project.name))
+
+    def write(target: Path) -> None:
+        with target.open("x", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+
+    write_new(path, machine, write)
     return writer.notes

@@ -351,5 +351,6 @@ class _BoardReader:
                 layers=layers,
                 polygon=cut_holes(rings[0], rings[1:]),
                 keepout=area is not None,
+                solid=area is None and atom(node, "connect_pads") == "yes",
             )
         )

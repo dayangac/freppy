@@ -152,3 +152,14 @@ def test_fills_without_the_thickness_flag_are_read_only_from_kicad_10():
     assert "old KiCad format" in warnings[0]
     board, _, warnings = _filled(fill, "", 20260206)
     assert board.zones[0].filled == {"F.Cu": [[(1, 1), (2, 1), (2, 2)]]} and warnings == []
+
+
+@pytest.mark.parametrize(
+    ("setting", "solid"),
+    [("yes (clearance 0.2)", True), ("(clearance 0.2)", False), ("thru_hole_only (clearance 0)", False)],
+)  # fmt: skip
+def test_zones_that_join_pads_without_spokes(tiny_board, setting, solid):
+    text = tiny_board.replace("(connect_pads (clearance 0.2))", f"(connect_pads {setting})")
+    zones = parse_board(text)[0].zones
+    assert [z.solid for z in zones if not z.keepout] == [solid]
+    assert not any(z.solid for z in zones if z.keepout)
