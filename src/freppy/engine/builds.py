@@ -27,7 +27,7 @@ from .designs import DesignShelf
 from .drc import export_and_check
 from .errors import Conflict, NotFound
 from .jobs import Jobs
-from .modules import check_model
+from .modules import check_model, supported
 from .store import RunStore, State, digest, new_run_id, write_atomic
 
 MAX_SPEC = 8000
@@ -254,6 +254,7 @@ class Builder(Jobs[Build]):
             on_event=ctx.author,
             on_candidate=ctx.candidate,
             stop=lambda: ctx.stopping,
+            **supported(modules.build, cache=ctx.cache()),
         )
         ctx.shelf.settle(found)
         build.candidates = [c.model_copy(update={"design": None}) for c in found]

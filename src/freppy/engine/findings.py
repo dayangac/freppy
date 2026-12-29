@@ -37,6 +37,17 @@ def unverified(finding: Finding) -> bool:
     return finding.status in UNRESOLVED and finding.verdict.startswith(NOT_VERIFIED)
 
 
+def only_model(findings: Iterable[Finding]) -> bool:
+    """Whether nothing but a model stands behind these findings of one fault."""
+    return all(f.proof == "model" for f in findings)
+
+
+def proven_by(answer: Finding) -> str:
+    """What a verifier's answer rests on; without a quoted page it is only the model's word."""
+    paged = any(c.page is not None and c.quote for c in answer.evidence)
+    return "datasheet" if answer.proof == "datasheet" and paged else "model"
+
+
 def standing(finding: Finding) -> tuple:
     return finding.status, finding.severity, finding.verdict
 
@@ -89,7 +100,16 @@ def overlap(a: Finding, b: Finding) -> bool:
 
 def _joined(a: Finding, b: Finding) -> bool:
     if a.origin == b.origin == "native":
-        return (_wording(a), a.severity, a.status) == (_wording(b), b.severity, b.status)
+        if (a.severity, a.status) != (b.severity, b.status):
+            return False
+        refs = [{loc.ref for loc in f.locations} for f in (a, b)]
+        if any(refs[0]) or any(refs[1]):
+            if a.rule == b.rule and refs[0] == refs[1]:
+                return True
+            # Library notes repeat for every part; a fault on another part is another fault.
+            if a.severity != Severity.info:
+                return False
+        return _wording(a) == _wording(b)
     return a.origin != b.origin and "native" not in (a.origin, b.origin) and same_fault(a, b)
 
 
@@ -190,7 +210,7 @@ def grounded(finding: Finding, design: Design) -> bool:
 
 
 def normalise(findings: Iterable[Finding], origin: str, taken: Iterable[str] = ()) -> list[Finding]:
-    """URL-safe unique ids, and a status and origin that no producer can choose for itself."""
+    """URL-safe unique ids, and a status, origin and proof that no producer can choose itself."""
     seen, out = set(taken), []
     for f in findings:
         base = re.sub(r"[^A-Za-z0-9._:+-]+", "-", f.id).strip(".-") or "finding"
@@ -205,6 +225,7 @@ def normalise(findings: Iterable[Finding], origin: str, taken: Iterable[str] = (
                     "origin": origin,
                     "status": FindingStatus.open,
                     "verdict": "",
+                    "proof": "code" if origin in ("check", "native") else "model",
                     "is_gap": f.is_gap or _reports_gap(f, origin),
                 },
                 deep=True,

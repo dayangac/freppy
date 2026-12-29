@@ -50,7 +50,7 @@ async def test_verifier_failure_does_not_count_as_fixed(bench):
         async def verify(self, d, facts, findings, worker):
             if d.part("R1").value == "100k":
                 raise WorkerError("timeout")
-            return findings
+            return [f.model_copy(update={"proof": "datasheet"}) for f in findings]
 
     world = Flaky(design=design(en="VCC"), claims=[claim()], proposals=[set_value("100k")])
     _, run = await bench.run(world, max_repair_rounds=1)
@@ -198,7 +198,7 @@ async def test_later_repair_that_undoes_a_model_fix_is_caught(bench):
 
 async def test_budget_ends_repair_without_losing_accepted_fix(bench):
     world = World(cost=1.0, check_fix=connect(), claims=[claim("w", severity="warning")])
-    engine, run = await bench.run(world, max_cost_usd=3)
+    engine, run = await bench.run(world, max_cost_usd=2)
     assert run.status == "error"
     assert "budget" in run.error
     assert {f.id: f.status for f in run.findings}["en-floating"] == "fixed"
@@ -206,14 +206,15 @@ async def test_budget_ends_repair_without_losing_accepted_fix(bench):
     assert "treat these repairs as unproven" in engine.report(run.id)
 
 
-async def test_refuted_claim_stays_visible_but_does_not_block(bench):
-    world = World(design=design(en="VCC", value="100k"), claims=[claim()])
-    engine, run = await bench.run(world)
+async def test_dismissed_claim_stays_visible_but_does_not_block(bench):
+    world = World(design=design(en="VCC"), claims=[claim()])
+    engine, run = await bench.run(world, repair=False)
+    engine.dismiss(run.id, "m1", "R1 is right")
+    run = engine.get(run.id)
     assert (run.status, run.findings[0].status) == ("passed", "dismissed")
-    assert "propose" not in world.counts
     report = engine.report(run.id)
     assert "R1 is too small" in report
-    assert "Dismissed by the verifier" in report
+    assert "Dismissed by the user: R1 is right" in report
 
 
 async def test_repair_is_accepted_when_the_verifier_refutes_the_claim(bench):
@@ -223,9 +224,11 @@ async def test_repair_is_accepted_when_the_verifier_refutes_the_claim(bench):
 
 
 @pytest.mark.parametrize(("severity", "status"), [("error", "failed"), ("warning", "error")])
-async def test_claim_missing_from_the_reply_is_unverified(bench, severity, status):
+async def test_claim_that_was_not_judged_is_unverified(bench, severity, status):
     world = World(
-        design=design(en="VCC"), claims=[claim(severity=severity)], silent=lambda d: ("m1",)
+        design=design(en="VCC"),
+        claims=[claim(severity=severity)],
+        raises={"verify": RuntimeError("x")},
     )
     engine, run = await bench.run(world, repair=False)
     assert (run.status, run.stages["verify"]) == (status, "error")

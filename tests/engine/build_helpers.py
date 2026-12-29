@@ -27,7 +27,9 @@ class Author:
         self.hang = None
         self.calls = []
 
-    async def build(self, spec, machine, worker, *, candidates, seed, on_event, on_candidate, stop):
+    async def build(self, spec, machine, worker, *, candidates, seed, on_event, on_candidate, stop,
+                    cache=None):  # fmt: skip
+        self.cache = cache
         self.calls.append((spec, machine.name, candidates, seed))
         on_event({"type": "build_started", "seq": 1, "t": 0})
         for prompt in self.prompts:

@@ -104,16 +104,15 @@ async def test_finding_ids_are_unique_and_url_safe(bench):
 
 
 async def test_budget_stops_run_and_keeps_findings(bench):
-    world = World(cost=1.0, claims=[claim("m1"), claim("m2")])
-    engine, run = await bench.run(world, max_cost_usd=2.5)
-    assert run.status == "failed"
+    world = World(cost=1.0, claims=[claim("m1", fix=set_value("100k")), claim("m2")])
+    _, run = await bench.run(world, max_cost_usd=1.5)
+    assert run.status == "error"
     assert "budget exceeded" in run.error
-    assert world.worker.calls == ["review", "facts", "verify m1"]
-    assert run.usage.cost_usd == 3.0
+    assert world.worker.calls == ["review", "facts"]
+    assert run.usage.cost_usd == 2.0
     assert {f.id for f in run.findings} == {"en-floating", "m1", "m2"}
-    assert run.stages["verify"] == "error"
+    assert run.stages["verify"] == "passed"
     assert run.stages["repair"] == "skipped"
-    assert "Unverified model claim: R1 is too small" in engine.report(run.id)
 
 
 async def test_zero_budget_calls_nothing(bench):
@@ -143,17 +142,18 @@ async def test_concurrency_is_capped(bench):
 
 
 async def test_cancel_during_worker_call(bench, until):
-    world = World(claims=[claim("m1")])
+    world = World(design=design(en="VCC"), claims=[claim("m1", fix=set_value("100k"))])
     world.worker.block["verify m1"] = asyncio.Event()
     engine = bench.engine(world)
-    run = engine.start(engine.create_run("tiny.kicad_sch").id)
+    run = engine.create_run("tiny.kicad_sch", RunConfig(require_approval=False))
+    engine.start(run.id)
     await until(lambda: "verify m1" in world.worker.calls)
     done = await engine.cancel(run.id)
     assert done.status == "cancelled"
     assert world.worker.cancelled == ["verify m1"]
     assert done.stages["checks"] == "passed"
-    assert done.stages["verify"] == "cancelled"
-    assert {f.id for f in done.findings} == {"en-floating", "m1"}
+    assert done.stages["repair"] == "cancelled"
+    assert {f.id for f in done.findings} == {"m1"}
     last = engine.events(run.id)
     assert last[-1].type == "run_finished"
     assert last[-2].data["error"] == "cancelled"

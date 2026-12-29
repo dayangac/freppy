@@ -4,6 +4,7 @@ import asyncio
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from ..models import (
@@ -68,6 +69,12 @@ class Context:
 
     def _changes_run(self, type_: EventType, data: dict[str, Any]) -> bool:
         return True
+
+    def cache(self) -> Path:
+        """Datasheets and facts of this workspace."""
+        folder = self.store.dir.parent.parent / "cache"
+        folder.mkdir(exist_ok=True)
+        return folder
 
     def group(self) -> None:
         self.run.faults = [[f.id for f in g] for g in faults(self.run.findings)]

@@ -68,6 +68,7 @@ class State(BaseModel):
     facts_notes: list[str] = []
     unchecked: list[str] = []
     early_checks: list[Any] = []
+    sheet_claims: list[Any] = []
     stop: str = ""
 
 

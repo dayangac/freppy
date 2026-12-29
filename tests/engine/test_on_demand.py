@@ -4,7 +4,7 @@ from engine_helpers import World, claim, connect, design, floating
 from freppy.engine.findings import tally
 from freppy.engine.report import headline
 from freppy.engine.stages import open_questions
-from freppy.models import Cite, Location, Run, RunConfig
+from freppy.models import Cite, Finding, Location, Run, RunConfig
 
 
 def about_en(id_="m1", severity="error", pin="3", **kw):
@@ -32,10 +32,9 @@ def test_a_datasheet_is_only_read_if_it_can_change_a_finding():
     assert [f.id for f in found] == ["unsure", "asked"]
 
 
-async def test_model_is_not_asked_about_a_claim_that_a_check_confirms(bench):
+async def test_a_claim_that_a_check_confirms_says_so(bench):
     world = World(claims=[about_en(), claim("m2")])
     engine, run = await bench.run(world, repair=False)
-    assert [c for c in world.worker.calls if c.startswith("verify")] == ["verify m2"]
     by_id = {f.id: f for f in run.findings}
     for one in ("m1", "en-floating"):
         assert by_id[one].status == "open"
@@ -43,7 +42,7 @@ async def test_model_is_not_asked_about_a_claim_that_a_check_confirms(bench):
     assert run.faults[0] == ["en-floating", "m1"]
     text = engine.report(run.id)
     assert "- Both agree: a code check and the model review" in text
-    assert "1 claim confirmed by code checks, 1 of 1 claim stand" in text
+    assert "1 claim confirmed by code checks, 1 of 1 claim quotes a datasheet" in text
 
 
 @pytest.mark.parametrize(
@@ -55,17 +54,16 @@ async def test_model_is_not_asked_about_a_claim_that_a_check_confirms(bench):
     ],
     ids=["other pin", "other fault", "no pin"],
 )
-async def test_a_claim_that_no_check_confirms_goes_to_the_model(bench, other):
-    world = World(claims=[other])
-    await bench.run(world, repair=False)
-    assert "verify m1" in world.worker.calls
+async def test_a_claim_that_no_check_confirms_rests_on_its_quote(bench, other):
+    _, run = await bench.run(World(claims=[other]), repair=False)
+    assert next(f for f in run.findings if f.id == "m1").proof == "datasheet"
 
 
 async def test_a_milder_check_does_not_confirm_a_severe_claim(bench):
     world = World(design=design(en="VCC"), claims=[about_en()])
     world.extra_checks = lambda d: [floating(severity="warning")]
-    await bench.run(world, repair=False)
-    assert "verify m1" in world.worker.calls
+    _, run = await bench.run(world, repair=False)
+    assert next(f for f in run.findings if f.id == "m1").proof == "datasheet"
 
 
 async def test_agreement_is_free_so_it_survives_an_empty_budget(bench):
@@ -77,11 +75,11 @@ async def test_agreement_is_free_so_it_survives_an_empty_budget(bench):
 
 
 async def test_each_stage_shows_its_cost_and_its_findings(bench):
-    world = World(claims=[about_en(), claim("m2")], confirm=lambda d, f: False)
-    world.worker.prices = {"review": 0.5, "facts": 0.25, "verify": 0.125}
+    world = World(claims=[about_en(), claim("m2")])
+    world.worker.prices = {"review": 0.5, "facts": 0.25}
     engine, run = await bench.run(world, repair=False)
     cost = {stage: r.usage.cost_usd for stage, r in run.results.items() if r.usage.calls}
-    assert cost == {"review": 0.5, "facts": 0.25, "verify": 0.125}
+    assert cost == {"review": 0.5, "facts": 0.25}
     assert sum(r.usage.cost_usd for r in run.results.values()) == run.usage.cost_usd
     assert run.results["review"].added == ["m1", "m2"]
     assert run.results["checks"].added == ["en-floating"]
@@ -167,3 +165,62 @@ async def test_faults_are_counted_once_and_the_same_everywhere(bench):
 def test_headline(change, text):
     run = Run(id="r", design_path="x", config=RunConfig(), status="passed", created=0)
     assert headline(run.model_copy(update=change)) == text
+
+
+class Contradicts(World):
+    """Reading the datasheet of U1 shows that its footprint is of another package."""
+
+    wrong = Finding(
+        id="review-package-1", rule="review.footprint", severity="error",
+        title="U1 is a VQFN part on the footprint SOT-23", detail="It will not fit.",
+        locations=[Location(ref="U1")], origin="review",
+        evidence=[Cite(source="reg.pdf", page=9, quote="REGRHB VQFN")],
+    )  # fmt: skip
+
+    def modules(self):
+        made = super().modules()
+        made._overrides["facts_findings"] = lambda d, cache: [self.wrong]
+        return made
+
+
+async def test_a_contradiction_found_in_a_datasheet_is_listed(bench):
+    world = Contradicts(design=design(en="VCC"))
+    engine, run = await bench.run(world, repair=False)
+    found = next(f for f in run.findings if f.id == "review-package-1")
+    assert (found.status, found.origin) == ("open", "review")
+    assert found.proof == "datasheet"
+    assert "review-package-1" in run.results["facts"].added
+    assert run.status == "failed"
+    before = list(world.worker.calls)
+    engine.start(run.id)
+    again = await engine.wait(run.id)
+    assert (again.status, again.findings) == (run.status, run.findings)
+    assert world.worker.calls == before
+
+
+async def test_an_unjudged_contradiction_is_not_shown_as_confirmed(bench):
+    world = Contradicts(design=design(en="VCC"), raises={"verify": RuntimeError("x")})
+    _, run = await bench.run(world, repair=False)
+    assert run.findings[0].verdict.startswith("Not verified")
+
+
+async def test_a_contradiction_that_the_review_reported_too_is_listed_once(bench):
+    same = Contradicts.wrong.model_copy(update={"id": "m1", "title": "U1 does not fit"})
+    world = Contradicts(design=design(en="VCC"), claims=[same], confirm=lambda d, f: True)
+    _, run = await bench.run(world, repair=False)
+    assert [f.id for f in run.findings if f.rule == "review.footprint"] == ["m1"]
+
+
+@pytest.mark.parametrize("claims", [[unsourced(claim("m1"))], []])
+async def test_a_deep_check_reads_the_parts_of_open_questions_first(bench, claims):
+    reads = []
+
+    class Reads(World):
+        async def gather_facts(self, d, worker, cache, *, claims=None, budget_usd=None):
+            reads.append((claims and [f.id for f in claims], budget_usd))
+            return await super().gather_facts(d, worker, cache)
+
+    world = Reads(design=design(en="VCC"), claims=claims, confirm=lambda d, f: False)
+    world.worker.prices = {"facts": 1}
+    await bench.run(world, repair=False, deep=True, max_cost_usd=5)
+    assert reads == ([(["m1"], 4), (None, 3)] if claims else [(None, 4)])

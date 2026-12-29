@@ -4,19 +4,23 @@ import os
 import sys
 from pathlib import Path
 
-from engine_helpers import World, claim
+from engine_helpers import World, claim, set_value
 
 from freppy.engine import Engine
+from freppy.models import RunConfig
 
 
 class Dies(World):
     async def verify(self, d, facts, findings, worker):
+        if worker is None:
+            return self.quoted(findings)
         os._exit(9)
 
 
 async def crash(root):
-    engine = Engine(root, Dies(claims=[claim()]).modules())
-    await engine.wait(engine.start(engine.create_run("tiny.kicad_sch").id).id)
+    engine = Engine(root, Dies(claims=[claim(fix=set_value("100k"))]).modules())
+    run = engine.create_run("tiny.kicad_sch", RunConfig(require_approval=False))
+    await engine.wait(engine.start(run.id).id)
 
 
 async def resume(root):

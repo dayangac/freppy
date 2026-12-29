@@ -28,9 +28,10 @@ def _meets(track: Track, spot: Spot) -> bool:
     return math.dist(spot, nearest) <= track.width / 2
 
 
-def cut_stubs(design: Design, pins: dict[tuple[str, str], str | None]) -> Design:
-    """Drop the copper that ties moved pins to their old nets, up to the first junction."""
-    board = design.board
+def cut_stubs(before: Design, after: Design, pins: dict[tuple[str, str], str | None]) -> Design:
+    """Drop the copper that tied moved pins to their old nets, up to the first junction."""
+    # An edit lifts only the copper at the pad, so the way on from there is read from `before`.
+    board = before.board
     tracks, vias = list(board.tracks), list(board.vias)
     for (ref, number), net in pins.items():
         if net is None:
@@ -45,8 +46,17 @@ def cut_stubs(design: Design, pins: dict[tuple[str, str], str | None]) -> Design
             vias[:] = [
                 v for v in vias if v.net != net or math.dist((v.x, v.y), (pad.x, pad.y)) > v.size
             ]
-    kept = {"tracks": tracks, "vias": vias}
-    return design.model_copy(update={"board": board.model_copy(update=kept)})
+    kept = {
+        "tracks": _without(after.board.tracks, board.tracks, tracks),
+        "vias": _without(after.board.vias, board.vias, vias),
+    }
+    return after.model_copy(update={"board": after.board.model_copy(update=kept)})
+
+
+def _without(items: list, old: list, left: list) -> list:
+    stays = set(map(id, left))
+    gone = [x for x in old if id(x) not in stays]
+    return [x for x in items if x not in gone]
 
 
 def _follow(

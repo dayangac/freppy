@@ -214,17 +214,11 @@ async def test_native_noise_is_collapsed_and_info_not_counted(bench):
     assert not [f for f in unresolved(run.findings) if f.severity == "info"]
 
 
-async def test_unchecked_claim_is_not_confirmed(bench):
-    vague = claim().model_copy(update={"detail": "unverified"})
-    _, run = await bench.run(World(design=design(en="VCC"), claims=[vague]), repair=False)
-    assert (run.status, run.stages["verify"]) == ("failed", "error")
-
-
 async def test_unchecked_reply_does_not_prove_a_repair(bench):
     class Gives(World):
         async def verify(self, d, facts, findings, worker):
             changed = d.part("R1").value == "100k"
-            note = {"detail": "unverified"} if changed else {}
+            note = {"detail": "unverified"} if changed else {"proof": "datasheet"}
             return [f.model_copy(update=note) for f in findings]
 
     fix = Fix(summary="x", edits=[EditOp(op="set_value", ref="R1", value="100k")])
@@ -314,3 +308,33 @@ async def test_run_lists_faults_with_the_worst_first(bench):
     assert next(f for f in run.findings if f.id == worst).severity == "error"
     engine.dismiss(run.id, worst, "known")
     assert engine.get(run.id).faults[-1] == [worst]
+
+
+def near(id_, title, *refs, rule="drc_clearance", severity="error"):
+    return fault(id_, rule, "native", *((r, None, None) for r in refs), severity=severity, title=title)
+
+
+def test_native_findings_of_one_rule_on_one_part_are_one_fault():
+    small = [near(f"s{i}", f"Gap (actual 0.{i} mm)", "U4", "U4") for i in range(35)]
+    other = [
+        near("elsewhere", "Gap (actual 0.1 mm)", "U2", "U2"),
+        near("between", "Gap (actual 0.1 mm)", "U4", "U2"),
+        near("track", "Gap (actual 0.1 mm)", "U4", None),
+        near("rule", "Gap (actual 0.1 mm)", "U4", "U4", rule="drc_short"),
+    ]
+    assert sorted(len(g) for g in faults([*small, *other])) == [1, 1, 1, 1, 35]
+
+
+def test_pads_that_one_part_lacks_are_one_fault_and_all_are_named():
+    lost = [
+        near(f"p{n}", f"No pad found for pin {n} in schematic.", "J5", rule="p", severity="warning")
+        for n in ("MOSI", "CS")
+    ]
+    assert len(faults(lost)) == 1
+
+
+async def test_report_names_every_wording_in_a_group(bench):
+    lost = [near(f"p{n}", f"No pad found for pin {n}.", "J5", rule="p") for n in ("MOSI", "CS")]
+    engine, run = await bench.run(World(design=design(en="VCC"), native=lost), repair=False)
+    text = engine.report(run.id)
+    assert "(x2)" in text and "pin MOSI" in text and "pin CS" in text

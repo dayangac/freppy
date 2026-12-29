@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..interfaces import WorkerError
 from ..models import Design, Finding, FindingStatus, Fix, RepairAttempt
+from .cache import user_cache
 from .changes import cuts_subject, only_removes, removals
 from .context import Context
 from .errors import BudgetExceeded
@@ -25,6 +26,7 @@ from .findings import (
     unverified,
 )
 from .layout import Layout, NotCarried
+from .modules import supported
 from .store import digest
 
 
@@ -39,7 +41,7 @@ class Outcome(StrEnum):
 REMOVAL = (
     "this only removes parts or connections, which can silence a check without curing the fault"
 )
-
+MODEL_ONLY = "only the model says so"
 
 CIRCUIT_ONLY = "circuit fixed, layout not updated"
 
@@ -210,12 +212,17 @@ class Repairer:
             caution = REMOVAL
         elif removes:
             caution = f"this contains a removal: it {', '.join(removes)}"
+        model_only = finding.proof == "model"
         if not self.ctx.run.config.require_approval:
             about = [f for f in self.ctx.run.findings if f.id in group]
+            reasons = [MODEL_ONLY] if model_only else []
             if caution == REMOVAL or cuts_subject(base, design, about):
-                return self._record(
-                    finding, round_, Outcome.needs_human, caution or REMOVAL, fix=fix
-                )
+                reasons.append(caution or REMOVAL)
+            if reasons:
+                why = "; ".join(reasons)
+                return self._record(finding, round_, Outcome.needs_human, why, fix=fix)
+        if model_only:
+            caution = f"{MODEL_ONLY}; {caution}" if caution else MODEL_ONLY
         if not await self._approved(finding, fix, caution):
             current = self.ctx.finding(finding.id)
             dismissed = current is not None and current.status == FindingStatus.dismissed
@@ -247,7 +254,11 @@ class Repairer:
         related = [
             f"{f.title}: {f.detail}"
             for f in unresolved(ctx.run.findings)
-            if f.id != finding.id and f.origin != "native" and overlap(f, finding)
+            if f.id != finding.id
+            and f.origin != "native"
+            and overlap(f, finding)
+            # Unasked, a repair may not grow to suit what only a model says.
+            and (ctx.run.config.require_approval or f.proof != "model")
         ]
         note = ""
         if related:
@@ -309,7 +320,7 @@ class Repairer:
         if worse:
             return "the repair causes: " + "; ".join(f.title for f in worse), after
         if finding.origin == "review" and (claim := await still_claimed(ctx, design, finding)):
-            return f"the verifier still sees the fault: {answer_text(claim)}", after
+            return f"the verifier does not clear the fault: {answer_text(claim)}", after
         return None, after
 
     def _accept(
@@ -348,13 +359,22 @@ async def run_checks(ctx: Context, design: Design) -> list[Finding]:
     return normalise(await asyncio.to_thread(ctx.modules.run_checks, copy, ctx.facts), "check")
 
 
+async def ask_verifier(
+    ctx: Context, design: Design, claims: list[Finding], *, changed: bool = False
+) -> list[Finding]:
+    """With `changed`, the design was edited since the claims were made, so all are asked."""
+    verify = ctx.modules.verify
+    options = supported(verify, cache=ctx.cache(), shared=user_cache(), changed=changed)
+    return await verify(design, ctx.facts, claims, ctx.worker, **options)
+
+
 async def still_claimed(ctx: Context, design: Design, finding: Finding) -> Finding | None:
     """The verifier's answer if it still stands on this design, or None if it was refuted."""
     claim = finding.model_copy(
         update={"status": FindingStatus.open, "fix": None, "verdict": ""}, deep=True
     )
     ctx.worker.take_failures()
-    confirmed = await ctx.modules.verify(design, ctx.facts, [claim], ctx.worker)
+    confirmed = await ask_verifier(ctx, design, [claim], changed=True)
     # A verifier that swallowed a failed call has not cleared anything.
     if failures := ctx.worker.take_failures():
         raise WorkerError("verification failed: " + "; ".join(failures.values()))

@@ -68,9 +68,9 @@ LED = _claim(
 )
 PULL_UPS = _claim(
     "pull_resistor",
-    "I2C pull-ups are too weak",
-    "R2 and R3 are 4.7k, which is claimed to be too weak for a 100 kHz bus.",
-    [("R2", "1", "3V3"), ("R2", "2", "SDA")],
+    "SDA has no pull-up resistor",
+    "SDA of the sensor goes only to the connector J2, so the I2C bus would never go high.",
+    [("U2", "3", "SDA"), ("J2", "3", "SDA")],
 )
 
 _NO_EDIT = dict.fromkeys(("pin", "net", "value", "footprint", "part"))
@@ -97,6 +97,10 @@ def _edits(title: str) -> tuple[str, list[dict[str, Any]]] | None:
 
 def reply(call: Any) -> dict[str, Any]:
     """What a model might answer for the bundled design, judged from the prompt it was sent."""
+    if call.label.startswith("chat."):
+        from ...chat.demo import reply as chat_reply
+
+        return chat_reply(call)
     kind = call.label.split(":")[0]
     if kind == "review":
         return {"findings": [LED, PULL_UPS]}
@@ -106,7 +110,7 @@ def reply(call: Any) -> dict[str, Any]:
         return {
             "reason": "130 mA is far above an indicator LED's rating."
             if real
-            else "The values in the design are acceptable.",
+            else "R2 already pulls SDA up to 3V3.",
             "verdict": "confirmed" if real else "refuted",
             "confidence": 0.95,
         }

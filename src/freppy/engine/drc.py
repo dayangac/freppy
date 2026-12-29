@@ -38,36 +38,53 @@ def _copy_libraries(project: Path, folder: Path) -> None:
 
 
 def export(
-    modules: Modules, design: Design, path: Path, machine: Machine, project: Path | None = None
+    modules: Modules,
+    design: Design,
+    path: Path,
+    machine: Machine,
+    project: Path | None = None,
+    original: Design | None = None,
 ) -> list[str]:
     """Export a design into a fresh folder and fill its zones. Returns the exporter's notes.
+
+    With `original`, the design as it was loaded, only the differences are patched into a copy of
+    its board file. Without it the whole board is written anew.
 
     The settings of `project`, a KiCad file, outrank the machine, and its libraries are put
     beside the board.
     """
     shutil.rmtree(path.parent, ignore_errors=True)
     path.parent.mkdir(parents=True)
-    raw = path.with_name("unfilled.kicad_pcb") if design.board.zones else path
+    raw = path.with_name("unfilled.kicad_pcb") if original or design.board.zones else path
     rules = _project_rules(project) if project else []
     if project:
         _copy_libraries(project, path.parent)
     own = any(p.suffix == ".kicad_pro" for p in rules)
-    notes = list(modules.write_kicad_pcb(design, raw, None if own else machine) or [])
+    limits = None if own else machine
+    if original:
+        notes = modules.patch_kicad_pcb(design, raw, original=original, machine=limits)
+    else:
+        notes = modules.write_kicad_pcb(design, raw, limits)
     # The rules decide the fill, so they must be in place before it.
     for source in rules:
         shutil.copyfile(source, raw.with_suffix(source.suffix))
     if raw != path:
-        modules.fill_zones(raw, path)
+        (modules.refill_zones if original else modules.fill_zones)(raw, path)
         for suffix in (".kicad_pro", ".kicad_dru"):
             if raw.with_suffix(suffix).exists():
                 raw.with_suffix(suffix).rename(path.with_suffix(suffix))
         raw.unlink()
-    return notes
+    return list(notes or [])
 
 
 def export_and_check(
-    modules: Modules, design: Design, path: Path, machine: Machine, project: Path | None = None
+    modules: Modules,
+    design: Design,
+    path: Path,
+    machine: Machine,
+    project: Path | None = None,
+    original: Design | None = None,
 ) -> tuple[list[Finding], list[str]]:
     """Export as above and run KiCad DRC on the file. Returns the findings and the notes."""
-    notes = export(modules, design, path, machine, project)
+    notes = export(modules, design, path, machine, project, original)
     return normalise(modules.native_checks(path), "native"), notes

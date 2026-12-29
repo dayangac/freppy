@@ -3,7 +3,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class Model(BaseModel):
@@ -113,12 +113,14 @@ class Via(Model):
 
 
 class Zone(Model):
-    """`polygon` is the drawn outline. `filled` is saved copper per layer, stale after any edit."""
+    """`polygon` is the drawn outline. `filled` is saved copper per layer, stale after any edit.
+    `solid` joins pads of the net without thermal spokes."""
 
     net: str | None = None
     layers: list[str] = []
     polygon: list[tuple[float, float]] = []
     keepout: bool = False
+    solid: bool = False
     filled: dict[str, list[list[tuple[float, float]]]] = {}
 
 
@@ -252,6 +254,13 @@ class Finding(Model):
     verdict: str = ""
     is_gap: bool = False
     fix: Fix | None = None
+    proof: Literal["code", "datasheet", "model"] | None = None
+
+    @model_validator(mode="after")
+    def _default_proof(self) -> Finding:
+        if self.proof is None:
+            self.proof = "code" if self.origin in ("check", "native") else "model"
+        return self
 
 
 class RepairAttempt(Model):
@@ -443,3 +452,118 @@ class Build(Model):
     reasons: list[str] = []
     usage: Usage = Usage()
     error: str | None = None
+
+
+class Target(Model):
+    """Something to show in the side panel."""
+
+    tab: Literal["board", "frep", "circuit", "findings", "layouts", "report", "steps"]
+    design_path: str | None = None
+    run_id: str | None = None
+    build_id: str | None = None
+    candidate_id: str | None = None
+    finding_id: str | None = None
+    refs: list[str] = []
+    nets: list[str] = []
+
+
+class ChatAction(Model):
+    name: str
+    args: dict[str, Any] = {}
+    status: RunStatus = RunStatus.running
+    summary: str = ""
+    run_id: str | None = None
+    build_id: str | None = None
+    seconds: float = 0
+    usage: Usage = Usage()
+
+
+class ChatItem(Model):
+    """`text` is untrusted. An item that changes is sent again whole, with the same id."""
+
+    id: str
+    ts: float
+    kind: Literal["user", "say", "action", "ask", "error"]
+    text: str = ""
+    action: ChatAction | None = None
+    options: list[str] = []
+    targets: list[Target] = []
+
+
+class ChatConfig(Model):
+    model: str = "claude-sonnet-5-5"
+    machine: str = "jlcpcb-2layer"
+    max_cost_usd: float = 5.0
+
+
+class Chat(Model):
+    """`usage` includes the runs and builds that the chat started."""
+
+    id: str
+    title: str = ""
+    created: float
+    updated: float
+    status: Literal["idle", "working", "waiting"] = "idle"
+    config: ChatConfig = ChatConfig()
+    design_path: str | None = None
+    run_ids: list[str] = []
+    build_ids: list[str] = []
+    usage: Usage = Usage()
+    items: list[ChatItem] = []
+
+
+class ChatEvent(Model):
+    """Exactly one of `item` and `chat` is set; `chat` has no items."""
+
+    seq: int
+    ts: float
+    item: ChatItem | None = None
+    chat: Chat | None = None
+
+
+class FieldMap(Model):
+    """Distance to copper on one layer, sampled on a grid, y down like the board.
+
+    The arrays are base64 of little-endian values, row by row. Distances are int16 in micrometres,
+    negative inside, clipped to the range. Indexes are uint16 into `nets`.
+    """
+
+    layer: str
+    layers: list[str]
+    x: float
+    y: float
+    step: float
+    width: int
+    height: int
+    nets: list[str | None]
+    distance: str
+    nearest: str
+    other: str
+    outline: str | None = None
+    min_gap: float | None = None
+
+
+class PartField(Model):
+    """`text` is the part's copper as a formula of shapes, `loops` its zero line per layer."""
+
+    ref: str
+    footprint: str | None = None
+    text: str
+    tree: dict[str, Any]
+    loops: dict[str, list[list[tuple[float, float]]]] = {}
+
+
+class FieldLine(Model):
+    """One shape of the board as text. `text` is untrusted, because it holds names."""
+
+    text: str
+    layers: list[str] = []
+    ref: str | None = None
+    pin: str | None = None
+    net: str | None = None
+
+
+class FieldProgram(Model):
+    """The whole board as a list of shapes, grouped by part, then tracks, vias and zones."""
+
+    lines: list[FieldLine]

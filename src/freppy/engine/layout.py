@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import shutil
 from collections import Counter
 from pathlib import Path
 
+from ..export import ExportError
 from ..ingest import NEEDS_REFILLING, NEEDS_REROUTING
 from ..models import Design, Finding, Fix, Machine, Zone
 from .changes import changes
@@ -13,6 +15,7 @@ from .drc import export, export_and_check
 from .fills import copy_design
 from .findings import RANK, find, introduced, normalise
 from .limits import board_limits
+from .losses import losses
 from .stubs import cut_stubs
 
 MACHINE = "generic-fab"
@@ -70,19 +73,31 @@ def _real(violations: Counter) -> int:
 
 def _violation(f: Finding) -> tuple:
     # Item ids and positions differ between exports, so they are left out.
-    places = sorted((str(loc.ref), str(loc.pin), str(loc.net)) for loc in f.locations)
-    return f.rule, f.severity.value, f.title, tuple(places)
+    # A gap that was too small before a pin changed its net is not new; a lost connection is.
+    lost = f.rule == "drc_unconnected_items"
+    places = sorted(
+        (str(loc.ref), str(loc.pin), str(loc.net) if lost or not (loc.ref and loc.pin) else "")
+        for loc in f.locations
+    )
+    title = re.sub(r"netclass '[^']*' ", "", f.title)
+    return f.rule, f.severity.value, title, tuple(places)
 
 
 def _with_fills(design: Design, filled: Design) -> Design:
-    zones, found = design.board.zones, filled.board.zones if filled.board else []
+    """Take over KiCad's fills. A teardrop that went with its track is absent from `filled`."""
 
     def key(zone: Zone) -> tuple:
-        return zone.net or "", sorted(zone.layers), zone.keepout
+        # Net names can differ between the board file and the schematic.
+        points = [(round(x, 4), round(y, 4)) for x, y in zone.polygon]
+        return sorted(zone.layers), points, zone.keepout
 
-    if [key(z) for z in zones] != [key(z) for z in found]:
+    found = list(filled.board.zones) if filled.board else []
+    fresh = []
+    for zone in design.board.zones:
+        if found and key(zone) == key(found[0]):
+            fresh.append(zone.model_copy(update={"filled": found.pop(0).filled}))
+    if found or (design.board.zones and not fresh):
         raise NotCarried("the refilled zones do not match the board")
-    fresh = [z.model_copy(update={"filled": f.filled}) for z, f in zip(zones, found, strict=True)]
     return design.model_copy(update={"board": design.board.model_copy(update={"zones": fresh})})
 
 
@@ -95,6 +110,7 @@ class Layout:
         self.folder = ctx.store.dir / "board"
         self._baseline: Counter | None = None
         self._notes: list[str] = []
+        self._opened_notes: list[str] = []
 
     async def carry(self, finding: Finding, fix: Fix, circuit: Design) -> str:
         """Update the copper for one repair and return what was proven, or raise NotCarried."""
@@ -118,19 +134,27 @@ class Layout:
 
         machine = modules.get_machine(MACHINE)
         moved = moved_pins(base, design)
-        local = cut_stubs(design, moved)
+        local = cut_stubs(base, design, moved)
         # Local first: on a board with power planes, ripping up whole nets undoes good work.
-        for opened in (local, rip_up(design, nets)):
-            try:
-                return await self._try(finding, base, opened, machine, nets)
-            except NotCarried as exc:
-                problem = exc
-        raise problem
+        try:
+            return await self._try(finding, base, local, machine, nets)
+        except NotCarried as exc:
+            first = str(exc).rstrip(".")
+        try:
+            return await self._try(finding, base, rip_up(design, nets), machine, nets)
+        except NotCarried as exc:
+            if (second := str(exc)) == first:
+                raise
+            whole = ", ".join(sorted(nets))
+            raise NotCarried(
+                f"{first}. After all copper of {whole} was laid anew: {second}"
+            ) from None
 
     async def _try(
         self, finding: Finding, base: Design, opened: Design, machine: Machine, nets: set[str]
     ) -> str:
         # An edit empties the zones, and the router must see which pins the planes still join.
+        self._opened_notes = []
         if opened.board.zones:
             opened = await asyncio.to_thread(self._refill, opened, machine)
         locked = _locked(opened, nets)
@@ -147,22 +171,17 @@ class Layout:
         if new := after - self._baseline:
             titles = "; ".join(f"{key[2]} (x{n})" for key, n in list(new.items())[:5])
             raise NotCarried(f"KiCad DRC reports new problems: {titles}")
-        notes = [EXPORTED + note for note in self._notes]
+        notes = [*self._opened_notes, *self._notes, *await asyncio.to_thread(self._lost)]
+        notes = [EXPORTED + note for note in dict.fromkeys(notes)]
         kept = [w for w in design.warnings if not w.startswith(EXPORTED)]
         self.current = design.model_copy(update={"warnings": [*kept, *notes]})
-        shutil.copyfile(self._board("repaired"), self.folder / "repaired.kicad_pcb")
-        text = (
+        for suffix in (".kicad_pcb", ".kicad_pro", ".kicad_dru"):
+            if (made := self._board("repaired").with_suffix(suffix)).is_file():
+                shutil.copyfile(made, self.folder / f"repaired{suffix}")
+        return (
             f"rerouted {', '.join(sorted(nets))}; KiCad DRC shows nothing new from the repair "
             f"({_real(self._baseline)} before, {_real(after)} after)"
         )
-        if library := after.total() - _real(after):
-            own = sum(f.rule.startswith("drc_lib_") for f in self.ctx.run.findings)
-            text += (
-                f"; apart from that, it gives {library} footprint library warning{'s' if library != 1 else ''} on "
-                f"our exports of both boards and {own} on your own file, because the export "
-                "does not repeat every footprint exactly as in its library"
-            )
-        return text
 
     async def _settle(self, design: Design, nets: set[str]) -> Design:
         """Clear the notes of finished work, judged on the board that KiCad filled."""
@@ -170,10 +189,7 @@ class Layout:
         if design.board.zones:
             filled = await asyncio.to_thread(self.ctx.modules.load, self._board("repaired"))
             design = _with_fills(design, filled)
-            done |= {
-                f"{NEEDS_REFILLING} {f'net {z.net}' if z.net else 'no net'}"
-                for z in design.board.zones
-            }
+            done |= {w for w in design.warnings if w.startswith(NEEDS_REFILLING)}
         links = await asyncio.to_thread(self.ctx.modules.unrouted, design)
         if missing := sorted({net for net, *_ in links if net in nets}):
             raise NotCarried(f"still not connected after routing: {', '.join(missing)}")
@@ -214,23 +230,48 @@ class Layout:
         return self.folder / name / "board.kicad_pcb"
 
     async def _drc(self, design: Design, machine: Machine, name: str) -> Counter:
-        """Violations of a fresh export, so both boards carry the same exporter artefacts."""
+        """Violations of the board file, written the same way for both boards."""
         return await asyncio.to_thread(self._drc_sync, design, machine, name)
 
     def _refill(self, design: Design, machine: Machine) -> Design:
         path = self._board("opened")
-        export(self.ctx.modules, design, path, machine, self._project())
+        try:
+            self._opened_notes = export(
+                self.ctx.modules, design, path, machine, self._project(), self._original()
+            )
+        except ExportError as exc:
+            raise NotCarried(str(exc)) from exc
         filled = self.ctx.modules.load(path)
         shutil.rmtree(path.parent)
         return _with_fills(design, filled)
 
     def _drc_sync(self, design: Design, machine: Machine, name: str) -> Counter:
-        found, self._notes = export_and_check(
-            self.ctx.modules, design, self._board(name), machine, self._project()
-        )
+        try:
+            found, self._notes = export_and_check(
+                self.ctx.modules,
+                design,
+                self._board(name),
+                machine,
+                self._project(),
+                self._original(),
+            )
+        except ExportError as exc:
+            raise NotCarried(str(exc)) from exc
         if gaps := [f"{f.title}: {f.detail}" for f in found if f.is_gap]:
             raise NotCarried("; ".join(gaps))
         return Counter(_violation(f) for f in found)
+
+    def _lost(self) -> list[str]:
+        source = self._project()
+        if not source or not (board := source.with_suffix(".kicad_pcb")).is_file():
+            return []
+        try:
+            return [f"lost: {what}" for what in losses(board, self._board("repaired"))]
+        except (OSError, ValueError, RecursionError) as exc:
+            return [f"not compared with your file: {type(exc).__name__}: {exc}"]
+
+    def _original(self) -> Design | None:
+        return self.ctx.design if self._project() else None
 
     def _project(self) -> Path | None:
         source = Path(self.ctx.design.source)

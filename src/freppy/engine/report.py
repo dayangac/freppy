@@ -18,9 +18,9 @@ from ..models import (
 )
 from .changes import changes
 from .fills import swap
-from .findings import AGREED, UNRESOLVED, dismissal_key, faults, tally, unresolved
+from .findings import AGREED, UNRESOLVED, dismissal_key, faults, only_model, tally, unresolved
 from .layout import EXPORTED, pending
-from .repair import REMOVAL, Outcome, RepairResult
+from .repair import Outcome, RepairResult
 from .store import State
 
 HEADLINE = {
@@ -94,11 +94,19 @@ SOURCE = {
 }
 
 
+DOUBT = "Only the model says so"
+
+
+def doubt(group: list[Finding]) -> str:
+    return f" ({DOUBT})" if only_model(group) else ""
+
+
 def _label(f: Finding) -> str:
-    return f"`{f.id}` | {SOURCE[f.origin]}, rule {esc(f.rule)} | {f.status.replace('_', ' ')}"
+    text = f"`{f.id}` | {SOURCE[f.origin]}, rule {esc(f.rule)} | {f.status.replace('_', ' ')}"
+    return f"{text} | {DOUBT}" if only_model([f]) else text
 
 
-def _fault(group: list[Finding], state: State, undecided: set[str]) -> list[str]:
+def _fault(group: list[Finding], state: State, undecided: dict[str, str]) -> list[str]:
     f, *others = group
     times = f" (x{len(group)})" if f.origin == "native" and others else ""
     out = [f"#### {esc(f.title, 300)}{times}", ""]
@@ -109,7 +117,12 @@ def _fault(group: list[Finding], state: State, undecided: set[str]) -> list[str]
         more = f" and {len(places) - 12} more" if len(places) > 12 else ""
         out.append(f"- Where: {esc('; '.join(places[:12]))}{more}")
     out += [f"- Evidence: {cite(c)}" for c in f.evidence]
-    if f.origin != "native":
+    if f.origin == "native":
+        named = [esc(t, 300) for t in dict.fromkeys(o.title for o in group) if t != f.title]
+        if named:
+            more = f" and {len(named) - 20} more" if len(named) > 20 else ""
+            out.append(f"- Also: {'; '.join(named[:20])}{more}")
+    else:
         out += [f"- Same fault: {_label(o)}: {esc(o.title, 300)}. {esc(o.detail)}" for o in others]
     if reason := state.dismissals.get(dismissal_key(f)):
         out.append(f"- Dismissed by the user: {esc(reason)}")
@@ -123,7 +136,7 @@ def _fault(group: list[Finding], state: State, undecided: set[str]) -> list[str]
         if one.fix and one.status in UNRESOLVED:
             label = "Unverified proposal, do not rely on it"
             if one.id in undecided:
-                label = f"Needs your decision: {REMOVAL}"
+                label = f"Needs your decision: {undecided[one.id]}"
             elif one.status == FindingStatus.fix_failed:
                 label = "Rejected repair, do not rely on it"
             edits = "; ".join(step(e) for e in one.fix.edits)
@@ -149,7 +162,7 @@ def _by_state(groups: list[list[Finding]]) -> str:
     return ", ".join(f"{states.count(s)} {s}" for s in dict.fromkeys(states))
 
 
-def _summary(run: Run, groups: list[list[Finding]], undecided: set[str]) -> list[str]:
+def _summary(run: Run, groups: list[list[Finding]], undecided: dict[str, str]) -> list[str]:
     """What a reader must act on, before any detail."""
     left = [g for g in groups if g[0].status in UNRESOLVED and g[0].severity != Severity.info]
     errors = [g for g in left if g[0].severity == Severity.error]
@@ -158,8 +171,8 @@ def _summary(run: Run, groups: list[list[Finding]], undecided: set[str]) -> list
     if ours:
         out += ["**Can stop the board working:**", ""]
         for group in ours:
-            note = " (needs your decision)" if undecided & {f.id for f in group} else ""
-            out.append(f"- {esc(group[0].title, 300)}{note}")
+            note = " (needs your decision)" if any(f.id in undecided for f in group) else ""
+            out.append(f"- {esc(group[0].title, 300)}{doubt(group)}{note}")
         out.append("")
     if native := [g for g in errors if g[0].origin == "native"]:
         out += ["**Native ERC/DRC errors:**", ""]
@@ -213,7 +226,8 @@ def _not_checked(run: Run, outputs: dict, state: State, repair: RepairResult | N
             out.append("Layout: the design has no board, so no layout rule ran.")
         if StageName.facts in outputs:
             out += [esc(note, 1000) for note in state.facts_notes[TOP_NOTES:]]
-    claims, confirmed = outputs.get(StageName.review), outputs.get(StageName.verify)
+    claims = [*(outputs.get(StageName.review) or []), *state.sheet_claims]
+    confirmed = outputs.get(StageName.verify)
     if claims:
         kept = {f["id"] for f in confirmed or []}
         if run.stages.get(StageName.verify) != RunStatus.passed:
@@ -262,6 +276,19 @@ def _rechecks(run: Run, outputs: dict, repair: RepairResult) -> list[str]:
     ]
 
 
+def _remaining(run: Run) -> str:
+    """How many faults are left, and how many of them nothing but a model reports."""
+    groups = [g for g in faults(run.findings) if g[0].status in UNRESOLVED]
+    left = [g for g in groups if g[0].severity != Severity.info]
+    if not left:
+        return ""
+    text = f": {_number(len(left), 'fault')} remain{'s' if len(left) == 1 else ''}"
+    if not (alone := sum(only_model(g) for g in left)):
+        return text
+    who = "and" if alone == len(left) else f"{alone} of them"
+    return f"{text}, {who} only the model says so"
+
+
 def headline(run: Run) -> str:
     """The result, which must not suggest that more was checked than really was."""
     missed = len(run.unchecked_parts)
@@ -271,6 +298,8 @@ def headline(run: Run) -> str:
         tail = ": your source design still has the faults"
     elif run.status == RunStatus.passed and not missed and not unresolved(run.findings):
         tail = ": no faults found"
+    elif run.status in (RunStatus.failed, RunStatus.error):
+        tail = _remaining(run)
     head += " (deep check)" if run.config.deep else " (standard check)"
     if missed:
         but = "BUT" if run.status == RunStatus.passed else "AND"
@@ -289,18 +318,24 @@ def offer(run: Run) -> str:
     )
 
 
+def ask(run: Run) -> str:
+    """How to decide on repairs that nobody may apply unasked."""
+    if run.config.require_approval or not any(a.outcome == "needs_human" for a in run.repairs):
+        return ""
+    return f"Some repairs need your own approval. To decide on them: freppy resume {run.id} --ask"
+
+
 def render(run: Run, outputs: dict, state: State) -> str:
     repair = None
     if StageName.repair in outputs:
         repair = RepairResult.model_validate(swap(outputs[StageName.repair], lambda filled: {}))
     accepted = repair.accepted if repair else []
     out = [f"# {esc(run.design_path)}", "", f"**Result: {headline(run)}**", ""]
-    if more := offer(run):
-        out += [more, ""]
+    out += [line for more in (offer(run), ask(run)) if more for line in (more, "")]
     if run.error:
         out += [esc(run.error), ""]
     attempts = repair.attempts if repair else []
-    undecided = {a.finding_id for a in attempts if a.outcome == Outcome.needs_human}
+    undecided = {a.finding_id: a.reason for a in attempts if a.outcome == Outcome.needs_human}
     groups = faults(run.findings)
     usage = run.usage
     spend = f"{usage.calls} model calls, ${usage.cost_usd:.2f} of ${run.config.max_cost_usd:.2f}"
@@ -328,6 +363,7 @@ def render(run: Run, outputs: dict, state: State) -> str:
 
     if attempts:
         out += ["## Repairs", ""]
+        original = None
         if accepted and StageName.ingest in outputs:
             original = bare_design(outputs[StageName.ingest])
             out += ["Your design files were not changed. Apply these in your CAD tool:", ""]
@@ -342,6 +378,14 @@ def render(run: Run, outputs: dict, state: State) -> str:
                 out.append(f"  - Contains a removal: {esc(', '.join(attempt.removes))}")
         if any(a.layout == "updated" for a in accepted):
             text = "The rerouted board is `board/repaired.kicad_pcb` in the folder of this run."
+            if original and original.format == "kicad":
+                text += (
+                    " It is a copy of your board file with only the repairs in it. The schematic "
+                    "is unchanged: make the same changes there, because \"Update PCB from "
+                    "Schematic\" would undo a changed connection."
+                )
+            else:
+                text += " It is a new board file made from your design."
             if any(a.layout == "not_updated" for a in accepted):
                 text += " It lacks the repairs marked as circuit only."
             out += ["", text]

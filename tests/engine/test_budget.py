@@ -1,7 +1,7 @@
 import asyncio
 
 import pytest
-from engine_helpers import World, claim, connect, design, one_page_pdf
+from engine_helpers import World, claim, connect, design, one_page_pdf, set_value
 
 from freppy.engine import Engine
 from freppy.interfaces import WorkerError
@@ -52,16 +52,16 @@ def spent(world, label):
     return sum(c.startswith(label) for c in world.worker.calls)
 
 
-async def test_facts_that_overspend_leave_review_and_verification_their_share(bench):
-    world = greedy(claims=[claim("m1"), claim("m2")], confirm=lambda d, f: f.id == "m1")
-    engine, run = await bench.run(world, max_cost_usd=5, repair=False)
+async def test_facts_that_overspend_leave_the_repairs_their_share(bench):
+    world = greedy(claims=[claim("m1", fix=set_value("100k"))])
+    engine, run = await bench.run(world, max_cost_usd=5)
     assert world.worker.calls[0] == "review"
     assert 0 < spent(world, "facts") < Greedy.parts
     assert run.usage.cost_usd <= 5
     assert spent(world, "verify") == 2
-    assert {f.id: f.status for f in run.findings} == {"m1": "open", "m2": "dismissed"}
-    assert run.stages["facts"] == run.stages["verify"] == "passed"
-    assert run.status == "failed"
+    assert {f.id: f.status for f in run.findings} == {"m1": "fixed"}
+    assert run.stages["facts"] == run.stages["repair"] == "passed"
+    assert run.status == "passed"
     left = Greedy.parts - spent(world, "facts")
     assert len(run.unchecked_parts) == len(run.not_checked) == left
     assert run.not_checked == engine.not_checked(run.id)
@@ -95,30 +95,21 @@ async def test_order_and_what_the_facts_stage_is_told(bench):
     assert world.got[0] is None
 
 
-async def test_claims_survive_when_nothing_is_left_to_verify_them(bench):
+async def test_claims_are_judged_when_the_budget_is_gone(bench):
     world = greedy(prices={"review": 9}, claims=[claim("m1", fix=connect())])
     engine, run = await bench.run(world, max_cost_usd=5)
     assert world.worker.calls == ["review"]
     (kept,) = run.findings
     assert (kept.id, kept.status) == ("m1", "open")
-    assert kept.verdict.startswith("Not verified")
-    assert run.status == "failed"
-    assert run.error.startswith("1 unverified claim to check yourself; ")
-    assert "budget exceeded" in run.error
-    for stage in ("verify", "repair"):
-        assert run.stages[stage] == "skipped"
-        assert stage in run.error
-    assert run.stages["facts"] == run.stages["checks"] == "passed"
-    assert "Unverified model claim: R1 is too small" in engine.report(run.id)
+    assert kept.proof == "datasheet"
+    assert "budget exceeded" in run.error and "verified" not in run.error
+    assert run.stages["repair"] == "skipped"
+    assert run.stages["facts"] == run.stages["checks"] == run.stages["verify"] == "passed"
+    assert "Unverified model claim" not in engine.report(run.id)
 
 
-@pytest.mark.parametrize("silent", ["no answer", "unverified"])
-async def test_an_unverified_error_must_be_settled_by_a_person(bench, silent):
-    world = greedy(claims=[claim("m1")])
-    if silent == "no answer":
-        world.silent = lambda d: ("m1",)
-    else:
-        world.claims[0].detail = "unverified"
+async def test_an_unjudged_error_must_be_settled_by_a_person(bench):
+    world = greedy(claims=[claim("m1")], raises={"verify": RuntimeError("x")})
     engine, run = await bench.run(world, max_cost_usd=500)
     assert run.status == "failed"
     assert run.error.startswith("1 unverified claim to check yourself")
@@ -130,7 +121,9 @@ async def test_an_unverified_error_must_be_settled_by_a_person(bench, silent):
 
 
 async def test_an_unverified_claim_does_not_hide_a_check_that_never_ran(bench):
-    world = greedy(claims=[claim("m1")], silent=lambda d: ("m1",), raises={"checks": OSError("x")})
+    world = greedy(
+        claims=[claim("m1")], raises={"checks": OSError("x"), "verify": RuntimeError("x")}
+    )
     _, run = await bench.run(world, max_cost_usd=500)
     assert run.status == "error"
     assert "checks" in run.error
@@ -149,7 +142,9 @@ async def test_facts_already_paid_for_are_used_when_the_budget_is_gone(bench):
 
 
 async def test_unverified_claim_is_never_repaired(bench):
-    world = greedy(claims=[claim("m1")], silent=lambda d: ("m1",), proposals=[connect()])
+    world = greedy(
+        claims=[claim("m1")], raises={"verify": RuntimeError("x")}, proposals=[connect()]
+    )
     _, run = await bench.run(world, max_cost_usd=50, repair=True)
     assert run.findings[0].verdict.startswith("Not verified")
     assert not world.asked
@@ -200,7 +195,7 @@ async def test_more_budget_continues_the_facts_and_the_same_budget_reuses_them(b
     assert not any("budget" in n for n in run.not_checked)
 
 
-async def test_review_cannot_take_the_share_of_verification(bench):
+async def test_review_cannot_take_the_share_of_the_later_stages(bench):
     class Chatty(Greedy):
         async def review(self, d, facts, worker):
             for i in range(50):
@@ -214,7 +209,7 @@ async def test_review_cannot_take_the_share_of_verification(bench):
     _, run = await bench.run(world, max_cost_usd=5)
     assert spent(world, "review") == 4
     assert run.stages["review"] == "error"
-    assert spent(world, "verify") == 1
+    assert spent(world, "facts") > 0
 
 
 async def test_review_is_given_the_native_findings_and_the_caches(bench, user_cache_folder):

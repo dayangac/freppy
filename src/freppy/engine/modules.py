@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import inspect
 import re
 import shutil
 from collections.abc import Callable
@@ -26,7 +27,10 @@ TARGETS = {
     "list_machines": "freppy.machine",
     "write_kicad_pcb": "freppy.export",
     "fill_zones": "freppy.export",
+    "patch_kicad_pcb": "freppy.export",
+    "refill_zones": "freppy.export",
     "build": "freppy.author",
+    "facts_findings": "freppy.review",
     "facts_notes": "freppy.review",
     "gather_facts": "freppy.review",
     "review": "freppy.review",
@@ -46,6 +50,12 @@ def make_worker(config: RunConfig | BuildConfig) -> Worker:
     if config.worker != "claude-cli":
         raise ValueError(f"unknown worker: {config.worker}")
     return importlib.import_module("freppy.review").ClaudeCliWorker(config.model)
+
+
+def supported(call: Callable[..., Any], **options: Any) -> dict[str, Any]:
+    """The options that this version of a module knows."""
+    known = inspect.signature(call).parameters
+    return {name: value for name, value in options.items() if name in known}
 
 
 class Modules:

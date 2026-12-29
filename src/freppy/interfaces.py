@@ -38,7 +38,7 @@ class Worker(Protocol):
 # freppy.review:  ClaudeCliWorker(model: str), FakeWorker(replies)
 # freppy.review:  gather_facts(design, worker, cache: Path) -> dict[str, PartFacts]   (async, keyed by ref)
 # freppy.review:  review(design, facts, worker) -> list[Finding]                      (async)
-# freppy.review:  verify(design, facts, findings, worker) -> list[Finding]            (async)
+# freppy.review:  verify(design, facts, findings, worker, *, cache=None, shared=None) -> list[Finding]  (async)
 #   verify returns every finding once; refuted ones are `dismissed`, with the reason in `verdict`
 # freppy.review:  propose_fix(design, facts, finding, worker) -> Fix | None           (async)
 # freppy.engine:  Engine(root: Path), create_run / start / cancel / approve / subscribe
@@ -54,7 +54,8 @@ class Worker(Protocol):
 # freppy.machine: get_machine(name: str) -> Machine; list_machines(); check_machine(design, machine) -> list[Finding]
 # freppy.route:   route(design: Design, machine: Machine, *, seed=0, timeout=60, nets: list[str] | None = None) -> RouteResult
 # freppy.author:  build(spec, machine, worker, *, candidates=1, on_event=None, on_candidate=None, seed=0, jobs=None,
-#                       max_calls=24, max_cost_usd=None, stop=...) -> list[Candidate]  (async, every one tried, best first; check `legal`)
+#                       max_calls=40, max_cost_usd=None, tries=3, layout_rounds=2,
+#                       toolkit=None, cache=None, stop=...) -> list[Candidate]  (async, every one tried, best first; check `legal`)
 Loader = Callable[[Path], Design]
 Check = Callable[[Design, dict[str, PartFacts]], list[Finding]]
 Review = Callable[[Design, dict[str, PartFacts], Worker], Awaitable[list[Finding]]]

@@ -9,7 +9,7 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.34",
     "sexpdata>=1.0",
-    "pypdf>=7.4.2,<7.5",
+    "pypdf[crypto]>=7.4.2,<7.5",
     "httpx>=0.28",
     "numpy>=2.1",
 ]

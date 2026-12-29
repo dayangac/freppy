@@ -166,6 +166,7 @@ class World:
         self.counts = {}
         self.asked = []
         self.raises = {}
+        self.proof = "datasheet"
         for k, v in kw.items():
             setattr(self, k, v)
 
@@ -199,14 +200,25 @@ class World:
         await worker.run("", {}, label="review")
         return self.claims
 
+    def quoted(self, findings):
+        """What the claims' own quotes prove, for which no model is asked."""
+        self._count("quoted")
+        if "verify" in self.raises:
+            raise self.raises["verify"]
+        note = {"proof": self.proof, "verdict": "The verifier was not asked."}
+        return [f.model_copy(update=note) for f in findings]
+
     async def verify(self, d, facts, findings, worker):
+        if worker is None:
+            return self.quoted(findings)
         self._count("verify")
         out = []
         for f in findings:
             await worker.run("", {}, label=f"verify {f.id}")
             if f.id not in self.silent(d):
                 status = "open" if self.confirm(d, f) else "dismissed"
-                out.append(f.model_copy(update={"status": FindingStatus(status)}))
+                known = {"status": FindingStatus(status), "proof": self.proof}
+                out.append(f.model_copy(update=known))
         return out
 
     async def propose_fix(self, d, facts, finding, worker):

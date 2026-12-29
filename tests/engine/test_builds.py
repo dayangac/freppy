@@ -255,3 +255,12 @@ def test_shelf_reports_a_full_disk(tmp_path):
     shelf = DesignShelf(tmp_path / "d")
     shelf.offer(candidate("c1"), leads=True)
     assert len(shelf.close()) == 1
+
+
+async def test_the_author_keeps_datasheets_in_the_workspace(tmp_path):
+    author = Author(candidate("c1"))
+    builds = Engine(tmp_path, author.modules()).builds
+    build = builds.start(builds.create("a blinky").id)
+    await builds.wait(build.id)
+    assert author.cache == tmp_path.resolve() / ".freppy/cache"
+    assert author.cache.is_dir()

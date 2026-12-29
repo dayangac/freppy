@@ -23,8 +23,12 @@ def via(x, net="A"):
 
 
 def cut(tracks, vias=(), pads=()):
-    board = Board(pads=[pad("U1", 0, net="B"), *pads], tracks=list(tracks), vias=list(vias))
-    done = cut_stubs(Design(name="d", format="kicad", source="d", board=board), MOVED)
+    board = Board(pads=[pad("U1", 0), *pads], tracks=list(tracks), vias=list(vias))
+    before = Design(name="d", format="kicad", source="d", board=board)
+    # An edit moves the pad and already lifts the copper that touches it.
+    left = [t for t in tracks if t.net != "A" or t.layer != "F.Cu" or t.x1 > 0]
+    moved = Board(pads=[pad("U1", 0, net="B"), *pads], tracks=left, vias=list(vias))
+    done = cut_stubs(before, before.model_copy(update={"board": moved}), MOVED)
     return [t.x1 for t in done.board.tracks], [v.x for v in done.board.vias]
 
 

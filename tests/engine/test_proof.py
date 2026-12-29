@@ -85,7 +85,8 @@ async def test_wrong_pin_is_carried_through_to_checked_copper(board, tmp_path, p
     async def verify(design, facts, findings, worker):
         low = design.part("U1").pin("3").net == "GND"
         status = "open" if low else "dismissed"
-        return [Finding(**f.model_dump(exclude={"status"}), status=status) for f in findings]
+        known = {"status": status, "proof": "datasheet"}
+        return [Finding(**f.model_dump(exclude=set(known)), **known) for f in findings]
 
     async def propose_fix(design, facts, finding, worker):
         return Fix(summary="Tie EN to VIN", edits=[EDIT])
@@ -153,10 +154,13 @@ def test_zones_are_filled_with_the_rules_of_the_project(board, tmp_path, clearan
         design=design, modules=Modules(), store=SimpleNamespace(dir=tmp_path / "run"), facts={}
     )
     layout = Layout(ctx)
-    for name in ("original", "repaired"):
-        layout._drc_sync(design, get_machine("generic-fab"), name)
-        folder = tmp_path / "run" / "board" / name
-        assert copper_gap(load(folder / "board.kicad_pcb")) == pytest.approx(clearance, abs=0.02)
+    layout._drc_sync(design, get_machine("generic-fab"), "original")
+    layout._drc_sync(apply_edits(design, [EDIT]), get_machine("generic-fab"), "repaired")
+    made = tmp_path / "run" / "board"
+    original = made / "original" / "board.kicad_pcb"
+    assert original.read_bytes() == board.with_suffix(".kicad_pcb").read_bytes()
+    gap = copper_gap(load(made / "repaired" / "board.kicad_pcb"))
+    assert gap == pytest.approx(clearance, abs=0.02)
 
 
 def test_custom_rules_of_the_project_shape_the_fill(board, tmp_path):
