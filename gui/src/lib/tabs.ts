@@ -1,7 +1,7 @@
 import type { Tab } from '../api/chat-types'
 
 // The first five stay in the row as long as there is room.
-const RANK: readonly string[] = ['board', 'frep', 'circuit', 'findings', 'layouts', 'x-edit', 'x-schematic', 'x-make', 'x-order', 'x-diff', 'x-watch', 'x-convert', 'report', 'steps']
+const RANK: readonly string[] = ['board', 'frep', 'circuit', 'findings', 'layouts', 'x-edit', 'x-schematic', 'x-make', 'x-order', 'x-bringup', 'x-mate', 'x-finish', 'x-diff', 'x-watch', 'x-convert', 'report', 'steps']
 const MAIN = 5
 const ALL_IN_ROW = 7
 

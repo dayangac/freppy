@@ -221,3 +221,10 @@ export function focusBounds(d: Design, f: Focus): Bounds | null {
   const box = boundsOf(pts)
   return box && grow(box, 1.5)
 }
+
+// A one-sided board names both outer layers too, so an unused back does not count.
+export function copperLayers(board: Board): number {
+  if (board.layers.length !== 2) return board.layers.length
+  const back = board.vias.length > 0 || board.tracks.some((t) => t.layer === 'B.Cu') || board.zones.some((z) => z.layers.includes('B.Cu')) || board.pads.some((p) => p.layers.includes('B.Cu') && !p.drill)
+  return back ? 2 : 1
+}

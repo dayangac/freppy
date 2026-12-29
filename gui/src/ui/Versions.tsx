@@ -1,5 +1,5 @@
 import type { Version } from '../lib/family'
-import { boundsOf } from '../lib/geometry'
+import { boundsOf, copperLayers } from '../lib/geometry'
 import { isTerminal } from '../lib/run-state'
 import { BoardThumb } from './BoardThumb'
 
@@ -15,11 +15,12 @@ export function Versions({ list: all, shown, theme, onShow }: { list: Version[];
       {list.map(({ build, design }, i) => {
         const b = design?.board && boundsOf(design.board.outline.flat())
         const score = build.candidates.find((c) => c.id === build.best)?.score
-        const layers = design?.board?.layers.length
+        const layers = design?.board && copperLayers(design.board)
+        const byHand = build.candidates.some((c) => c.id === build.best && c.note?.endsWith('edited by hand'))
         return (
           <button key={build.id} type="button" className="thumb" aria-pressed={build.id === shown} onClick={() => onShow(build.id)}>
             <span className="thumb-pic">{design?.board ? <BoardThumb design={design} theme={theme} label={`Version ${i + 1}`} /> : <span className="dim">{!isTerminal(build.status) ? 'Laying out' : 'No board'}</span>}</span>
-            <span className="thumb-name"><b>{i === 0 ? 'First' : `Version ${i + 1}`}</b>{score !== null && score !== undefined && <span>{score.toFixed(1)}</span>}</span>
+            <span className="thumb-name"><b>{i === 0 ? 'First' : `Version ${i + 1}`}</b>{byHand && <span>by hand</span>}{score !== null && score !== undefined && <span>{score.toFixed(1)}</span>}</span>
             {b && <span className="thumb-size">{mm(b.x1 - b.x0)} x {mm(b.y1 - b.y0)} mm, {layers} {layers === 1 ? 'layer' : 'layers'}</span>}
           </button>
         )

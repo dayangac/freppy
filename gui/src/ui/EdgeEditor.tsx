@@ -5,11 +5,15 @@ import { begin, edgeOf, problemOf, push, redo, tightText, undo, withoutPoint, ty
 import type { Build } from '../api/build-types'
 import { EdgeFields } from './EdgeFields'
 import { Icon } from './icons'
+import { copperLayers } from '../lib/geometry'
 import { SeverityMark } from './marks'
 
 export interface EdgeEdit { steps: Steps<Edge>; start: Edge; layers: Layers; had: Layers; point: number | null; child: string | null; problem: string | null }
 
-export const layersOf = (build: Build, design: Design): Layers => build.config.layers ?? (design.board!.layers.length > 2 ? 4 : design.board!.layers.length === 1 ? 1 : 2)
+export function layersOf(build: Build, design: Design): Layers {
+  const made = copperLayers(design.board!)
+  return build.config.layers ?? (made > 2 ? 4 : made === 1 ? 1 : 2)
+}
 export function startEdit(build: Build, design: Design): EdgeEdit {
   const start = edgeOf(design, build.config.outline)
   const had = layersOf(build, design)
