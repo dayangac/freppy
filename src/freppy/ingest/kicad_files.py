@@ -10,7 +10,7 @@ from .errors import IngestError
 
 _SKIP_DIRS = {"node_modules", "__pycache__", "__macosx", "backups", "backup", "venv", "cache"}
 _SKIP_SUFFIXES = ("-backups", "-backup", ".pretty", ".3dshapes", ".bak")
-_PROJECT_SUFFIXES = {".kicad_pro", ".kicad_sch", ".kicad_pcb", ".kicad_dru"}
+PROJECT_SUFFIXES = {".kicad_pro", ".kicad_sch", ".kicad_pcb", ".kicad_dru"}
 _LIBRARY_SUFFIXES = {".kicad_sym", ".kicad_mod", ".lib", ".dcm"}
 _TABLES = {"sym-lib-table", "fp-lib-table"}
 _SHEET_FILE = re.compile(r'\(property\s+"Sheet ?file"\s+"((?:[^"\\]|\\.)*)"', re.IGNORECASE)
@@ -121,7 +121,7 @@ def project_files(source: Path) -> list[Path]:
     if source.is_dir():
         return sorted(p for p in source.glob("*.kicad_mod") if not p.is_symlink())
     folder = source.parent
-    main = {source} | {p for s in _PROJECT_SUFFIXES if (p := source.with_suffix(s)).is_file()}
+    main = {source} | {p for s in PROJECT_SUFFIXES if (p := source.with_suffix(s)).is_file()}
     extra = set(folder.glob("*.kicad_wks"))
     schematic = source.with_suffix(".kicad_sch")
     if schematic.is_file():

@@ -15,7 +15,7 @@ from freppy.models import Board, Part
 from .kicad_board import load_board
 from .kicad_cli import find_kicad_cli, kicad_version, kicad_workspace
 from .kicad_files import KicadProject, project_files, sheet_tree
-from .kicad_schematic import parse_netlist, pin_net_names
+from .kicad_schematic import flagged, parse_netlist, pin_net_names
 from .reconcile import Comparison, compare
 from .symbols import read_alternates
 
@@ -31,6 +31,8 @@ class Netlist:
     parts: list[Part]
     # The netlist's own name for each pin, "unconnected-(...)" included.
     names: dict[tuple[str, str], str]
+    off_board: frozenset[str] = frozenset()
+    off_bom: frozenset[str] = frozenset()
 
 
 def forget() -> None:
@@ -74,7 +76,12 @@ def _export(project: KicadProject) -> Netlist:
         command = ["sch", "export", "netlist", "--format", "kicadxml"]
         xml = workspace.run(command, project.schematic, "netlist.xml", _TIMEOUT).read_bytes()
     alternates = read_alternates(sheet_tree(project.schematic))
-    return Netlist(parse_netlist(xml, alternates), pin_net_names(xml))
+    return Netlist(
+        parse_netlist(xml, alternates),
+        pin_net_names(xml),
+        flagged(xml, "exclude_from_board"),
+        flagged(xml, "exclude_from_bom"),
+    )
 
 
 def read_netlist(project: KicadProject) -> Netlist:

@@ -10,8 +10,10 @@ from freppy.models import Cite, Finding, Location, Severity
 
 from .errors import IngestError
 from .findings import FindingIds, by_severity
+from .hidden import RESTORED, excluded_note, off_note, restore, silenced, split
 from .kicad_cli import KicadWorkspace, kicad_workspace
 from .kicad_files import KicadProject
+from .mask_zones import name_mask_zones, show_mask_zones
 from .netlist import compare_board
 from .nets import clean_net, unescape_net
 from .reconcile import Comparison, listed
@@ -242,10 +244,24 @@ def _not_run(ids: FindingIds, tool: str, error: IngestError) -> Finding:
 
 
 def _report(workspace: KicadWorkspace, command: list[str], source: Path, timeout: float) -> Any:
-    args = [*command, "--format", "json", "--severity-error", "--severity-warning"]
+    shown = ["--severity-error", "--severity-warning", "--severity-exclusions"]
+    args = [*command, "--format", "json", *shown]
     return json.loads(
         workspace.run(args, source, f"{command[1]}.json", timeout).read_text(encoding="utf-8")
     )
+
+
+def _without_excluded(result: dict[str, Any]) -> tuple[dict[str, Any], list[dict]]:
+    if "sheets" not in result:
+        return split(result, ("violations", "unconnected_items", "schematic_parity"))
+    sheets = [split(sheet, ("violations",)) for sheet in result["sheets"]]
+    return result | {"sheets": [s for s, _ in sheets]}, [v for _, hidden in sheets for v in hidden]
+
+
+def _restored(finding: Finding, rules: set[str]) -> Finding:
+    if finding.rule.removeprefix("drc_") not in rules:
+        return finding
+    return finding.model_copy(update={"detail": f"{finding.detail}\n{RESTORED}"})
 
 
 def kicad_checks(project: KicadProject) -> list[Finding]:
@@ -259,6 +275,10 @@ def kicad_checks(project: KicadProject) -> list[Finding]:
     ids = FindingIds()
     findings: list[Finding] = []
     with kicad_workspace(project.source) as workspace, ThreadPoolExecutor(3) as pool:
+        base = workspace.copy_of(project.source)
+        restored, off = restore(base.with_suffix(".kicad_pro"))
+        quiet = silenced(base.with_suffix(".kicad_dru"))
+        mask = show_mask_zones(workspace.copy_of(project.board)) if project.board else {}
         both = project.schematic and project.board
         comparing = pool.submit(compare_board, project) if both else None
         running = [pool.submit(_report, workspace, *job[1:4]) for job in jobs]
@@ -273,8 +293,16 @@ def kicad_checks(project: KicadProject) -> list[Finding]:
             except IngestError as error:
                 findings.append(_not_run(ids, tool, error))
                 result = {}
+            if tool == "drc":
+                result = name_mask_zones(result, mask)
+            result, hidden = _without_excluded(result)
+            notes = (
+                off_note(ids, tool, off.get(tool, []), quiet and tool == "drc"),
+                excluded_note(ids, tool, hidden),
+            )
+            findings += [note for note in notes if note]
             if tool == "drc" and compared:
                 result, nets = _compared(result, compared, ids)
                 findings += nets
-            findings += convert(result, ids)
+            findings += [_restored(f, restored) for f in convert(result, ids)]
     return by_severity(findings)

@@ -35,6 +35,15 @@ def pin_net_names(xml: str | bytes) -> dict[tuple[str, str], str]:
     }
 
 
+def flagged(xml: str | bytes, name: str) -> frozenset[str]:
+    """Parts with an option of KiCad set, such as `exclude_from_board`."""
+    return frozenset(
+        comp.get("ref", "")
+        for comp in _root(xml).iterfind("components/comp")
+        if any(p.get("name") == name for p in comp.iterfind("property"))
+    )
+
+
 def parse_netlist(xml: str | bytes, alternates: dict[str, Alternates] | None = None) -> list[Part]:
     """Parts of a KiCad netlist. `alternates` is keyed by the uuid of the placed symbol."""
     root = _root(xml)

@@ -104,6 +104,9 @@ class KicadWorkspace:
         self._files = files
         self.version = kicad_version(cli)
 
+    def copy_of(self, source: Path) -> Path:
+        return self._files[source]
+
     def run(self, command: list[str], source: Path, output: str, timeout: float) -> Path:
         target = self._folder / "output" / output
         target.parent.mkdir(exist_ok=True)
