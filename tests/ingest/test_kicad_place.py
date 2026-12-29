@@ -44,3 +44,20 @@ def test_a_wrapper_outside_an_app_falls_back_to_the_installed_app(tmp_path, monk
     wrapper.write_text("")
     monkeypatch.setenv("KICAD_CLI", str(wrapper))
     assert app_folder() == Path("/Applications/KiCad/KiCad.app/Contents")
+
+
+def test_a_kicad_that_was_never_opened_gets_the_library_tables_it_ships(other_kicad, tmp_path, monkeypatch):
+    from freppy.ingest.kicad_cli import _copy_config
+
+    template = other_kicad / "SharedSupport/template"
+    template.mkdir()
+    for name in ("sym-lib-table", "fp-lib-table"):
+        (template / name).write_text(f"shipped {name}")
+    own = tmp_path / "settings"
+    (own / "11.0").mkdir(parents=True)
+    (own / "11.0/fp-lib-table").write_text("the user's own")
+    monkeypatch.setenv("KICAD_CONFIG_HOME", str(own))
+    _copy_config("11.0", tmp_path / "copy")
+    assert (tmp_path / "copy/sym-lib-table").read_text() == "shipped sym-lib-table"
+    assert (tmp_path / "copy/fp-lib-table").read_text() == "the user's own"
+    assert not (own / "11.0/sym-lib-table").exists()

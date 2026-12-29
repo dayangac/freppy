@@ -432,6 +432,26 @@ def as_kicad_10(text: str) -> str:
     return re.sub(r"\(net (\d+)\)", lambda m: f'(net "{names[m[1]]}")', text)
 
 
+def as_kicad_11(text: str) -> str:
+    text = as_kicad_10(text).replace("(version 20260206)", "(version 20261031)", 1)
+    return re.sub(
+        r"(\n\t\t)\(at ([-\d.]+) ([-\d.]+)(?: ([-\d.]+))?\)(?=\n\t\t\((?:descr|tags|property))",
+        lambda m: f"{m[1]}(transform (translate {m[2]} {m[3]}) (rotate {m[4] or 0}) (scale 1 1))",
+        text,
+    )
+
+
+def test_a_kicad_11_board_keeps_its_form_when_it_is_changed(source):
+    text = as_kicad_11(with_items(plain(), POUR))
+    assert text.count("(transform") == len(read(plain()).parts)
+    d = read(text)
+    assert [p.placement for p in d.parts] == [p.placement for p in read(plain()).parts]
+    e = edited(d, connect("U1", "4", "a new net"), EditOp(op="set_value", ref="R1", value="2k"))
+    after, _ = patch_text(text, d, e)
+    assert same_copper(read(after), e) and '(net "a new net")' in after
+    assert after.count("(transform") == text.count("(transform")
+
+
 def test_kicad_10_files_get_nets_by_name(source):
     text = as_kicad_10(with_items(plain(), POUR))
     d = read(text)
@@ -445,7 +465,7 @@ def test_kicad_10_files_get_nets_by_name(source):
 
 
 @pytest.mark.parametrize(
-    ("number", "reason"), [("20261031", "newer than 10"), ("20171130", "older than 6")]
+    ("number", "reason"), [("20271031", "newer than 11"), ("20171130", "older than 6")]
 )
 def test_other_versions_are_refused(tmp_path, number, reason):
     path = tmp_path / "in.kicad_pcb"
@@ -626,13 +646,32 @@ def test_refilling_leaves_all_other_text_alone(source, tmp_path):
     assert again.read_bytes() == out.read_bytes()
 
 
-def test_a_kicad_10_pour_cannot_be_filled_here(tmp_path):
+def test_a_teardrop_that_kicad_draws_anew_is_filled_to_its_outline(tmp_path, monkeypatch):
+    bare = re.sub(r"\n\t\t\(filled_polygon.*?\n\t\t\)", "", POUR, flags=re.DOTALL)
+    path, out = tmp_path / "in.kicad_pcb", tmp_path / "out.kicad_pcb"
+    path.write_text(with_items(plain(), bare, TEARDROP))
+    monkeypatch.setattr("freppy.export.fill._major", lambda: 11)
+    made = with_items(plain(), POUR)
+    monkeypatch.setattr("freppy.export.fill.fill_zones", lambda _, target: target.write_text(made))
+    refill_zones(path, out)
+    drop = next(z for z in load(out).board.zones if z.net == "VIN")
+    [copper] = drop.filled["F.Cu"]
+    assert sorted(copper) == sorted(drop.polygon) and len(copper) == 5
+    monkeypatch.setattr(
+        "freppy.export.fill.fill_zones", lambda _, target: target.write_text(plain())
+    )
+    with pytest.raises(ExportError, match="does not match"):
+        refill_zones(path, tmp_path / "other.kicad_pcb")
+
+
+def test_a_kicad_10_pour_cannot_be_filled_by_kicad_9(tmp_path, monkeypatch):
     text = as_kicad_10(
         with_items(plain(), re.sub(r"\n\t\t\(filled_polygon.*?\n\t\t\)", "", POUR, flags=re.DOTALL))
     )
     path = tmp_path / "in.kicad_pcb"
     path.write_text(text)
-    with pytest.raises(ExportError, match="KiCad 10"):
+    monkeypatch.setattr("freppy.export.fill._major", lambda: 9)
+    with pytest.raises(ExportError, match="newer KiCad than the installed"):
         refill_zones(path, tmp_path / "out.kicad_pcb")
     assert not (tmp_path / "out.kicad_pcb").exists()
 

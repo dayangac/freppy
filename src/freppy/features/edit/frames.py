@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 
 from ...machine.shapes import Shape, pad_cores
-from ...models import Copper, Design, Label, Pad, Part, Placement
+from ...models import Copper, Design, Label, Mark, Pad, Part, Placement
 from .ops import Pose
 
 Point = tuple[float, float]
@@ -46,6 +46,7 @@ class Frame:
     label: Label | None
     courtyard: list[Point] = field(default_factory=list)
     known_yard: bool = False
+    marks: list[Mark] = field(default_factory=list)
 
     @cached_property
     def local(self) -> list[Pad]:
@@ -109,12 +110,18 @@ class Frame:
         ]  # fmt: skip
 
     def label_at(self, at: Placement) -> Label | None:
-        if self.label is None or at == self.home:
-            return self.label
-        x, y = _rounded(_out(at, *_in(self.home, self.label.x, self.label.y)))
-        spin = self.label.rotation - self.home.rotation
+        return self.label and self._moved(self.label, at)
+
+    def marks_at(self, at: Placement) -> list[Mark]:
+        return [self._moved(m, at) for m in self.marks]
+
+    def _moved[T: Label](self, text: T, at: Placement) -> T:
+        if at == self.home:
+            return text
+        x, y = _rounded(_out(at, *_in(self.home, text.x, text.y)))
+        spin = text.rotation - self.home.rotation
         spin = at.rotation + (spin if at.side == self.home.side else -spin)
-        return self.label.model_copy(update={"x": x, "y": y, "rotation": round(spin % 360, 6)})
+        return text.model_copy(update={"x": x, "y": y, "rotation": round(spin % 360, 6)})
 
     def loops_at(self, at: Placement) -> list[list[Point]]:
         return [[_out(at, *p) for p in loop] for loop in self.body]
@@ -179,5 +186,5 @@ def frames_of(design: Design, yard: Yard, refs: Collection[str] | None = None) -
             continue
         loop = yard(p)
         found[p.ref] = Frame(p.ref, p.placement, pads[p.ref], drawn[p.ref], p.label,
-                             [tuple(q) for q in loop or []], loop is not None)  # fmt: skip
+                             [tuple(q) for q in loop or []], loop is not None, p.marks)  # fmt: skip
     return found

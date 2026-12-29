@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import tempfile
@@ -18,6 +19,7 @@ _MAC_FOLDER = Path("/Applications/KiCad/KiCad.app/Contents")
 _MAC_APP = _MAC_FOLDER / "MacOS/kicad-cli"
 _CONFIG_FILES = ("kicad_common.json", "sym-lib-table", "fp-lib-table", "design-block-lib-table")
 _NOISE = "Fontconfig"
+_PROTECTED = re.compile(r"\((?:capping|filling|front|back) yes\)")
 _TEXT_OUTPUT = {".json", ".xml", ".net", ".rpt", ".txt", ".csv"}
 
 
@@ -60,6 +62,17 @@ def _user_config(series: str) -> Path:
     return base / series
 
 
+def _shipped(name: str) -> Path | None:
+    """The library table that KiCad would copy when its window is opened the first time."""
+    if not name.endswith("-lib-table"):
+        return None
+    if platform.system() == "Darwin":
+        folders = [app_folder() / "SharedSupport/template"]
+    else:
+        folders = [Path("/usr/share/kicad/template"), Path("/usr/local/share/kicad/template")]
+    return next((f / name for f in folders if (f / name).is_file()), None)
+
+
 def _copy_config(series: str, target: Path) -> None:
     """KiCad rewrites its settings on every run, so give it a copy, with English messages."""
     target.mkdir(parents=True)
@@ -67,6 +80,8 @@ def _copy_config(series: str, target: Path) -> None:
     for name in _CONFIG_FILES:
         if (source / name).is_file():
             shutil.copyfile(source / name, target / name)
+        elif (shipped := _shipped(name)) is not None:
+            shutil.copyfile(shipped, target / name)
     common = target / "kicad_common.json"
     try:
         settings = json.loads(common.read_text(encoding="utf-8"))
@@ -196,6 +211,37 @@ def run_kicad_cli(
         else:
             shutil.copyfile(made, output)
     return output
+
+
+def major() -> int:
+    """The version of the KiCad in use, such as 9."""
+    return int(kicad_version(find_kicad_cli()).split(".")[0])
+
+
+def saved_for_kicad_9(board: Path) -> tuple[str, list[str]] | None:
+    """A newer board as KiCad 11 saves it for version 9, and what that leaves out."""
+    try:
+        cli = find_kicad_cli()
+        if major() < 11:
+            return None
+        with tempfile.TemporaryDirectory(prefix="freppy-") as tmp, kicad_environment() as env:
+            made = Path(tmp) / "older.kicad_pcb"
+            done = subprocess.run(
+                [str(cli), "pcb", "downgrade", "--target", "9.0", "--force", "--output", str(made),
+                 str(board)],
+                capture_output=True, text=True, timeout=120, check=False, env=env, cwd=tmp,
+            )  # fmt: skip
+            if not made.is_file():
+                return None
+            text = made.read_text(encoding="utf-8", errors="replace")
+    except (IngestError, OSError, ValueError, subprocess.SubprocessError):
+        return None
+    said = [x.strip() for x in (done.stdout + done.stderr).splitlines()]
+    lost = [x.partition("]")[2].strip() for x in said if x.startswith("[")]
+    # KiCad 11 gives every via these entries, mostly with the value no.
+    if not _PROTECTED.search(board.read_text(encoding="utf-8", errors="replace")):
+        lost = [x for x in lost if not x.startswith("Via protection")]
+    return text, lost
 
 
 @contextmanager

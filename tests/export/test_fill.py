@@ -28,6 +28,7 @@ def kicad(monkeypatch, tmp_path):
 
         monkeypatch.setattr(fill.subprocess, "run", run)
         monkeypatch.setattr(fill, "_python", lambda: "python")
+        monkeypatch.setattr(fill, "_major", lambda: 9)
         monkeypatch.setattr(fill, "kicad_environment", lambda: contextlib.nullcontext({}))
         source = tmp_path / "in.kicad_pcb"
         source.write_text("(kicad_pcb)")

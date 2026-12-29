@@ -37,6 +37,8 @@ _LIBRARY_RULES = {
     "lib_footprint_issues",
     "lib_footprint_mismatch",
     "footprint_link_issues",
+    # New in KiCad 11: a text field, such as the maker's number, that only one side has.
+    "footprint_symbol_field_mismatch",
 }
 _ON_LAYER = re.compile(r" on [\w.&*]+(?: - [\w.&*]+)?(?:, .*)?$")
 _PAD = re.compile(r"\b[Pp]ad (?P<pin>\S+)?\s*\[(?P<net>.*)\] of (?P<ref>\S+)$")

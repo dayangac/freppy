@@ -11,6 +11,7 @@ import pytest
 from freppy.export import ExportError, fill_zones, write_kicad_pcb
 from freppy.ingest import kicad_environment, load, run_kicad_cli
 from freppy.ingest.kicad_board import read_board
+from freppy.ingest.kicad_cli import major
 from freppy.models import (
     Board,
     Design,
@@ -105,6 +106,8 @@ def drc(path: Path, tmp: Path) -> dict:
 
 def kicad_python(script: str, *args: Path) -> subprocess.CompletedProcess:
     python = KICAD_CLI.parents[1] / "Frameworks/Python.framework/Versions/Current/bin/python3"
+    if major() >= 11:
+        pytest.skip("this KiCad has no Python to look with")
     with kicad_environment() as env:
         return subprocess.run(
             [python, "-c", script, *args], check=True, capture_output=True, text=True, env=env
@@ -227,7 +230,7 @@ def test_filling_leaves_the_users_settings_alone(tmp_path, monkeypatch):
     real = subprocess.run
 
     def spy(args, **options):
-        if "-c" in args:
+        if "-c" in args or "--refill-zones" in args:
             seen.update(options.get("env") or {})
         return real(args, **options)
 
@@ -515,7 +518,8 @@ def test_a_track_below_the_machine_minimum_is_reported(tmp_path):
         write_kicad_pcb(d, path, limits)
         issues = drc(path, tmp_path)["violations"]
         found[width, bool(limits)] = [v["description"] for v in issues if v["type"] == "track_width"]
-    assert found[0.18, True] == found[0.14, False] == []
+    # Without a limit KiCad 11 takes its own 0.2 mm.
+    assert found[0.18, True] == [] and (found[0.14, False] == [] or major() >= 11)
     [thin] = found[0.14, True]
     assert "0.1500 mm" in thin and "0.1400 mm" in thin
 

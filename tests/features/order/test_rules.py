@@ -85,17 +85,19 @@ def test_what_the_user_excluded_is_shown(desk, tmp_path):
         run_kicad_cli(["pcb", "drc", "--format", "json"], path, tmp_path / "o.json").read_text()
     )
     shorts = [v for v in report["violations"] if v["severity"] == "error"]
-    # The report does not tell where KiCad puts its marker, so every likely place is excluded.
+    # Before KiCad 11 the report does not tell where the marker is, so every likely place is excluded.
     spots = [(5.6, 4), (5.6, 5), (5.6, 7), (9, 5), (5.45, 5), (5.75, 5), (5.6, 4.55)]
     text = path.read_text()
     excluded = []
     for v in shorts:
         ids = [i["uuid"] for i in v["items"]]
-        for x, y in [*spots, *((i["pos"]["x"], i["pos"]["y"]) for i in v["items"])]:
+        told = [v["pos"]] if "pos" in v else []
+        for x, y in [*spots, *((p["x"], p["y"]) for p in [*told, *(i["pos"] for i in v["items"])])]:
             for a, b in (ids, ids[::-1]):
-                excluded.append(f"{v['type']}|{round(x * 1e6)}|{round(y * 1e6)}|{a}|{b}")
+                excluded.append([f"{v['type']}|{round(x * 1e6)}|{round(y * 1e6)}|{a}|{b}", ""])
     assert shorts and re.search(shorts[0]["items"][0]["uuid"], text)
-    rules = {"board": {"design_settings": {"drc_exclusions": excluded}}, "meta": {"version": 3}}
+    chosen = {"drc_exclusions": excluded, "meta": {"version": 2}}
+    rules = {"board": {"design_settings": chosen}, "meta": {"version": 3}}
     path.with_suffix(".kicad_pro").write_text(json.dumps(rules))
     found, _ = entries(desk, tmp_path, path, "plain")
     assert found["excluded"].state == "look"
@@ -116,10 +118,13 @@ def test_an_open_net_that_the_user_excluded_is_a_look(desk, tmp_path):
     excluded = []
     for v in report["unconnected_items"]:
         a, b = (i["uuid"] for i in v["items"])
-        for x, y in [(i["pos"]["x"], i["pos"]["y"]) for i in v["items"]] + [(9, 5), (5.6, 5)]:
+        told = [i["pos"] for i in v["items"]] + ([v["pos"]] if "pos" in v else [])
+        for x, y in [(p["x"], p["y"]) for p in told] + [(9, 5), (5.6, 5)]:
             spot = f"{round(x * 1e6)}|{round(y * 1e6)}"
-            excluded += [f"unconnected_items|{spot}|{a}|{b}", f"unconnected_items|{spot}|{b}|{a}"]
-    rules = {"board": {"design_settings": {"drc_exclusions": excluded}}, "meta": {"version": 3}}
+            pairs = ((a, b), (b, a))
+            excluded += [[f"unconnected_items|{spot}|{p}|{q}", ""] for p, q in pairs]
+    chosen = {"drc_exclusions": excluded, "meta": {"version": 2}}
+    rules = {"board": {"design_settings": chosen}, "meta": {"version": 3}}
     path.with_suffix(".kicad_pro").write_text(json.dumps(rules))
     found, order = entries(desk, tmp_path, path, "plain")
     assert not order.stops and found["unrouted"].title == "Every other net is routed"

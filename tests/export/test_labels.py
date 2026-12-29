@@ -16,6 +16,7 @@ from test_export import (
 
 from freppy.export import silkscreen, write_kicad_pcb
 from freppy.ingest import load
+from freppy.ingest.kicad_cli import major
 from freppy.models import Board, Design, Label, Machine, Part, Placement, Track
 from freppy.parts import load_part
 from freppy.parts.kicad import find_footprint
@@ -144,5 +145,6 @@ def test_text_under_the_makers_limit_is_reported(tmp_path):
         issues = drc(tmp_path / f"{name}.kicad_pcb", tmp_path)["violations"]
         found.append({v["type"]: v["description"] for v in issues if v["type"].startswith("text_")})
     assert "1.0000 mm" in found[1]["text_height"] and "0.8000 mm" in found[1]["text_height"]
-    assert "0.1500 mm" in found[1]["text_thickness"]
+    # KiCad 11 no longer reports thin text; freppy's own check does.
+    assert major() >= 11 or "0.1500 mm" in found[1]["text_thickness"]
     assert "1.0000 mm" not in str(found[0])

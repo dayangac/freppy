@@ -13,6 +13,7 @@ from itertools import pairwise
 from pathlib import Path
 
 from ..ingest import IngestError, load
+from ..ingest.kicad_cli import major
 from ..ingest.kicad_files import KicadProject, locate, project_files, sheet_tree
 from ..ingest.native import kicad_checks
 from ..ingest.netlist import Netlist, read_netlist
@@ -23,8 +24,8 @@ from .sexpr import ExportError, Raw, dump, n, node, nodes, parse
 from .sheets import Box, Pin, Point, Sheet, Symbol, Wire, between, read_sheets, value_of
 from .spans import Span
 
-# KiCad 6 to 9; the installed KiCad 9 must be able to prove the result.
-OLDEST, NEWEST = 20211123, 20250114
+# The installed KiCad must be able to prove the result.
+OLDEST, _FORMATS = 20211123, {9: 20250114, 10: 20260306, 11: 20261130}
 _INSTANCES = 20221110
 _AUTO = ("Net-(", "unconnected-(")
 _FONT = 1.27
@@ -93,11 +94,12 @@ class _Patch:
     def __init__(self, project: KicadProject, original: Design, design: Design) -> None:
         self.project, self.original, self.design = project, original, design
         self.sheets = read_sheets(project.schematic)
+        installed = min(max(major(), min(_FORMATS)), max(_FORMATS))
         for sheet in self.sheets.values():
-            if not OLDEST <= sheet.version <= NEWEST:
+            if not OLDEST <= sheet.version <= _FORMATS[installed]:
                 raise ExportError(
                     f"{sheet.path.name} has format {sheet.version}; schematics can be changed "
-                    "from KiCad 6 to 9 only"
+                    f"from KiCad 6 to {installed} only"
                 )
         self.base = read_netlist(project)
         self.used = set(re.findall(r"[0-9a-f-]{36}", "".join(s.text for s in self.sheets.values())))

@@ -12,7 +12,7 @@ from ..frep import Circle, Polygon, Rect, Union
 from ..models import Board, Design, Machine, Pad, Part, Placement, Track, Via, Zone
 from ..parts.outline import turn
 from .carry import Carried, ids_of
-from .footprints import Match, drawings, match, reference, renew_ids
+from .footprints import Match, drawings, match, pin_texts, reference, renew_ids
 from .sexpr import ExportError, Raw, dump, n, node, points_node
 from .zones import Stored, rewrite
 
@@ -181,6 +181,8 @@ class _Writer:
                 n("effects", n("font", n("size", 1, 1), n("thickness", 0.15)), *mirror),
             )  # fmt: skip
 
+        texts = pin_texts(part, at)
+        renew_ids(texts, self._id)
         kind = "through_hole" if any(p.drill and p.plated for p in pads) else "smd"
         pins = {p.number: p for p in part.pins}
         library = part.footprint or ""
@@ -193,6 +195,7 @@ class _Writer:
             reference(part, at, self._id()) if part.label else label("Reference", part.ref, top),
             label("Value", part.value, top - 1.5),
             n("attr", Raw(kind), *([Raw("dnp")] if part.dnp else [])),
+            *texts,
             *(
                 self._pad(pad, xy, pins.get(pad.number), at.rotation)
                 for pad, xy in zip(pads, local, strict=True)

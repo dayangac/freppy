@@ -75,3 +75,15 @@ def kicad():
         return _python()
     except Exception:  # noqa: BLE001
         pytest.skip("KiCad is not installed")
+
+
+@pytest.fixture(scope="session")
+def kicad_11():
+    from freppy.ingest.kicad_cli import major
+
+    try:
+        found = major()
+    except Exception:  # noqa: BLE001
+        found = 0
+    if found < 11:
+        pytest.skip("needs KiCad 11")

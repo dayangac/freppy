@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
-from freppy.models import Net, Node, Part
+from freppy.models import Net, Node, Part, Pin
 
 _NAMES = {
     "dblquote": '"',
@@ -49,3 +50,12 @@ def build_nets(parts: list[Part]) -> list[Net]:
                     Node(ref=part.ref, pin=pin.number)
                 )
     return [nets[name] for name in sorted(nets)]
+
+
+def take_numbers_off(pins: Iterable[Pin]) -> None:
+    """Since version 10 KiCad joins the number to the names of a part's pins, as in SDA_5."""
+    named = [p for p in pins if p.name]
+    # A plug that KiCad 9 saved has plain names like Pin_1.
+    if all(p.name.endswith(f"_{p.number}") and p.name != f"Pin_{p.number}" for p in named):
+        for pin in named:
+            pin.name = pin.name.removesuffix(f"_{pin.number}")

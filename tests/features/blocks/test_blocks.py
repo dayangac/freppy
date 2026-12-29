@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from types import SimpleNamespace
 
 import pytest
 
@@ -12,6 +13,7 @@ from freppy.features.blocks.expand import expand, plain, settle, shown
 from freppy.features.blocks.formulas import FORMULAS, is_standard, nearest
 from freppy.features.blocks.library import BlockError, digest, load_blocks
 from freppy.features.blocks.model import Block
+from freppy.features.blocks.parts import _follow_library
 
 BLOCKS = load_blocks()
 needs_kicad = pytest.mark.skipif(not symbol_dirs(), reason="needs the KiCad libraries")
@@ -75,6 +77,16 @@ def test_each_block_passes_the_checks_on_paper(name):
 def test_each_block_fits_the_kicad_libraries(name):
     line = check.check_pins(BLOCKS[name], Toolkit())
     assert line.result == "passed", line.detail
+
+
+@pytest.mark.parametrize("shield", ["S1", "SH"])
+def test_a_block_calls_its_pins_as_the_installed_library_does(shield):
+    placed = expand(BLOCKS["usb-c-5v"], "B1", {}, set())
+    pins = [SimpleNamespace(number=n) for n in ("A1", "A12", "B1", "B12", shield)]
+    _follow_library(placed, SimpleNamespace(load_symbol=lambda _: SimpleNamespace(pins=pins)))
+    ground = placed.ports["GND"].pins
+    assert ("J1", shield) in ground
+    assert len([p for ref, p in ground if p in ("S1", "SH")]) == 1
 
 
 def test_out_of_range_is_refused_with_the_reason():

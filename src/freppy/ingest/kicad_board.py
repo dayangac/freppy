@@ -11,7 +11,7 @@ from .copper_drawings import joined_pads
 from .errors import IngestError
 from .fields import custom_fields, find_datasheet, find_mpn, is_dnp
 from .geometry import Point, arc, bezier, circle, cut_holes, join_paths, place, r6
-from .nets import clean_net, pin_order, split_etype, unescape_net
+from .nets import clean_net, pin_order, split_etype, take_numbers_off, unescape_net
 from .pad_shapes import drawn_copper, is_bare_hole, read_pad
 from .sexpr import Sexpr, atom, atoms, child, children, numbers, parse
 
@@ -126,7 +126,7 @@ class _BoardReader:
         self.texts: list[str] = []
         self.ties: dict[str, list[list[str]]] = {}
         # Old fills must be widened by the minimum thickness; KiCad 10 no longer writes the flag.
-        self.true_fills = max(numbers(child(root, "version")), default=0) > _KICAD_9_BOARD
+        self.newer = max(numbers(child(root, "version")), default=0) > _KICAD_9_BOARD
 
     def read(self) -> tuple[Board, list[Part], list[str]]:
         parts = [self._footprint(n) for n in children(self.root, "footprint", "module")]
@@ -259,6 +259,8 @@ class _BoardReader:
                 ),
             )
             pin.net = pin.net or clean_net(pad.net)
+        if self.newer:
+            take_numbers_off(pins.values())
         return Part(
             ref=ref,
             value=value,
@@ -336,7 +338,7 @@ class _BoardReader:
         net = unescape_net(named[0]) if named else self._net(node)
         filled: dict[str, list[list[Point]]] = {}
         saved = list(children(node, "filled_polygon"))
-        if saved and not self.true_fills and atom(node, "filled_areas_thickness") != "no":
+        if saved and not self.newer and atom(node, "filled_areas_thickness") != "no":
             self.old_fills += 1
             saved = []
         for _, text in saved:

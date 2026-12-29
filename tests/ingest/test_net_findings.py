@@ -106,9 +106,10 @@ def test_two_pads_of_one_pin_on_different_nets(project):
 
 def test_pads_and_pins_without_a_partner_stay_as_kicad_reports_them(project):
     found = _parity(native_checks(project(('(pad "8" smd', '(pad "99" smd'))))
-    assert {(f.severity, f.title) for f in found} == {
-        ("warning", "No corresponding pin found in schematic."),
-        ("warning", "No pad found for pin 8 (VCC) in schematic."),
+    # KiCad 9 ends these with a full stop, KiCad 11 does not.
+    assert {(f.severity, f.title.rstrip(".")) for f in found} == {
+        ("warning", "No corresponding pin found in schematic"),
+        ("warning", "No pad found for pin 8 (VCC) in schematic"),
     }
 
 

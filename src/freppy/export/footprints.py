@@ -6,11 +6,11 @@ import re
 from dataclasses import dataclass
 
 from ..ingest.pad_shapes import read_pad
-from ..models import Design, Pad, Part, Placement, Zone
+from ..models import Design, Label, Pad, Part, Placement, Zone
 from ..parts.kicad import find_footprint, graphic_path
 from ..parts.outline import turn
 from .sexpr import Raw, n, node, nodes
-from .source import board_tree, read
+from .source import board_tree, read_footprint
 from .zones import outline, same_outline
 
 _LIBRARY_NAME = re.compile(r"[^/\\:#\x00]+:[^/\\:#\x00]+")
@@ -72,7 +72,7 @@ def _from_library(part: Part, side: str) -> Template | None:
     if not part.footprint or not _LIBRARY_NAME.fullmatch(part.footprint):
         return None
     path = find_footprint(*part.footprint.split(":"))
-    tree = read(path) if path else None
+    tree = read_footprint(path) if path else None
     if tree is None:
         return None
     if side == "B":
@@ -221,6 +221,7 @@ def drawings(
         old = _property(template.tree, "Reference")
         keep = template.origin and old and node(old, "uuid")
         out.insert(0, reference(part, at, keep or n("uuid", "")))
+    out += pin_texts(part, at)
     if part.dnp and not any(i[0] == "attr" for i in out):
         out.append(n("attr", Raw("dnp")))
     return out
@@ -228,10 +229,19 @@ def drawings(
 
 def reference(part: Part, at: Placement, uuid: list) -> list:
     """The reference text at the place `part.label` gives on the board."""
-    label, back = part.label, at.side == "bottom"
+    return _text(["property", "Reference", part.ref], part.label, at, uuid)
+
+
+def pin_texts(part: Part, at: Placement) -> list[list]:
+    """The pin names beside a connector. They belong to it, so they move with it in KiCad."""
+    return [_text(["fp_text", Raw("user"), m.text], m, at, n("uuid", "")) for m in part.marks]
+
+
+def _text(head: list, label: Label, at: Placement, uuid: list) -> list:
+    back = at.side == "bottom"
     x, y = turn(label.x - at.x, label.y - at.y, -at.rotation)
     return n(
-        "property", "Reference", part.ref,
+        *head,
         n("at", round(x, 6), round(y, 6), label.rotation % 360),
         n("layer", "B.SilkS" if back else "F.SilkS"),
         *([n("hide", Raw("yes"))] if label.hidden else []),

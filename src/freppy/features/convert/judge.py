@@ -7,6 +7,8 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from ...ingest import IngestError, kicad_environment
+from ...ingest.kicad_cli import find_kicad_cli, major
+from ...ingest.sexpr import parse
 from .errors import ConvertError
 from .lands import Hole, Land, region, sides_of
 
@@ -74,10 +76,15 @@ print("\\n" + json.dumps(done))
 
 
 def _run(script: str, *args: str, seconds: float = SECONDS) -> str:
-    from ...export.fill import _python
+    from ...export.fill import _WITHOUT_PYTHON, _major, _python
     from ...export.sexpr import ExportError
 
     try:
+        if _major() >= _WITHOUT_PYTHON:
+            raise ConvertError(
+                f"KiCad {_major()} has no Python any more, so it cannot measure the pads; "
+                "KiCad 9 or 10 can"
+            )
         python = _python()
         with kicad_environment() as env:
             run = subprocess.run(
@@ -137,8 +144,32 @@ def judge_text(text: str) -> list[Land]:
     return found[0]
 
 
+def _import_by_command(source: Path, target: Path) -> list[tuple[Path, str]] | None:
+    """The same as `_IMPORT` with a KiCad that has no Python, or None for one that has."""
+    from ...export.fill import _WITHOUT_PYTHON
+
+    try:
+        if major() < _WITHOUT_PYTHON:
+            return None
+        with kicad_environment() as env:
+            subprocess.run(
+                [str(find_kicad_cli()), "fp", "upgrade", "--output", str(target), str(source)],
+                capture_output=True, text=True, timeout=SECONDS, check=False, env=env,
+            )  # fmt: skip
+    except (IngestError, OSError, ValueError):
+        raise ConvertError("KiCad is not installed") from None
+    except subprocess.TimeoutExpired:
+        raise ConvertError(f"KiCad gave no answer within {SECONDS} s") from None
+    files = sorted(target.glob("*.kicad_mod"))[:2000]
+    if not files:
+        raise ConvertError("KiCad found no footprints in the file")
+    return [(f, str(parse(f.read_text(encoding="utf-8"))[1])) for f in files]
+
+
 def import_library(source: Path, kind: str, target: Path) -> list[tuple[Path, str]]:
     """Have KiCad turn a library of another program into footprint files in the new `target`."""
+    if (found := _import_by_command(source, target)) is not None:
+        return found
     lines = _run(_IMPORT, str(source), kind, str(target)).strip().splitlines()
     try:
         return [(target / f"{file}.kicad_mod", name) for file, name in json.loads(lines[-1])]

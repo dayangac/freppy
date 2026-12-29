@@ -130,7 +130,7 @@ def _place_in(engine: Engine, design_path: str, confine: bool) -> Path:
         path.is_relative_to(engine.root) and ".freppy" not in path.relative_to(engine.root).parts
     )
     if confine and not inside:
-        raise ValueError("design_path must be inside the workspace")
+        raise ValueError("the design must lie in the folder that freppy was started in")
     return path
 
 

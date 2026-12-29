@@ -5,9 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from freppy.ingest.kicad_cli import app_folder
 from freppy.parts.kicad import find_footprint, library_dirs
-
-KICAD = Path("/Applications/KiCad/KiCad.app/Contents")
 
 
 @pytest.fixture(scope="session")
@@ -19,7 +18,7 @@ def library() -> Path:
 
 @pytest.fixture(scope="session")
 def pcbnew_python() -> str:
-    path = KICAD / "Frameworks/Python.framework/Versions/Current/bin/python3"
+    path = app_folder() / "Frameworks/Python.framework/Versions/Current/bin/python3"
     if sys.platform != "darwin" or not path.is_file():
         pytest.skip("KiCad's Python is not installed")
     return str(path)

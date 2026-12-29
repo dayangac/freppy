@@ -20,7 +20,7 @@ COURTYARD_MARGIN = 0.25
 
 _NAME = re.compile(r"[^/\\:\x00]+")
 _GRAPHICS = ("fp_line", "fp_rect", "fp_circle", "fp_arc", "fp_poly", "fp_curve")
-_VERSIONS = ("10.0", "9.0", "8.0", "7.0", "6.0")
+_VERSIONS = ("11.0", "10.0", "9.0", "8.0", "7.0", "6.0")
 PROJECT = "project"
 _project: Path | None = None
 

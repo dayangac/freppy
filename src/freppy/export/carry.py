@@ -9,7 +9,7 @@ from ..ingest.nets import unescape_net
 from ..models import Design
 from .footprints import in_model
 from .sexpr import Raw, node, nodes
-from .source import NEWEST, board_path, board_tree, version
+from .source import NEWEST, board_path, board_tree, left_out, version
 
 _SHAPES = {"gr_line", "gr_arc", "gr_rect", "gr_circle", "gr_poly", "gr_curve"}
 _ITEMS = _SHAPES | {"gr_text", "gr_text_box", "gr_bbox", "dimension", "image", "table", "target"}
@@ -63,8 +63,9 @@ class Carried:
         if path and not self.tree:
             notes.append(
                 f"drawings, text and settings of {path.name} are left out: the file is missing, "
-                "damaged or not from KiCad 8 or 9"
+                "damaged, or saved by another KiCad than 8 or 9 (KiCad 11 can convert it)"
             )
+        notes += [f"left out, because only newer KiCad knows it: {x}" for x in left_out(design)]
         self._tracks: dict[tuple, list[str]] = defaultdict(list)
         for item in nodes(self.tree, "segment", "via"):
             if found := node(item, "uuid"):

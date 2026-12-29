@@ -62,7 +62,38 @@ def parse(text: str) -> Sexpr:
         raise IngestError("KiCad file ends early: missing ')'")
     if not root or not isinstance(root[0], list):
         raise IngestError("Not a KiCad s-expression file")
-    return root[0]
+    for part, i, place in moved_parts(root[0]):
+        part[i] = ["at", *place]
+    return unpacked(root[0])
+
+
+def unpacked(root: list) -> list:
+    """The footprint of a file that KiCad 11 saved, which wraps it in a library of one part."""
+    if not root or root[0] != "kicad_footprint_lib":
+        return root
+    inside = list(children(root, "footprint"))
+    if len(inside) != 1:
+        raise IngestError(f"the file holds {len(inside)} footprints, not one")
+    part = inside[0]
+    if child(part, "version") is None:
+        part[2:2] = children(root, "version")
+    return part
+
+
+def moved_parts(root: list) -> Iterator[tuple[list, int, list[str]]]:
+    """Each part of a KiCad 11 board, which says `transform` where older files say `at`."""
+    if not root or root[0] != "kicad_pcb":
+        return
+    for part in root:
+        if not isinstance(part, list) or not part or part[0] != "footprint":
+            continue
+        for i, item in enumerate(part):
+            if isinstance(item, list) and item and item[0] == "transform":
+                said = {x[0]: x[1:] for x in item[1:] if isinstance(x, list) and x}
+                if any(float(v) != 1 for v in said.get("scale", ())):
+                    raise IngestError(f"{part[1]} is a scaled part, which freppy cannot read")
+                yield part, i, [*said.get("translate", ["0", "0"]), *said.get("rotate", ["0"])]
+                break
 
 
 def children(node: Sexpr, *names: str) -> Iterator[Sexpr]:

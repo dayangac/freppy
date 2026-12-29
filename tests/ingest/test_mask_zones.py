@@ -73,7 +73,8 @@ ONE = (pad("A", 9.5, 1), pad("B", 12.5, 1), track(1))
 def test_a_mask_zone_is_checked_like_a_rectangle(tmp_path):
     drawn = bridges(tmp_path, board(*TWO, RECT))
     poured = bridges(tmp_path, board(*TWO, zone(name="bare strip")))
-    assert (len(drawn), len(poured)) == (2, 2)
+    # KiCad 9 names two of the three gaps, KiCad 11 all.
+    assert len(drawn) == len(poured) in (2, 3)
     assert {f.severity for f in poured} == {"error"}
     for f in poured:
         assert 'Zone "bare strip" on F.Mask' in f.detail and "Polygon" not in f.detail
@@ -84,7 +85,7 @@ def test_a_mask_zone_is_checked_like_a_rectangle(tmp_path):
 def test_the_back_is_checked_and_an_empty_zone_adds_nothing(tmp_path):
     back = (pad("A", 9.5, 1, "B"), pad("B", 12.5, 2, "B"), track(3, "B"))
     found = bridges(tmp_path, board(*back, zone("B")))
-    assert len(found) == 2 and "Zone on B.Mask" in found[0].detail
+    assert len(found) in (2, 3) and "Zone on B.Mask" in found[0].detail
     assert bridges(tmp_path, board(*TWO, zone(filled=False))) == []
 
 

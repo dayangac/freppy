@@ -50,7 +50,10 @@ class State:
             "copper": [next(drawn[c.ref]) if c.ref in to else c for c in self.board.copper],
         })  # fmt: skip
         parts = [
-            p.model_copy(update={"placement": to[p.ref], "label": self.frames[p.ref].label_at(to[p.ref])})
+            p.model_copy(update={
+                "placement": to[p.ref], "label": self.frames[p.ref].label_at(to[p.ref]),
+                "marks": self.frames[p.ref].marks_at(to[p.ref]),
+            })
             if p.ref in to else p
             for p in self.design.parts
         ]  # fmt: skip

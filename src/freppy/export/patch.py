@@ -19,9 +19,9 @@ from .sexpr import ExportError, Raw, dump, n, node, nodes, parse, points_node
 from .source import board_path, version
 from .spans import Edits, Span, item_id, parse_spans
 
-# KiCad 6 is the first with today's zone fills, 20260206 is KiCad 10.
-OLDEST, NEWEST = 20211014, 20260206
-_KICAD_8, _KICAD_9 = 20240108, 20241229
+# KiCad 6 is the first with today's zone fills, 20261031 is KiCad 11.
+OLDEST, NEWEST = 20211014, 20261031
+_KICAD_8, _KICAD_9, _KICAD_10 = 20240108, 20241229, 20260206
 _SHAPES = [
     f"{p}_{s}" for p in ("gr", "fp") for s in ("line", "arc", "rect", "circle", "poly", "curve")
 ]
@@ -99,7 +99,7 @@ class _Patch:
         self.version = version(self.root)
         if self.version > NEWEST:
             raise ExportError(
-                f"{name} was saved by a KiCad newer than 10 (format {self.version}), "
+                f"{name} was saved by a KiCad newer than 11 (format {self.version}), "
                 "which is not supported yet"
             )
         if self.version < OLDEST:
@@ -407,6 +407,8 @@ class _Patch:
                 own[:] = self._net(own[-1], pad=True)
         if self.version < _KICAD_9:
             made[:] = [x for x in made if not (isinstance(x, list) and x[0] == "embedded_fonts")]
+        if self.version > _KICAD_10:
+            made[:] = [_as_transform(x) if x[:1] == ["at"] else x for x in made]
         if before is None:
             if not self.footprints:
                 raise ExportError("a part cannot be added to a board without footprints")
@@ -768,6 +770,12 @@ class _Patch:
         for part in self.new.parts:
             if part.value != before.get(part.ref) and values.get(part.ref) != part.value:
                 fail(f"the value of {part.ref}")
+
+
+def _as_transform(at: list) -> list:
+    """The place of a part as KiCad 11 saves it."""
+    x, y, turn = (*at[1:4], Raw("0"))[:3]
+    return n("transform", n("translate", x, y), n("rotate", turn), n("scale", Raw("1"), Raw("1")))
 
 
 def _laid_out(polygon: str, step: str, line: str) -> str:

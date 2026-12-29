@@ -284,7 +284,8 @@ def test_existing_files_are_never_replaced(tmp_path):
 
 
 @kicad
-def test_a_newer_format_is_refused(tmp_path):
+def test_a_newer_format_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(schematic, "major", lambda: 9)
     source = project(tmp_path / "in", divider())
     design = load(source)
     source.write_text(re.sub(r"version \d+", "version 20260306", source.read_text()))
@@ -314,9 +315,9 @@ def test_new_erc_lists_only_what_the_patch_added(tmp_path):
     patch_kicad_sch(design, tmp_path / "same")
     assert schematic.new_erc(source, tmp_path / "same") == []
     patch_kicad_sch(connect(design, "R3", "2", "LONELY"), tmp_path / "out")
-    assert [f.rule for f in schematic.new_erc(source, tmp_path / "out")] == [
-        "erc_global_label_dangling"
-    ]
+    [new] = schematic.new_erc(source, tmp_path / "out")
+    # KiCad 11 calls it by another name.
+    assert new.rule in ("erc_global_label_dangling", "erc_isolated_pin_label")
 
 
 @kicad

@@ -53,6 +53,17 @@ def test_kicad_reads_the_same_from_foreign_files(kicad, tmp_path, name, kind):
         assert proof.status == "exact", (title, proof)
 
 
+def test_an_eagle_library_comes_through_kicads_command(kicad_11, tmp_path):
+    path = FILES / "made_up.lbr"
+    opened = open_file(path.read_bytes(), path.name)
+    done = import_library(path, "EAGLE", tmp_path / "out.pretty")
+    assert sorted(name for _, name in done) == sorted(opened.parts)
+    for file, name in done:
+        theirs = lands_of(read_part(open_file(file.read_bytes(), file.name), None).shape)
+        proof = compare(lands_of(read_part(opened, name).shape), theirs, "KiCad")
+        assert proof.status == "exact", (name, proof)
+
+
 def test_an_easyeda_component():
     part = read("made_up.easyeda.json")
     assert part.name == "MADE-UP-8" and part.shape.pin_names == {"1": "VCC"}

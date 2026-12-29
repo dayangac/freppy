@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 
 from freppy.models import Part, Pin
 
 from .errors import IngestError
 from .fields import custom_fields, find_datasheet, find_mpn, is_dnp
-from .nets import clean_net, pin_order, split_etype, unescape_net
+from .nets import clean_net, pin_order, split_etype, take_numbers_off, unescape_net
 from .symbols import Alternates
+
+_TOOL = re.compile(r"(\d+)\.")
 
 
 def _fields(comp: ET.Element) -> dict[str, str]:
@@ -64,6 +67,11 @@ def parse_netlist(xml: str | bytes, alternates: dict[str, Alternates] | None = N
                 net=name,
                 no_connect=no_connect,
             )
+
+    tool = _TOOL.search(root.findtext("design/tool") or "")
+    if tool and int(tool[1]) >= 10:
+        for pins in connected.values():
+            take_numbers_off(pins.values())
 
     parts: dict[str, Part] = {}
     for comp in root.iterfind("components/comp"):

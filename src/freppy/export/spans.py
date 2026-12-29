@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import re
 
+from ..ingest.errors import IngestError
+from ..ingest.sexpr import moved_parts
 from .sexpr import ExportError, Raw, dump
 
 _STRING = r'"(?:[^"\\]|\\.)*+"'
@@ -63,6 +65,15 @@ def parse_spans(text: str) -> Span:
             top.spots.append(m.span())
     if len(stack) != 1 or len(root) != 1 or not isinstance(root[0], Span):
         raise ExportError("damaged KiCad file")
+    try:
+        for part, i, place in moved_parts(root[0]):
+            at = Span(part[i].start)
+            at.end = part[i].end
+            at.extend([Raw("at"), *map(Raw, place)])
+            at.spots = [(at.start, at.end)] * len(at)
+            part[i] = at
+    except IngestError as e:
+        raise ExportError(str(e)) from None
     return root[0]
 
 

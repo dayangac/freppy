@@ -8,11 +8,31 @@ from ...models import Machine
 from .expand import Expanded
 from .library import BlockError
 
+# KiCad renamed the shield of its connectors after version 9.
+_RENAMED = {"S1": "SH"}
+
+
+def _follow_library(placed: Expanded, toolkit: Toolkit) -> None:
+    """Call the pins of the block as the installed library does."""
+    symbols = {p.ref: p.symbol for p in placed.parts}
+    lists = [*placed.nets.values(), *(p.pins for p in placed.ports.values()), placed.unused]
+    for pins in lists:
+        for i, (ref, pin) in enumerate(pins):
+            if pin not in _RENAMED:
+                continue
+            try:
+                known = {p.number for p in toolkit.load_symbol(symbols[ref]).pins}
+            except ValueError:
+                continue
+            if pin not in known and _RENAMED[pin] in known:
+                pins[i] = (ref, _RENAMED[pin])
+
 
 def real_parts(
     placed: Expanded, toolkit: Toolkit, machine: Machine | None = None
 ) -> list[PlanPart]:
     """The library parts of a block, with every pin it names. Raises BlockError."""
+    _follow_library(placed, toolkit)
     named = [*placed.nets.values(), *(p.pins for p in placed.ports.values()), placed.unused]
     wanted: dict[str, set[str]] = {}
     for ref, pin in (x for pins in named for x in pins):

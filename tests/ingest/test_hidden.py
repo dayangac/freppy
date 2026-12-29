@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from freppy.ingest import native_checks
+from freppy.ingest import native_checks, run_kicad_cli
 
 BOARD = """(kicad_pcb (version 20241229) (generator "t") (general (thickness 1.6))
 (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
@@ -93,9 +93,14 @@ def test_a_strange_project_file_does_not_stop_the_check(project, text):
 
 def test_what_someone_excluded_by_hand_is_listed(project):
     pads = [f"00000000-0000-0000-0000-0000000000a{n}" for n in (1, 2)]
-    # KiCad finds an exclusion by the place of its marker, here the edge of the first pad.
-    exclusions = [f"shorting_items|5000000|10500000|{a}|{b}" for a, b in (pads, pads[::-1])]
-    found = native_checks(project(SHORT, drc_exclusions=exclusions))
+    # KiCad finds an exclusion by the place of its marker, which KiCad 11 states in its report.
+    board = project(SHORT)
+    out = run_kicad_cli(["pcb", "drc", "--format", "json"], board, board.with_name("drc.json"))
+    short = next(v for v in json.loads(out.read_text())["violations"] if v["type"] == "shorting_items")
+    spot = short.get("pos", {"x": 5, "y": 10.5})
+    at = f"{round(spot['x'] * 1e6)}|{round(spot['y'] * 1e6)}"
+    exclusions = [[f"shorting_items|{at}|{a}|{b}", "wanted"] for a, b in (pads, pads[::-1])]
+    found = native_checks(project(SHORT, drc_exclusions=exclusions, meta={"version": 2}))
     (note,) = [f for f in found if f.rule == "drc_excluded"]
     assert note.title == "1 KiCad DRC finding is excluded by hand"
     assert "Items shorting two nets" in note.detail
