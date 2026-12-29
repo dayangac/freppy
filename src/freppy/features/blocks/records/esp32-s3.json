@@ -1,0 +1,49 @@
+{
+ "digest": "31f5da42847ad08cfddca5170e3be720fb29553f6172a2eae85d1d6c5fc233d0",
+ "checked_on": "2026-12-29",
+ "kicad": "",
+ "lines": [
+  {
+   "check": "pins",
+   "result": "passed",
+   "detail": "7 parts, 53 pads"
+  },
+  {
+   "check": "reasons",
+   "result": "passed",
+   "detail": "11 facts, 2 own choices"
+  },
+  {
+   "check": "values",
+   "result": "passed",
+   "detail": "4 values are standard sizes"
+  },
+  {
+   "check": "ratings",
+   "result": "passed",
+   "detail": "4 ratings, the smallest margin is 1.07 times"
+  },
+  {
+   "check": "quotes",
+   "result": "passed",
+   "detail": "11 quotes found on their pages"
+  },
+  {
+   "check": "circuit",
+   "result": "passed",
+   "detail": "the circuit checks find nothing"
+  },
+  {
+   "check": "board on jlcpcb-2layer",
+   "result": "passed",
+   "detail": "USB and four pins: 11 of 12 layouts legal, KiCad accepts one"
+  },
+  {
+   "check": "board on pcbway-2layer",
+   "result": "passed",
+   "detail": "USB and four pins: 11 of 12 layouts legal, KiCad accepts one"
+  }
+ ],
+ "person": "",
+ "measured": ""
+}

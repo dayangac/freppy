@@ -1,0 +1,224 @@
+{
+ "id": "usb-c-5v",
+ "title": "USB-C 5 V input",
+ "about": "5 V power from any USB-C cable, without data. For data lines take usb-c-data instead.",
+ "group": "power",
+ "ports": {
+  "VBUS": {
+   "kind": "supplies",
+   "about": "5 V from USB",
+   "low": 4.4,
+   "high": 5.5,
+   "amps": "$load_a"
+  },
+  "GND": {
+   "kind": "ground",
+   "about": "ground"
+  }
+ },
+ "params": {
+  "load_a": {
+   "about": "highest continuous current the whole board draws from USB",
+   "unit": "A",
+   "default": 0.5,
+   "low": 0.001,
+   "high": 3.0
+  }
+ },
+ "calcs": {
+  "cc_w": {
+   "formula": "ohm_watts",
+   "args": {
+    "volts": 5.5,
+    "ohms": 5100
+   }
+  }
+ },
+ "parts": {
+  "J1": {
+   "role": "USB-C receptacle, USB 2.0, 16 contacts",
+   "value": "USB-C",
+   "symbol": "Connector:USB_C_Receptacle_USB2.0_16P",
+   "footprint": "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12",
+   "mpn": "TYPE-C-31-M-12",
+   "maker": "Korean Hroparts Elec",
+   "swaps": []
+  },
+  "R1": {
+   "role": "pull-down on CC1, tells the source that a sink is there",
+   "value": "5.1k",
+   "symbol": "Device:R",
+   "footprint": "Resistor_SMD:R_0603_1608Metric",
+   "mpn": "0603WAF5101T5E",
+   "maker": "UNI-ROYAL",
+   "tolerance": "1%",
+   "ratings": [
+    {
+     "kind": "watts",
+     "most": 0.1,
+     "sees": "$cc_w"
+    }
+   ],
+   "swaps": [
+    "any 1% thick film resistor of this value and size"
+   ]
+  },
+  "R2": {
+   "role": "pull-down on CC2, tells the source that a sink is there",
+   "value": "5.1k",
+   "symbol": "Device:R",
+   "footprint": "Resistor_SMD:R_0603_1608Metric",
+   "mpn": "0603WAF5101T5E",
+   "maker": "UNI-ROYAL",
+   "tolerance": "1%",
+   "ratings": [
+    {
+     "kind": "watts",
+     "most": 0.1,
+     "sees": "$cc_w"
+    }
+   ],
+   "swaps": [
+    "any 1% thick film resistor of this value and size"
+   ]
+  }
+ },
+ "nets": {
+  "VBUS": [
+   "J1.A4",
+   "J1.A9",
+   "J1.B4",
+   "J1.B9"
+  ],
+  "GND": [
+   "J1.A1",
+   "J1.A12",
+   "J1.B1",
+   "J1.B12",
+   "J1.S1",
+   "R1.2",
+   "R2.2"
+  ],
+  "CC1": [
+   "J1.A5",
+   "R1.1"
+  ],
+  "CC2": [
+   "J1.B5",
+   "R2.1"
+  ]
+ },
+ "amps": {
+  "VBUS": "$load_a",
+  "GND": "$load_a"
+ },
+ "unused": [
+  "J1.A6",
+  "J1.A7",
+  "J1.B6",
+  "J1.B7",
+  "J1.A8",
+  "J1.B8"
+ ],
+ "rules": [
+  {
+   "kind": "near",
+   "items": [
+    "R1.1",
+    "J1.A5"
+   ],
+   "distance": 3
+  },
+  {
+   "kind": "near",
+   "items": [
+    "R2.1",
+    "J1.B5"
+   ],
+   "distance": 3
+  }
+ ],
+ "needs": [
+  "Above 0.5 A the board works only on a stronger source, and it does not ask the source how strong it is.",
+  "All capacitance that hangs directly on the 5 V net should stay at 10 µF or less, or the plug-in surge gets too high."
+ ],
+ "sources": {
+  "an": {
+   "title": "AN1953, Introduction to USB Type-C",
+   "maker": "Microchip",
+   "url": "https://ww1.microchip.com/downloads/en/appnotes/00001953a.pdf"
+  }
+ },
+ "facts": [
+  {
+   "says": "A sink connects a pull-down to ground on each of CC1 and CC2.",
+   "source": "an",
+   "page": 10,
+   "quote": "An upstream facing port must connect a valid Rp pull-down resistor to GND (or optionally, a voltage clamp) to both CC1 and CC2 pins",
+   "about": [
+    "R1",
+    "R2"
+   ]
+  },
+  {
+   "says": "Only 5.1 kΩ within 10% works for 1.5 A and 3 A sources.",
+   "source": "an",
+   "page": 10,
+   "quote": "A 5.1kΩ ± 10% is the only acceptable resistor if USB Type-C charging of 1.5A@5V or 3.0A@5V is to be",
+   "about": [
+    "R1",
+    "R2"
+   ]
+  },
+  {
+   "says": "A plain USB 2.0 source gives 500 mA; 1.5 A and 3 A are offered by stronger ones only.",
+   "source": "an",
+   "page": 3,
+   "quote": "Default USB (500mA for USB2.0 and 900mA for USB3.0), 1.5A@5V",
+   "about": [
+    "load_a",
+    "VBUS"
+   ]
+  }
+ ],
+ "choices": [
+  {
+   "about": [
+    "unused"
+   ],
+   "why": "The side-band contacts, and the data contacts where the block has no data, stay open. A USB 2.0 sink does not use them."
+  },
+  {
+   "about": [
+    "VBUS"
+   ],
+   "why": "4.4 V is what is left behind a long cable or a hub in the usual USB 2.0 budget, 5.5 V the highest a source may give. Not looked up in the USB specification itself."
+  },
+  {
+   "about": [
+    "J1"
+   ],
+   "why": "A common 16-contact receptacle whose KiCad footprint is named after it. Its data sheet was not reachable, so its current rating is not cited."
+  },
+  {
+   "about": [
+    "cc_w"
+   ],
+   "why": "The resistor would see at most the full 5.5 V."
+  }
+ ],
+ "cases": [
+  {
+   "name": "0.5 A",
+   "params": {
+    "load_a": 0.5
+   }
+  },
+  {
+   "name": "3 A",
+   "params": {
+    "load_a": 3.0
+   }
+  }
+ ]
+}

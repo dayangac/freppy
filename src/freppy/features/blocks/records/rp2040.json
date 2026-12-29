@@ -1,0 +1,49 @@
+{
+ "digest": "25ae4967919bdd60c6c97609581325d5de95aef9d8c106f3a72e15daa03ed576",
+ "checked_on": "2026-12-29",
+ "kicad": "",
+ "lines": [
+  {
+   "check": "pins",
+   "result": "passed",
+   "detail": "23 parts, 109 pads"
+  },
+  {
+   "check": "reasons",
+   "result": "passed",
+   "detail": "12 facts, 3 own choices"
+  },
+  {
+   "check": "values",
+   "result": "passed",
+   "detail": "19 values are standard sizes"
+  },
+  {
+   "check": "ratings",
+   "result": "passed",
+   "detail": "17 ratings, the smallest margin is 1.09 times"
+  },
+  {
+   "check": "quotes",
+   "result": "passed",
+   "detail": "12 quotes found on their pages"
+  },
+  {
+   "check": "circuit",
+   "result": "passed",
+   "detail": "the circuit checks find nothing"
+  },
+  {
+   "check": "board on jlcpcb-2layer",
+   "result": "passed",
+   "detail": "USB and four pins: 9 of 12 layouts legal, KiCad accepts one"
+  },
+  {
+   "check": "board on oshpark-2layer",
+   "result": "failed",
+   "detail": "USB and four pins: no layout of 12 is legal: Not fully routed: B1_QSPI_D3 is not fully connected"
+  }
+ ],
+ "person": "",
+ "measured": ""
+}

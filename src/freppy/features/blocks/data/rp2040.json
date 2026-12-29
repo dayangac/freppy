@@ -1,0 +1,1262 @@
+{
+ "id": "rp2040",
+ "title": "RP2040 controller",
+ "about": "RP2040 with 16 MB flash, 12 MHz crystal, BOOT button and USB series resistors. Needs 3.3 V. For USB join DP and DM to a USB block.",
+ "group": "controller",
+ "ports": {
+  "V3V3": {
+   "kind": "takes",
+   "about": "3.3 V supply",
+   "low": 3.0,
+   "high": 3.6,
+   "amps": 0.2
+  },
+  "GND": {
+   "kind": "ground",
+   "about": "ground"
+  },
+  "DP": {
+   "kind": "signal",
+   "about": "USB D+",
+   "optional": true
+  },
+  "DM": {
+   "kind": "signal",
+   "about": "USB D-",
+   "optional": true
+  },
+  "RUN": {
+   "kind": "signal",
+   "about": "reset, low resets",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "SWCLK": {
+   "kind": "signal",
+   "about": "debug clock",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "SWDIO": {
+   "kind": "signal",
+   "about": "debug data",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO0": {
+   "kind": "signal",
+   "about": "GPIO0",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO1": {
+   "kind": "signal",
+   "about": "GPIO1",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO2": {
+   "kind": "signal",
+   "about": "GPIO2",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO3": {
+   "kind": "signal",
+   "about": "GPIO3",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO4": {
+   "kind": "signal",
+   "about": "GPIO4",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO5": {
+   "kind": "signal",
+   "about": "GPIO5",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO6": {
+   "kind": "signal",
+   "about": "GPIO6",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO7": {
+   "kind": "signal",
+   "about": "GPIO7",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO8": {
+   "kind": "signal",
+   "about": "GPIO8",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO9": {
+   "kind": "signal",
+   "about": "GPIO9",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO10": {
+   "kind": "signal",
+   "about": "GPIO10",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO11": {
+   "kind": "signal",
+   "about": "GPIO11",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO12": {
+   "kind": "signal",
+   "about": "GPIO12",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO13": {
+   "kind": "signal",
+   "about": "GPIO13",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO14": {
+   "kind": "signal",
+   "about": "GPIO14",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO15": {
+   "kind": "signal",
+   "about": "GPIO15",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO16": {
+   "kind": "signal",
+   "about": "GPIO16",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO17": {
+   "kind": "signal",
+   "about": "GPIO17",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO18": {
+   "kind": "signal",
+   "about": "GPIO18",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO19": {
+   "kind": "signal",
+   "about": "GPIO19",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO20": {
+   "kind": "signal",
+   "about": "GPIO20",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO21": {
+   "kind": "signal",
+   "about": "GPIO21",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO22": {
+   "kind": "signal",
+   "about": "GPIO22",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO23": {
+   "kind": "signal",
+   "about": "GPIO23",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO24": {
+   "kind": "signal",
+   "about": "GPIO24",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO25": {
+   "kind": "signal",
+   "about": "GPIO25",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO26": {
+   "kind": "signal",
+   "about": "GPIO26, analogue input 0",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO27": {
+   "kind": "signal",
+   "about": "GPIO27, analogue input 1",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO28": {
+   "kind": "signal",
+   "about": "GPIO28, analogue input 2",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "GPIO29": {
+   "kind": "signal",
+   "about": "GPIO29, analogue input 3",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  }
+ },
+ "calcs": {
+  "xtal": {
+   "formula": "crystal_load",
+   "args": {
+    "each": 1.5e-11,
+    "stray": 3e-12
+   }
+  }
+ },
+ "limits": [
+  {
+   "value": "$xtal",
+   "low": 9e-12,
+   "high": 1.1e-11,
+   "says": "load on the crystal in F"
+  }
+ ],
+ "parts": {
+  "U1": {
+   "role": "controller",
+   "value": "RP2040",
+   "symbol": "MCU_RaspberryPi:RP2040",
+   "footprint": "Package_DFN_QFN:QFN-56-1EP_7x7mm_P0.4mm_EP3.2x3.2mm",
+   "mpn": "RP2040",
+   "maker": "Raspberry Pi",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 3.63,
+     "sees": 3.3
+    }
+   ]
+  },
+  "U2": {
+   "role": "flash, 16 MB",
+   "value": "W25Q128JVS",
+   "symbol": "Memory_Flash:W25Q128JVS",
+   "footprint": "Package_SO:SOIC-8_5.3x5.3mm_P1.27mm",
+   "mpn": "W25Q128JVSIQ",
+   "maker": "Winbond",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 3.6,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "W25Q64JVSSIQ, W25Q32JVSSIQ or W25Q16JVSSIQ if less memory is enough"
+   ]
+  },
+  "Y1": {
+   "role": "crystal",
+   "value": "12MHz",
+   "symbol": "Device:Crystal_GND24",
+   "footprint": "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
+   "mpn": "ABM8-272-T3",
+   "maker": "Abracon"
+  },
+  "SW1": {
+   "role": "BOOT button, hold it at power-up to load firmware over USB",
+   "value": "button",
+   "symbol": "Switch:SW_Push",
+   "footprint": "Button_Switch_SMD:SW_SPST_B3U-1000P",
+   "mpn": "B3U-1000P",
+   "maker": "Omron",
+   "swaps": []
+  },
+  "R1": {
+   "role": "series resistor of the BOOT button",
+   "value": "1k",
+   "symbol": "Device:R",
+   "footprint": "Resistor_SMD:R_0402_1005Metric",
+   "mpn": "0402WGF1001TCE",
+   "maker": "UNI-ROYAL",
+   "tolerance": "1%",
+   "ratings": [],
+   "swaps": [
+    "any 1% thick film resistor of this value and size"
+   ]
+  },
+  "R2": {
+   "role": "USB series resistor, D+",
+   "value": "27",
+   "symbol": "Device:R",
+   "footprint": "Resistor_SMD:R_0402_1005Metric",
+   "mpn": "0402WGF270JTCE",
+   "maker": "UNI-ROYAL",
+   "tolerance": "1%",
+   "ratings": [],
+   "swaps": [
+    "any 1% thick film resistor of this value and size"
+   ]
+  },
+  "R3": {
+   "role": "USB series resistor, D-",
+   "value": "27",
+   "symbol": "Device:R",
+   "footprint": "Resistor_SMD:R_0402_1005Metric",
+   "mpn": "0402WGF270JTCE",
+   "maker": "UNI-ROYAL",
+   "tolerance": "1%",
+   "ratings": [],
+   "swaps": [
+    "any 1% thick film resistor of this value and size"
+   ]
+  },
+  "R4": {
+   "role": "crystal series resistor",
+   "value": "1k",
+   "symbol": "Device:R",
+   "footprint": "Resistor_SMD:R_0402_1005Metric",
+   "mpn": "0402WGF1001TCE",
+   "maker": "UNI-ROYAL",
+   "tolerance": "1%",
+   "ratings": [],
+   "swaps": [
+    "any 1% thick film resistor of this value and size"
+   ]
+  },
+  "C1": {
+   "role": "decoupling at pin 1",
+   "value": "100n",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0402_1005Metric",
+   "mpn": "CL05B104KO5NNNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X7R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 16,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 16 V or more"
+   ]
+  },
+  "C2": {
+   "role": "decoupling at pin 10",
+   "value": "100n",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0402_1005Metric",
+   "mpn": "CL05B104KO5NNNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X7R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 16,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 16 V or more"
+   ]
+  },
+  "C3": {
+   "role": "decoupling at pin 22",
+   "value": "100n",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0402_1005Metric",
+   "mpn": "CL05B104KO5NNNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X7R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 16,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 16 V or more"
+   ]
+  },
+  "C4": {
+   "role": "decoupling at pin 33",
+   "value": "100n",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0402_1005Metric",
+   "mpn": "CL05B104KO5NNNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X7R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 16,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 16 V or more"
+   ]
+  },
+  "C5": {
+   "role": "decoupling at pin 42",
+   "value": "100n",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0402_1005Metric",
+   "mpn": "CL05B104KO5NNNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X7R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 16,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 16 V or more"
+   ]
+  },
+  "C6": {
+   "role": "decoupling at pin 49",
+   "value": "100n",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0402_1005Metric",
+   "mpn": "CL05B104KO5NNNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X7R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 16,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 16 V or more"
+   ]
+  },
+  "C7": {
+   "role": "decoupling at pin 43",
+   "value": "100n",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0402_1005Metric",
+   "mpn": "CL05B104KO5NNNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X7R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 16,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 16 V or more"
+   ]
+  },
+  "C8": {
+   "role": "decoupling at pin 23",
+   "value": "100n",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0402_1005Metric",
+   "mpn": "CL05B104KO5NNNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X7R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 16,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 16 V or more"
+   ]
+  },
+  "C9": {
+   "role": "decoupling at pin 50",
+   "value": "100n",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0402_1005Metric",
+   "mpn": "CL05B104KO5NNNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X7R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 16,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 16 V or more"
+   ]
+  },
+  "C10": {
+   "role": "decoupling of the flash",
+   "value": "100n",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0402_1005Metric",
+   "mpn": "CL05B104KO5NNNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X7R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 16,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 16 V or more"
+   ]
+  },
+  "C11": {
+   "role": "regulator input capacitor",
+   "value": "1u",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0402_1005Metric",
+   "mpn": "CL05A105KA5NQNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X5R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 25,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 25 V or more"
+   ]
+  },
+  "C12": {
+   "role": "regulator output capacitor",
+   "value": "1u",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0402_1005Metric",
+   "mpn": "CL05A105KA5NQNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X5R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 25,
+     "sees": 1.1
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 25 V or more"
+   ]
+  },
+  "C13": {
+   "role": "crystal load capacitor",
+   "value": "15p",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0402_1005Metric",
+   "mpn": "0402CG150J500NT",
+   "maker": "Fenghua",
+   "tolerance": "5%",
+   "dielectric": "C0G",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 50,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any C0G ceramic of this value and size for 50 V or more"
+   ]
+  },
+  "C14": {
+   "role": "crystal load capacitor",
+   "value": "15p",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0402_1005Metric",
+   "mpn": "0402CG150J500NT",
+   "maker": "Fenghua",
+   "tolerance": "5%",
+   "dielectric": "C0G",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 50,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any C0G ceramic of this value and size for 50 V or more"
+   ]
+  },
+  "C15": {
+   "role": "bulk capacitor",
+   "value": "10u",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0603_1608Metric",
+   "mpn": "CL10A106KP8NNNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X5R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 10,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 10 V or more"
+   ]
+  }
+ },
+ "nets": {
+  "V3V3": [
+   "U1.1",
+   "U1.10",
+   "U1.22",
+   "U1.33",
+   "U1.42",
+   "U1.49",
+   "U1.48",
+   "U1.43",
+   "U1.44",
+   "U2.8",
+   "C1.1",
+   "C2.1",
+   "C3.1",
+   "C4.1",
+   "C5.1",
+   "C6.1",
+   "C7.1",
+   "C10.1",
+   "C11.1",
+   "C15.1"
+  ],
+  "GND": [
+   "U1.57",
+   "U1.19",
+   "U2.4",
+   "Y1.2",
+   "Y1.4",
+   "SW1.2",
+   "C1.2",
+   "C2.2",
+   "C3.2",
+   "C4.2",
+   "C5.2",
+   "C6.2",
+   "C7.2",
+   "C8.2",
+   "C9.2",
+   "C10.2",
+   "C11.2",
+   "C12.2",
+   "C13.2",
+   "C14.2",
+   "C15.2"
+  ],
+  "V1V1": [
+   "U1.45",
+   "U1.23",
+   "U1.50",
+   "C8.1",
+   "C9.1",
+   "C12.1"
+  ],
+  "QSPI_CS": [
+   "U1.56",
+   "U2.1",
+   "R1.1"
+  ],
+  "BOOT": [
+   "R1.2",
+   "SW1.1"
+  ],
+  "QSPI_CLK": [
+   "U1.52",
+   "U2.6"
+  ],
+  "QSPI_D0": [
+   "U1.53",
+   "U2.5"
+  ],
+  "QSPI_D1": [
+   "U1.55",
+   "U2.2"
+  ],
+  "QSPI_D2": [
+   "U1.54",
+   "U2.3"
+  ],
+  "QSPI_D3": [
+   "U1.51",
+   "U2.7"
+  ],
+  "XIN": [
+   "U1.20",
+   "Y1.1",
+   "C13.1"
+  ],
+  "XOUT": [
+   "U1.21",
+   "R4.1"
+  ],
+  "XTAL2": [
+   "R4.2",
+   "Y1.3",
+   "C14.1"
+  ],
+  "USB_DP": [
+   "U1.47",
+   "R2.1"
+  ],
+  "USB_DM": [
+   "U1.46",
+   "R3.1"
+  ],
+  "DP": [
+   "R2.2"
+  ],
+  "DM": [
+   "R3.2"
+  ],
+  "RUN": [
+   "U1.26"
+  ],
+  "SWCLK": [
+   "U1.24"
+  ],
+  "SWDIO": [
+   "U1.25"
+  ],
+  "GPIO0": [
+   "U1.2"
+  ],
+  "GPIO1": [
+   "U1.3"
+  ],
+  "GPIO2": [
+   "U1.4"
+  ],
+  "GPIO3": [
+   "U1.5"
+  ],
+  "GPIO4": [
+   "U1.6"
+  ],
+  "GPIO5": [
+   "U1.7"
+  ],
+  "GPIO6": [
+   "U1.8"
+  ],
+  "GPIO7": [
+   "U1.9"
+  ],
+  "GPIO8": [
+   "U1.11"
+  ],
+  "GPIO9": [
+   "U1.12"
+  ],
+  "GPIO10": [
+   "U1.13"
+  ],
+  "GPIO11": [
+   "U1.14"
+  ],
+  "GPIO12": [
+   "U1.15"
+  ],
+  "GPIO13": [
+   "U1.16"
+  ],
+  "GPIO14": [
+   "U1.17"
+  ],
+  "GPIO15": [
+   "U1.18"
+  ],
+  "GPIO16": [
+   "U1.27"
+  ],
+  "GPIO17": [
+   "U1.28"
+  ],
+  "GPIO18": [
+   "U1.29"
+  ],
+  "GPIO19": [
+   "U1.30"
+  ],
+  "GPIO20": [
+   "U1.31"
+  ],
+  "GPIO21": [
+   "U1.32"
+  ],
+  "GPIO22": [
+   "U1.34"
+  ],
+  "GPIO23": [
+   "U1.35"
+  ],
+  "GPIO24": [
+   "U1.36"
+  ],
+  "GPIO25": [
+   "U1.37"
+  ],
+  "GPIO26": [
+   "U1.38"
+  ],
+  "GPIO27": [
+   "U1.39"
+  ],
+  "GPIO28": [
+   "U1.40"
+  ],
+  "GPIO29": [
+   "U1.41"
+  ]
+ },
+ "amps": {
+  "V3V3": 0.2,
+  "GND": 0.2,
+  "V1V1": 0.1
+ },
+ "rules": [
+  {
+   "kind": "near",
+   "items": [
+    "C1.1",
+    "U1.1"
+   ],
+   "distance": 1
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C2.1",
+    "U1.10"
+   ],
+   "distance": 1
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C3.1",
+    "U1.22"
+   ],
+   "distance": 1
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C4.1",
+    "U1.33"
+   ],
+   "distance": 1
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C5.1",
+    "U1.42"
+   ],
+   "distance": 1
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C6.1",
+    "U1.49"
+   ],
+   "distance": 1
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C7.1",
+    "U1.43"
+   ],
+   "distance": 1
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C8.1",
+    "U1.23"
+   ],
+   "distance": 1
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C9.1",
+    "U1.50"
+   ],
+   "distance": 1
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C11.1",
+    "U1.44"
+   ],
+   "distance": 1
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C12.1",
+    "U1.45"
+   ],
+   "distance": 1
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C10.1",
+    "U2.8"
+   ],
+   "distance": 1
+  },
+  {
+   "kind": "near",
+   "items": [
+    "U2",
+    "U1"
+   ],
+   "distance": 3
+  },
+  {
+   "kind": "near",
+   "items": [
+    "Y1.1",
+    "U1.20"
+   ],
+   "distance": 3
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C13.1",
+    "Y1.1"
+   ],
+   "distance": 1
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C14.1",
+    "Y1.3"
+   ],
+   "distance": 1
+  },
+  {
+   "kind": "near",
+   "items": [
+    "R4",
+    "Y1"
+   ],
+   "distance": 2
+  },
+  {
+   "kind": "near",
+   "items": [
+    "R2.1",
+    "U1.47"
+   ],
+   "distance": 2
+  },
+  {
+   "kind": "near",
+   "items": [
+    "R3.1",
+    "U1.46"
+   ],
+   "distance": 2
+  },
+  {
+   "kind": "near",
+   "items": [
+    "R1.1",
+    "U2.1"
+   ],
+   "distance": 3
+  }
+ ],
+ "needs": [
+  "Join DP and DM to the USB lines of the connector, or it can be programmed over SWCLK and SWDIO only.",
+  "If the board has a connector for firmware loading, bring out RUN or cut the power to restart it."
+ ],
+ "sources": {
+  "hw": {
+   "title": "Hardware design with RP2040",
+   "maker": "Raspberry Pi",
+   "url": "https://datasheets.raspberrypi.com/rp2040/hardware-design-with-rp2040.pdf"
+  },
+  "ds": {
+   "title": "RP2040 datasheet",
+   "maker": "Raspberry Pi",
+   "url": "https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+  },
+  "fl": {
+   "title": "W25Q128JV datasheet, Revision F",
+   "maker": "Winbond",
+   "url": "https://www.winbond.com/resource-files/w25q128jv%20revf%2003272018%20plus.pdf"
+  }
+ },
+ "facts": [
+  {
+   "says": "The I/O supply may be 1.62 V to 3.63 V.",
+   "source": "ds",
+   "page": 599,
+   "quote": "Digital IO 1.62 1.8 / 3.3 3.63 V",
+   "about": [
+    "U1",
+    "V3V3"
+   ],
+   "limit": {
+    "part": "U1",
+    "parameter": "IOVDD",
+    "unit": "V",
+    "low": 1.62,
+    "high": 3.63,
+    "typical": null,
+    "pin": "U1.1",
+    "kind": "recommended"
+   }
+  },
+  {
+   "says": "The flash runs from 2.7 V to 3.6 V.",
+   "source": "fl",
+   "page": 5,
+   "quote": "operates on a single 2.7V to 3.6V power supply",
+   "about": [
+    "U2",
+    "V3V3"
+   ],
+   "limit": {
+    "part": "U2",
+    "parameter": "Supply voltage",
+    "unit": "V",
+    "low": 2.7,
+    "high": 3.6,
+    "typical": null,
+    "pin": "U2.8",
+    "kind": "recommended"
+   }
+  },
+  {
+   "says": "100 nF at each power pin.",
+   "source": "hw",
+   "page": 8,
+   "quote": "100 nF capacitor per power pin",
+   "about": [
+    "C1",
+    "C2",
+    "C3",
+    "C4",
+    "C5",
+    "C6",
+    "C7",
+    "C8",
+    "C9",
+    "C10"
+   ]
+  },
+  {
+   "says": "1 µF close to the input and to the output of the internal regulator.",
+   "source": "hw",
+   "page": 9,
+   "quote": "We must place 1 μF capacitors close to both the input (VREG_IN) and the output (VREG_OUT)",
+   "about": [
+    "C11",
+    "C12"
+   ]
+  },
+  {
+   "says": "The flash is a W25Q128JVS, the largest that the chip supports.",
+   "source": "hw",
+   "page": 10,
+   "quote": "The device chosen here is an W25Q128JVS device",
+   "about": [
+    "U2"
+   ]
+  },
+  {
+   "says": "A 1 kΩ resistor lets the chip override the BOOT contact.",
+   "source": "hw",
+   "page": 10,
+   "quote": "The second resistor (R1) is a 1 kΩ resistor",
+   "about": [
+    "R1",
+    "SW1"
+   ]
+  },
+  {
+   "says": "With this flash the 10 kΩ pull-up on chip select is not needed.",
+   "source": "hw",
+   "page": 10,
+   "quote": "However, if a different flash is used, it may become important to be able to insert a 10 kΩ resistor here",
+   "about": [
+    "U2"
+   ]
+  },
+  {
+   "says": "The recommended crystal is the ABM8-272-T3 with 12 MHz.",
+   "source": "hw",
+   "page": 11,
+   "quote": "This is the same 12 MHz crystal used on the Raspberry Pi Pico",
+   "about": [
+    "Y1"
+   ]
+  },
+  {
+   "says": "15 pF each and 3 pF of the tracks load the crystal with 10.5 pF, near the 10 pF it wants.",
+   "source": "hw",
+   "page": 11,
+   "quote": "give us a total load capacitance of 10.5 pF, which is close enough to the target of 10 pF",
+   "about": [
+    "C13",
+    "C14",
+    "xtal"
+   ]
+  },
+  {
+   "says": "A 1 kΩ series resistor keeps the crystal from being overdriven.",
+   "source": "hw",
+   "page": 11,
+   "quote": "along with a 1 kΩ series resistor (R5), is a good value to prevent the crystal being over-driven",
+   "about": [
+    "R4"
+   ]
+  },
+  {
+   "says": "27 Ω in series with each USB line, close to the chip.",
+   "source": "hw",
+   "page": 12,
+   "quote": "these I/Os do require 27 Ω series termination resistors",
+   "about": [
+    "R2",
+    "R3"
+   ]
+  },
+  {
+   "says": "TESTEN goes to ground.",
+   "source": "ds",
+   "page": 591,
+   "quote": "TESTEN 19 Digital In IOVDD Pull-Down",
+   "about": [
+    "U1"
+   ],
+   "need": "U1.19"
+  }
+ ],
+ "choices": [
+  {
+   "about": [
+    "V3V3",
+    "amps"
+   ],
+   "why": "0.2 A leaves room above the chip, its flash and light loads on its pins. Not a figure of the datasheet."
+  },
+  {
+   "about": [
+    "C15"
+   ],
+   "why": "One 10 µF for the block, as on the maker's own minimal board."
+  },
+  {
+   "about": [
+    "SW1"
+   ],
+   "why": "The minimal board has a two-pin header here. A button does the same and needs no jumper."
+  }
+ ],
+ "cases": [
+  {
+   "name": "USB and four pins",
+   "ports": [
+    "DP",
+    "DM",
+    "GPIO0",
+    "GPIO1",
+    "GPIO4",
+    "GPIO26"
+   ]
+  }
+ ],
+ "notice": "Circuit checked against the RP2040 minimal board, Copyright (c) 2026 Raspberry Pi Ltd, MIT licence. Drawn anew, no file was copied."
+}

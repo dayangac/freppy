@@ -1,0 +1,365 @@
+{
+ "id": "ldo-3v3-ap2112k",
+ "title": "3.3 V regulator, small (AP2112K)",
+ "about": "3.3 V from 5 V USB or one lithium cell. Smallest and cheapest choice. From 5 V the heat allows about 0.27 A, from a lithium cell up to 0.5 A. EN can switch it off.",
+ "group": "power",
+ "ports": {
+  "VIN": {
+   "kind": "takes",
+   "about": "supply in",
+   "low": 2.5,
+   "high": 6.0,
+   "amps": "$load_a"
+  },
+  "GND": {
+   "kind": "ground",
+   "about": "ground"
+  },
+  "VOUT": {
+   "kind": "supplies",
+   "about": "3.3 V out",
+   "low": 3.25,
+   "high": 3.35,
+   "amps": "$load_a",
+   "peak": 0.6
+  },
+  "EN": {
+   "kind": "signal",
+   "about": "on/off, high is on; joined to VIN if left open",
+   "low": 0,
+   "high": 6.0,
+   "optional": true,
+   "otherwise": "VIN"
+  }
+ },
+ "params": {
+  "vin_v": {
+   "about": "highest input voltage in normal use",
+   "unit": "V",
+   "default": 5.0,
+   "low": 3.4,
+   "high": 6.0
+  },
+  "load_a": {
+   "about": "highest continuous current drawn from the 3.3 V output",
+   "unit": "A",
+   "default": 0.2,
+   "low": 0.001,
+   "high": 0.6
+  }
+ },
+ "calcs": {
+  "tj": {
+   "formula": "linear_junction",
+   "args": {
+    "vin": "$vin_v",
+    "vout": 3.3,
+    "amps": "$load_a",
+    "per_watt": 184,
+    "around": 40
+   }
+  }
+ },
+ "limits": [
+  {
+   "value": "$tj",
+   "high": 125,
+   "says": "the regulator gets too hot at this input voltage and load, in °C"
+  }
+ ],
+ "parts": {
+  "U1": {
+   "role": "3.3 V linear regulator",
+   "value": "AP2112K-3.3",
+   "symbol": "Regulator_Linear:AP2112K-3.3",
+   "footprint": "Package_TO_SOT_SMD:SOT-23-5",
+   "mpn": "AP2112K-3.3TRG1",
+   "maker": "Diodes Incorporated",
+   "tolerance": "",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 6.0,
+     "sees": "$vin_v"
+    },
+    {
+     "kind": "amps",
+     "most": 0.6,
+     "sees": "$load_a"
+    }
+   ]
+  },
+  "C1": {
+   "role": "input capacitor",
+   "value": "1u",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0603_1608Metric",
+   "mpn": "CL10A105KB8NNNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X5R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 50,
+     "sees": "$vin_v"
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 50 V or more"
+   ]
+  },
+  "C2": {
+   "role": "output capacitor",
+   "value": "1u",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0603_1608Metric",
+   "mpn": "CL10A105KB8NNNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X5R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 50,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 50 V or more"
+   ]
+  }
+ },
+ "nets": {
+  "VIN": [
+   "U1.1",
+   "C1.1"
+  ],
+  "GND": [
+   "U1.2",
+   "C1.2",
+   "C2.2"
+  ],
+  "VOUT": [
+   "U1.5",
+   "C2.1"
+  ],
+  "EN": [
+   "U1.3"
+  ]
+ },
+ "amps": {
+  "VIN": "$load_a",
+  "VOUT": "$load_a",
+  "GND": "$load_a"
+ },
+ "rules": [
+  {
+   "kind": "near",
+   "items": [
+    "C1.1",
+    "U1.1"
+   ],
+   "distance": 1
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C2.1",
+    "U1.5"
+   ],
+   "distance": 1
+  }
+ ],
+ "needs": [
+  "The output follows the input down once that is below about 3.5 V, for example on an almost empty lithium cell."
+ ],
+ "sources": {
+  "ds": {
+   "title": "AP2112 datasheet, DS39724 Rev. 2",
+   "maker": "Diodes Incorporated",
+   "url": "https://www.diodes.com/assets/Datasheets/AP2112.pdf"
+  }
+ },
+ "facts": [
+  {
+   "says": "The input may be 2.5 V to 6.0 V.",
+   "source": "ds",
+   "page": 3,
+   "quote": "VIN Supply Voltage 2.5 6.0 V",
+   "about": [
+    "VIN",
+    "vin_v",
+    "U1"
+   ],
+   "limit": {
+    "part": "U1",
+    "parameter": "Supply voltage",
+    "unit": "V",
+    "low": 2.5,
+    "high": 6.0,
+    "typical": null,
+    "pin": "U1.1",
+    "kind": "recommended"
+   }
+  },
+  {
+   "says": "The input must never pass 6.5 V.",
+   "source": "ds",
+   "page": 3,
+   "quote": "VCC Power Supply Voltage 6.5 V",
+   "about": [
+    "U1"
+   ],
+   "limit": {
+    "part": "U1",
+    "parameter": "Power supply voltage",
+    "unit": "V",
+    "low": null,
+    "high": 6.5,
+    "typical": null,
+    "pin": "U1.1",
+    "kind": "absolute"
+   }
+  },
+  {
+   "says": "It gives 600 mA or more at 3.3 V, and the output stays within 3.251 V to 3.350 V.",
+   "source": "ds",
+   "page": 8,
+   "quote": "VIN = 4.3V, VOUT = 3.251V to 3.350V 600",
+   "about": [
+    "load_a",
+    "VOUT"
+   ],
+   "limit": {
+    "part": "U1",
+    "parameter": "Maximum output current",
+    "unit": "mA",
+    "low": 600,
+    "high": null,
+    "typical": null,
+    "pin": "U1.5",
+    "kind": "recommended"
+   }
+  },
+  {
+   "says": "The dropout is at most 200 mV at 300 mA.",
+   "source": "ds",
+   "page": 8,
+   "quote": "IOUT = 300mA — 125 200",
+   "about": [
+    "U1"
+   ],
+   "limit": {
+    "part": "U1",
+    "parameter": "Dropout voltage at 300 mA",
+    "unit": "mV",
+    "low": null,
+    "high": 200,
+    "typical": 125,
+    "pin": null,
+    "kind": "recommended"
+   }
+  },
+  {
+   "says": "It is stable with 1.0 µF, ceramic included.",
+   "source": "ds",
+   "page": 1,
+   "quote": "Stable with 1.0µF Flexible Cap: Ceramic, Tantalum and",
+   "about": [
+    "C1",
+    "C2"
+   ]
+  },
+  {
+   "says": "Ceramic capacitors of 1.0 µF should be X7R or X5R.",
+   "source": "ds",
+   "page": 2,
+   "quote": "It is recommended to use X7R or X5R dielectric capacitor if 1.0µF ceramic capacitor is selected",
+   "about": [
+    "C1",
+    "C2"
+   ]
+  },
+  {
+   "says": "Pin 4 has no connection.",
+   "source": "ds",
+   "page": 2,
+   "quote": "NC No Connection",
+   "about": [
+    "unused"
+   ]
+  },
+  {
+   "says": "EN needs 1.5 V or more to switch on, and may go to 6.0 V, so it may sit on the input.",
+   "source": "ds",
+   "page": 8,
+   "quote": "VIH VEN High Voltage Enable logic high, regulator on 1.5 — 6.0",
+   "about": [
+    "EN"
+   ],
+   "limit": {
+    "part": "U1",
+    "parameter": "EN high voltage",
+    "unit": "V",
+    "low": 1.5,
+    "high": 6.0,
+    "typical": null,
+    "pin": "U1.3",
+    "kind": "recommended"
+   }
+  },
+  {
+   "says": "The junction warms by 184 °C per watt without a heatsink.",
+   "source": "ds",
+   "page": 3,
+   "quote": "SOT25 184",
+   "about": [
+    "tj"
+   ],
+   "limit": {
+    "part": "U1",
+    "parameter": "Thermal resistance junction to ambient",
+    "unit": "°C/W",
+    "low": null,
+    "high": null,
+    "typical": 184,
+    "pin": null,
+    "kind": "recommended"
+   }
+  }
+ ],
+ "choices": [
+  {
+   "about": [
+    "tj"
+   ],
+   "why": "40 °C around the board and at most 125 °C in the chip, as in the heat check of a build."
+  },
+  {
+   "about": [
+    "vin_v"
+   ],
+   "why": "Below 3.4 V the output cannot be held near 3.3 V."
+  }
+ ],
+ "cases": [
+  {
+   "name": "from USB, 0.25 A",
+   "params": {
+    "vin_v": 5.0,
+    "load_a": 0.25
+   }
+  },
+  {
+   "name": "from a lithium cell, 0.5 A",
+   "params": {
+    "vin_v": 4.2,
+    "load_a": 0.5
+   }
+  }
+ ],
+ "unused": [
+  "U1.4"
+ ]
+}

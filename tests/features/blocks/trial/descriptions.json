@@ -1,0 +1,16 @@
+{
+ "main": {
+  "lipo": "A battery power board for portable gadgets: charges a single cell LiPo from USB-C with 500 mA (MCP73831), with a red LED that is on while charging, a JST-PH connector for the battery, an on/off slide switch, and a 3.3 V regulator that gives 300 mA for my circuit on a 2 pin header. As small as possible but not more than 50 x 30 mm.",
+  "logger": "Data logger with an ATmega328P (the SMD one) and a micro SD card slot. Everything runs on 3.3 V, made on the board from a 5 V input on a 2 pin header. 8 MHz crystal. I want to program it over a 6 pin ISP header and also have a 6 pin FTDI style serial header with auto reset like on an Arduino Pro Mini. Bring out A0 to A3 on a header with power and ground, and put one status LED on it.",
+  "pico": "A small USB-C board with an RP2040 that works like a Pico: USB for programming, a reset and a boot button, and two rows of pins at the sides.",
+  "wireless": "An ESP32-S3 board powered from USB-C that reads an I2C temperature sensor on a plug and has one status LED.",
+  "cabinet": "I have a 24 V supply in a control cabinet and need 5 V at 2 A for a Raspberry Pi, with screw terminals in and out.",
+  "car": "A sensor board for a car battery, 12 V in, that gives 3.3 V to an I2C sensor on a four-pin plug and shows with an LED that it is on."
+ },
+ "harm": {
+  "buttons": "I need a small button board for my breadboard projects. Two push buttons, and a 4 pin header with plus, ground, button A and button B. When I press a button its line should go to ground, otherwise it should sit at the supply voltage. Works with 3.3 or 5 volts. Not bigger than 35 x 25 mm.",
+  "power12": "Little power splitter for 12 V LED strips: one screw terminal where the 12 V comes in and three screw terminals where it goes out again, all with 5 mm spacing. 3 amps altogether. A green LED should show that there is power.",
+  "clock": "A clock module for my Raspberry Pi with a DS3231M so it knows the time when it's switched off. It needs a holder for a CR2032 coin cell, and a header with 3.3 V, GND, SDA and SCL. Please also bring out the square wave output on the header.",
+  "motors": "Motor driver board for a small robot. It should drive two little 6 V DC motors (up to 1 A each) from an Arduino using a DRV8833. Screw terminals for the battery and for each motor, and a pin header for the control signals. The Arduino runs on 5 V. Max 50 x 40 mm."
+ }
+}

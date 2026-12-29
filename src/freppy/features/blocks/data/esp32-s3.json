@@ -1,0 +1,685 @@
+{
+ "id": "esp32-s3",
+ "title": "ESP32-S3 module",
+ "about": "ESP32-S3-WROOM-1 (Wi-Fi, Bluetooth, USB) with its supply capacitors, reset delay and BOOT and RESET buttons. Needs a 3.3 V supply that can give 0.5 A and gives 0.355 A continuously.",
+ "group": "controller",
+ "ports": {
+  "V3V3": {
+   "kind": "takes",
+   "about": "3.3 V supply",
+   "low": 3.0,
+   "high": 3.6,
+   "amps": 0.355,
+   "peak": 0.5
+  },
+  "GND": {
+   "kind": "ground",
+   "about": "ground"
+  },
+  "DP": {
+   "kind": "signal",
+   "about": "USB D+",
+   "optional": true
+  },
+  "DM": {
+   "kind": "signal",
+   "about": "USB D-",
+   "optional": true
+  },
+  "TXD0": {
+   "kind": "signal",
+   "about": "serial out",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "RXD0": {
+   "kind": "signal",
+   "about": "serial in",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO1": {
+   "kind": "signal",
+   "about": "GPIO1",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO2": {
+   "kind": "signal",
+   "about": "GPIO2",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO3": {
+   "kind": "signal",
+   "about": "GPIO3, read at start-up",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO4": {
+   "kind": "signal",
+   "about": "GPIO4",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO5": {
+   "kind": "signal",
+   "about": "GPIO5",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO6": {
+   "kind": "signal",
+   "about": "GPIO6",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO7": {
+   "kind": "signal",
+   "about": "GPIO7",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO8": {
+   "kind": "signal",
+   "about": "GPIO8",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO9": {
+   "kind": "signal",
+   "about": "GPIO9",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO10": {
+   "kind": "signal",
+   "about": "GPIO10",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO11": {
+   "kind": "signal",
+   "about": "GPIO11",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO12": {
+   "kind": "signal",
+   "about": "GPIO12",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO13": {
+   "kind": "signal",
+   "about": "GPIO13",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO14": {
+   "kind": "signal",
+   "about": "GPIO14",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO15": {
+   "kind": "signal",
+   "about": "GPIO15",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO16": {
+   "kind": "signal",
+   "about": "GPIO16",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO17": {
+   "kind": "signal",
+   "about": "GPIO17",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO18": {
+   "kind": "signal",
+   "about": "GPIO18",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO21": {
+   "kind": "signal",
+   "about": "GPIO21",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO38": {
+   "kind": "signal",
+   "about": "GPIO38",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO39": {
+   "kind": "signal",
+   "about": "GPIO39",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO40": {
+   "kind": "signal",
+   "about": "GPIO40",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO41": {
+   "kind": "signal",
+   "about": "GPIO41",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO42": {
+   "kind": "signal",
+   "about": "GPIO42",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO45": {
+   "kind": "signal",
+   "about": "GPIO45, read at start-up, leave it open or low",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO46": {
+   "kind": "signal",
+   "about": "GPIO46, read at start-up, leave it open or low",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO47": {
+   "kind": "signal",
+   "about": "GPIO47",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  },
+  "IO48": {
+   "kind": "signal",
+   "about": "GPIO48",
+   "low": 0,
+   "high": 3.6,
+   "optional": true
+  }
+ },
+ "parts": {
+  "U1": {
+   "role": "wireless module",
+   "value": "ESP32-S3-WROOM-1",
+   "symbol": "RF_Module:ESP32-S3-WROOM-1",
+   "footprint": "RF_Module:ESP32-S3-WROOM-1",
+   "mpn": "ESP32-S3-WROOM-1-N8R2",
+   "maker": "Espressif",
+   "faces": "top",
+   "edge_at": -6.75,
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 3.6,
+     "sees": 3.35
+    }
+   ],
+   "swaps": [
+    "ESP32-S3-WROOM-1-N8, -N16, -N8R8 or -N16R8"
+   ]
+  },
+  "C1": {
+   "role": "bulk capacitor",
+   "value": "22u",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0805_2012Metric",
+   "mpn": "CL21A226MAQNNNE",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "20%",
+   "dielectric": "X5R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 25,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 25 V or more"
+   ]
+  },
+  "C2": {
+   "role": "decoupling",
+   "value": "100n",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0603_1608Metric",
+   "mpn": "CC0603KRX7R9BB104",
+   "maker": "YAGEO",
+   "tolerance": "10%",
+   "dielectric": "X7R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 50,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 50 V or more"
+   ]
+  },
+  "R1": {
+   "role": "pull-up of the reset pin",
+   "value": "10k",
+   "symbol": "Device:R",
+   "footprint": "Resistor_SMD:R_0603_1608Metric",
+   "mpn": "0603WAF1002T5E",
+   "maker": "UNI-ROYAL",
+   "tolerance": "1%",
+   "ratings": [],
+   "swaps": [
+    "any 1% thick film resistor of this value and size"
+   ]
+  },
+  "C3": {
+   "role": "reset delay",
+   "value": "1u",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0603_1608Metric",
+   "mpn": "CL10A105KB8NNNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X5R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 50,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 50 V or more"
+   ]
+  },
+  "SW1": {
+   "role": "BOOT button, hold it at reset to load firmware",
+   "value": "button",
+   "symbol": "Switch:SW_Push",
+   "footprint": "Button_Switch_SMD:SW_SPST_B3U-1000P",
+   "mpn": "B3U-1000P",
+   "maker": "Omron",
+   "swaps": []
+  },
+  "SW2": {
+   "role": "RESET button",
+   "value": "button",
+   "symbol": "Switch:SW_Push",
+   "footprint": "Button_Switch_SMD:SW_SPST_B3U-1000P",
+   "mpn": "B3U-1000P",
+   "maker": "Omron",
+   "swaps": []
+  }
+ },
+ "nets": {
+  "V3V3": [
+   "U1.2",
+   "C1.1",
+   "C2.1",
+   "R1.1"
+  ],
+  "GND": [
+   "U1.1",
+   "U1.40",
+   "U1.41",
+   "C1.2",
+   "C2.2",
+   "C3.2",
+   "SW1.2",
+   "SW2.2"
+  ],
+  "EN": [
+   "U1.3",
+   "R1.2",
+   "C3.1",
+   "SW2.1"
+  ],
+  "BOOT": [
+   "U1.27",
+   "SW1.1"
+  ],
+  "DM": [
+   "U1.13"
+  ],
+  "DP": [
+   "U1.14"
+  ],
+  "TXD0": [
+   "U1.37"
+  ],
+  "RXD0": [
+   "U1.36"
+  ],
+  "IO1": [
+   "U1.39"
+  ],
+  "IO2": [
+   "U1.38"
+  ],
+  "IO3": [
+   "U1.15"
+  ],
+  "IO4": [
+   "U1.4"
+  ],
+  "IO5": [
+   "U1.5"
+  ],
+  "IO6": [
+   "U1.6"
+  ],
+  "IO7": [
+   "U1.7"
+  ],
+  "IO8": [
+   "U1.12"
+  ],
+  "IO9": [
+   "U1.17"
+  ],
+  "IO10": [
+   "U1.18"
+  ],
+  "IO11": [
+   "U1.19"
+  ],
+  "IO12": [
+   "U1.20"
+  ],
+  "IO13": [
+   "U1.21"
+  ],
+  "IO14": [
+   "U1.22"
+  ],
+  "IO15": [
+   "U1.8"
+  ],
+  "IO16": [
+   "U1.9"
+  ],
+  "IO17": [
+   "U1.10"
+  ],
+  "IO18": [
+   "U1.11"
+  ],
+  "IO21": [
+   "U1.23"
+  ],
+  "IO38": [
+   "U1.31"
+  ],
+  "IO39": [
+   "U1.32"
+  ],
+  "IO40": [
+   "U1.33"
+  ],
+  "IO41": [
+   "U1.34"
+  ],
+  "IO42": [
+   "U1.35"
+  ],
+  "IO45": [
+   "U1.26"
+  ],
+  "IO46": [
+   "U1.16"
+  ],
+  "IO47": [
+   "U1.24"
+  ],
+  "IO48": [
+   "U1.25"
+  ]
+ },
+ "unused": [
+  "U1.28",
+  "U1.29",
+  "U1.30"
+ ],
+ "amps": {
+  "V3V3": 0.5,
+  "GND": 0.5
+ },
+ "rules": [
+  {
+   "kind": "near",
+   "items": [
+    "C2.1",
+    "U1.2"
+   ],
+   "distance": 1.5
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C1.1",
+    "U1.2"
+   ],
+   "distance": 3
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C3.1",
+    "U1.3"
+   ],
+   "distance": 3
+  },
+  {
+   "kind": "near",
+   "items": [
+    "R1.2",
+    "U1.3"
+   ],
+   "distance": 4
+  },
+  {
+   "kind": "edge",
+   "items": [
+    "U1"
+   ],
+   "edge": "top",
+   "distance": 0,
+   "must": true
+  }
+ ],
+ "needs": [
+  "The antenna end of the module must reach over the board edge, or have no copper, parts or metal around it.",
+  "The 3.3 V supply must be able to give 0.5 A for a moment. The most it draws over time is 0.355 A, while it sends without a break."
+ ],
+ "sources": {
+  "ds": {
+   "title": "ESP32-S3-WROOM-1 datasheet v1.8",
+   "maker": "Espressif",
+   "url": "https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf"
+  }
+ },
+ "facts": [
+  {
+   "says": "The supply may be 3.0 V to 3.6 V.",
+   "source": "ds",
+   "page": 27,
+   "quote": "VDD33 Power supply voltage 3.0 3.3 3.6 V",
+   "about": [
+    "U1",
+    "V3V3"
+   ],
+   "limit": {
+    "part": "U1",
+    "parameter": "Power supply voltage",
+    "unit": "V",
+    "low": 3.0,
+    "high": 3.6,
+    "typical": 3.3,
+    "pin": "U1.2",
+    "kind": "recommended"
+   }
+  },
+  {
+   "says": "Sending without a break draws 355 mA, more than anything else it does.",
+   "source": "ds",
+   "page": 28,
+   "quote": "802.11b, 1 Mbps, @20.5 dBm 355",
+   "about": [
+    "V3V3",
+    "amps"
+   ]
+  },
+  {
+   "says": "The supply must be able to give 0.5 A.",
+   "source": "ds",
+   "page": 27,
+   "quote": "Current delivered by external power supply 0.5",
+   "about": [
+    "V3V3",
+    "amps"
+   ],
+   "need": "U1.2"
+  },
+  {
+   "says": "22 µF and 0.1 µF sit at the supply pin.",
+   "source": "ds",
+   "page": 41,
+   "quote": "22uF",
+   "about": [
+    "C1"
+   ]
+  },
+  {
+   "says": "22 µF and 0.1 µF sit at the supply pin.",
+   "source": "ds",
+   "page": 41,
+   "quote": "0.1uF",
+   "about": [
+    "C2"
+   ]
+  },
+  {
+   "says": "The reset pin gets 10 kΩ and 1 µF.",
+   "source": "ds",
+   "page": 41,
+   "quote": "The recommended setting for the RC delay circuit is usually R = 10 kΩ and C = 1 µF",
+   "about": [
+    "R1",
+    "C3"
+   ]
+  },
+  {
+   "says": "EN must not float.",
+   "source": "ds",
+   "page": 11,
+   "quote": "EN 3 I High: on, enables the chip. Low: off, the chip powers off. Note: Do not leave the EN pin floating",
+   "about": [
+    "R1"
+   ],
+   "need": "U1.3"
+  },
+  {
+   "says": "GPIO0 is pulled up inside and selects the start mode: low loads firmware.",
+   "source": "ds",
+   "page": 13,
+   "quote": "GPIO0 Weak pull-up 1",
+   "about": [
+    "SW1"
+   ]
+  },
+  {
+   "says": "GPIO45 is pulled down inside and sets the memory voltage, so nothing may pull it up.",
+   "source": "ds",
+   "page": 13,
+   "quote": "GPIO45 Weak pull-down 0",
+   "about": [
+    "IO45"
+   ]
+  },
+  {
+   "says": "GPIO46 is pulled down inside.",
+   "source": "ds",
+   "page": 13,
+   "quote": "GPIO46 Weak pull-down 0",
+   "about": [
+    "IO46"
+   ]
+  },
+  {
+   "says": "Modules with eight-line memory use pins 28 to 30 themselves.",
+   "source": "ds",
+   "page": 12,
+   "quote": "pins IO35, IO36, and IO37 are connected to the Octal SPI PSRAM and are not available for other uses",
+   "about": [
+    "unused"
+   ]
+  }
+ ],
+ "choices": [
+  {
+   "about": [
+    "SW1",
+    "SW2"
+   ],
+   "why": "The maker's circuit has a reset button and a boot jumper. Two buttons let a person start the loader without tools."
+  },
+  {
+   "about": [
+    "unused"
+   ],
+   "why": "GPIO35 to 37 stay open, so that any version of the module fits."
+  }
+ ],
+ "cases": [
+  {
+   "name": "USB and four pins",
+   "ports": [
+    "DP",
+    "DM",
+    "IO4",
+    "IO5",
+    "IO8",
+    "IO9"
+   ]
+  }
+ ]
+}

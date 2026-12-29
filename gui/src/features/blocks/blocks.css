@@ -1,0 +1,29 @@
+.blocks { display: grid; grid-template-columns: 230px minmax(0, 760px); gap: 40px; justify-content: center; padding: 12px 24px 60px; }
+.blocks nav { position: sticky; top: 12px; align-self: start; display: flex; flex-direction: column; gap: 18px; }
+.blocks-group h2 { font: 400 13px var(--sans); color: var(--dim); padding: 0 10px 4px; letter-spacing: 0; }
+.blocks nav ul { list-style: none; }
+.blocks nav button { width: 100%; justify-content: flex-start; text-align: left; border: 0; border-radius: 8px; padding: 7px 10px; font-size: 14px; line-height: 1.35; color: var(--soft); }
+.blocks nav button[aria-current] { background: var(--raised); color: var(--ink); }
+.blocks-one { display: flex; flex-direction: column; gap: 30px; min-width: 0; }
+.blocks-one header { display: flex; flex-direction: column; gap: 6px; }
+.blocks-one h1 { font-size: 29px; line-height: 1.2; }
+.blocks-one h2 { margin-bottom: 8px; }
+.blocks-status { color: var(--accent); font-size: 14px; }
+.blocks-pic { display: flex; height: clamp(220px, 42vw, 380px); border: 1px solid var(--line); border-radius: 12px; background: var(--bg); overflow: hidden; }
+.blocks-pic canvas { width: 100%; height: 100%; }
+.blocks-ask { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.blocks-ask code { font: 13px var(--mono); color: var(--soft); overflow-wrap: anywhere; }
+.blocks-needs, .blocks-facts { list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 14px; color: var(--soft); }
+.blocks-facts { gap: 16px; }
+.blocks-facts li { display: grid; gap: 2px; }
+.blocks-facts p { color: var(--ink); }
+.blocks-facts q { font: 12.5px/1.5 var(--mono); color: var(--dim); overflow-wrap: anywhere; }
+.blocks-facts a { font-size: 13px; justify-self: start; }
+.blocks-words { font-family: var(--sans); font-size: 13.5px; white-space: normal; }
+@media (max-width: 1080px) {
+  .blocks { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .blocks nav { position: static; gap: 10px; }
+  .blocks nav ul { display: flex; flex-wrap: wrap; gap: 4px; }
+  .blocks nav button { width: auto; border: 1px solid var(--line); }
+}
+@media (max-width: 620px) { .blocks { padding: 8px 16px 48px; } }

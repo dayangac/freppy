@@ -1,0 +1,345 @@
+{
+ "id": "ldo-3v3-ap7361c",
+ "title": "3.3 V regulator, 1 A (AP7361C)",
+ "about": "3.3 V from 5 V or less for bigger loads, such as a wireless module. From 5 V the heat allows about 0.45 A continuous, from 4.2 V about 0.85 A.",
+ "group": "power",
+ "ports": {
+  "VIN": {
+   "kind": "takes",
+   "about": "supply in",
+   "low": 2.2,
+   "high": 6.0,
+   "amps": "$load_a"
+  },
+  "GND": {
+   "kind": "ground",
+   "about": "ground"
+  },
+  "VOUT": {
+   "kind": "supplies",
+   "about": "3.3 V out",
+   "low": 3.25,
+   "high": 3.35,
+   "amps": "$load_a",
+   "peak": 1.0
+  }
+ },
+ "params": {
+  "vin_v": {
+   "about": "highest input voltage in normal use",
+   "unit": "V",
+   "default": 5.0,
+   "low": 3.4,
+   "high": 6.0
+  },
+  "load_a": {
+   "about": "highest continuous current drawn from the 3.3 V output",
+   "unit": "A",
+   "default": 0.2,
+   "low": 0.001,
+   "high": 1.0
+  }
+ },
+ "calcs": {
+  "tj": {
+   "formula": "linear_junction",
+   "args": {
+    "vin": "$vin_v",
+    "vout": 3.3,
+    "amps": "$load_a",
+    "per_watt": 110,
+    "around": 40
+   }
+  }
+ },
+ "limits": [
+  {
+   "value": "$tj",
+   "high": 125,
+   "says": "the regulator gets too hot at this input voltage and load, in °C"
+  }
+ ],
+ "parts": {
+  "U1": {
+   "role": "3.3 V linear regulator",
+   "value": "AP7361C-33E",
+   "symbol": "Regulator_Linear:AP7361C-33E",
+   "footprint": "Package_TO_SOT_SMD:SOT-223-3_TabPin2",
+   "mpn": "AP7361C-33E-13",
+   "maker": "Diodes Incorporated",
+   "tolerance": "",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 6.0,
+     "sees": "$vin_v"
+    },
+    {
+     "kind": "amps",
+     "most": 1.0,
+     "sees": "$load_a"
+    }
+   ]
+  },
+  "C1": {
+   "role": "input capacitor",
+   "value": "4.7u",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0603_1608Metric",
+   "mpn": "CL10A475KO8NNNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X5R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 16,
+     "sees": "$vin_v"
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 16 V or more"
+   ]
+  },
+  "C2": {
+   "role": "output capacitor",
+   "value": "4.7u",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0603_1608Metric",
+   "mpn": "CL10A475KO8NNNC",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X5R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 16,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 16 V or more"
+   ]
+  }
+ },
+ "nets": {
+  "VIN": [
+   "U1.1",
+   "C1.1"
+  ],
+  "GND": [
+   "U1.2",
+   "C1.2",
+   "C2.2"
+  ],
+  "VOUT": [
+   "U1.3",
+   "C2.1"
+  ]
+ },
+ "amps": {
+  "VIN": "$load_a",
+  "VOUT": "$load_a",
+  "GND": "$load_a"
+ },
+ "rules": [
+  {
+   "kind": "near",
+   "items": [
+    "C1.1",
+    "U1.1"
+   ],
+   "distance": 1.5
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C2.1",
+    "U1.3"
+   ],
+   "distance": 1.5
+  }
+ ],
+ "needs": [
+  "The output follows the input down once that is below about 3.7 V."
+ ],
+ "sources": {
+  "ds": {
+   "title": "AP7361C datasheet, DS37274 Rev. 5",
+   "maker": "Diodes Incorporated",
+   "url": "https://www.diodes.com/assets/Datasheets/AP7361C.pdf"
+  }
+ },
+ "facts": [
+  {
+   "says": "The input may be 2.2 V to 6.0 V.",
+   "source": "ds",
+   "page": 4,
+   "quote": "VIN Input Voltage 2.2 6.0 V",
+   "about": [
+    "VIN",
+    "vin_v",
+    "U1"
+   ],
+   "limit": {
+    "part": "U1",
+    "parameter": "Input voltage",
+    "unit": "V",
+    "low": 2.2,
+    "high": 6.0,
+    "typical": null,
+    "pin": "U1.1",
+    "kind": "recommended"
+   }
+  },
+  {
+   "says": "The input must never pass 6.5 V.",
+   "source": "ds",
+   "page": 4,
+   "quote": "VIN Input Voltage 6.5 V",
+   "about": [
+    "U1"
+   ],
+   "limit": {
+    "part": "U1",
+    "parameter": "Input voltage",
+    "unit": "V",
+    "low": null,
+    "high": 6.5,
+    "typical": null,
+    "pin": "U1.1",
+    "kind": "absolute"
+   }
+  },
+  {
+   "says": "The output current may be 0 to 1.0 A.",
+   "source": "ds",
+   "page": 4,
+   "quote": "IOUT Output Current (Note 6) 0 1.0 A",
+   "about": [
+    "load_a"
+   ],
+   "limit": {
+    "part": "U1",
+    "parameter": "Output current",
+    "unit": "A",
+    "low": 0,
+    "high": 1.0,
+    "typical": null,
+    "pin": "U1.3",
+    "kind": "recommended"
+   }
+  },
+  {
+   "says": "The output is within 1%, so 3.27 V to 3.33 V.",
+   "source": "ds",
+   "page": 1,
+   "quote": "Output Voltage Accuracy: ±1%",
+   "about": [
+    "VOUT"
+   ]
+  },
+  {
+   "says": "The dropout is typically 360 mV at 1 A.",
+   "source": "ds",
+   "page": 1,
+   "quote": "Very Low Dropout Voltage (3.3V): 360mV at 1A Typical",
+   "about": [
+    "U1"
+   ],
+   "limit": {
+    "part": "U1",
+    "parameter": "Dropout voltage at 1 A",
+    "unit": "mV",
+    "low": null,
+    "high": null,
+    "typical": 360,
+    "pin": null,
+    "kind": "recommended"
+   }
+  },
+  {
+   "says": "It is stable with ceramic capacitors of 2.2 µF or more.",
+   "source": "ds",
+   "page": 1,
+   "quote": "Stable with MLCC, E-Cap, Tan-Cap or Solid Capacitor ≥ 2.2µF",
+   "about": [
+    "C2"
+   ]
+  },
+  {
+   "says": "The input needs at least 1 µF, ceramic.",
+   "source": "ds",
+   "page": 2,
+   "quote": "Bypass to ground through at least 1µF ceramic",
+   "about": [
+    "C1"
+   ]
+  },
+  {
+   "says": "The output needs at least 2.2 µF, ceramic.",
+   "source": "ds",
+   "page": 2,
+   "quote": "Bypass to ground through at least 2.2µF ceramic",
+   "about": [
+    "C2"
+   ]
+  },
+  {
+   "says": "The junction warms by 110 °C per watt on the smallest pads.",
+   "source": "ds",
+   "page": 6,
+   "quote": "SOT223 (Note 9) – 110",
+   "about": [
+    "tj"
+   ],
+   "limit": {
+    "part": "U1",
+    "parameter": "Thermal resistance junction to ambient",
+    "unit": "°C/W",
+    "low": null,
+    "high": null,
+    "typical": 110,
+    "pin": null,
+    "kind": "recommended"
+   }
+  }
+ ],
+ "choices": [
+  {
+   "about": [
+    "tj"
+   ],
+   "why": "40 °C around the board and at most 125 °C in the chip, as in the heat check of a build."
+  },
+  {
+   "about": [
+    "vin_v"
+   ],
+   "why": "Below 3.4 V the output cannot be held near 3.3 V."
+  },
+  {
+   "about": [
+    "C1",
+    "C2"
+   ],
+   "why": "4.7 µF, as in the circuit the maker draws on page 2."
+  }
+ ],
+ "cases": [
+  {
+   "name": "from USB, 0.45 A",
+   "params": {
+    "vin_v": 5.0,
+    "load_a": 0.45
+   }
+  },
+  {
+   "name": "from a lithium cell, 0.8 A",
+   "params": {
+    "vin_v": 4.2,
+    "load_a": 0.8
+   }
+  }
+ ]
+}

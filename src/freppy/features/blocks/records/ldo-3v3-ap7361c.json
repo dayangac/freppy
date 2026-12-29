@@ -1,0 +1,49 @@
+{
+ "digest": "c36e89f4c16743a26ed4aeb9f405470446282e0ee0b9c25146886900f56794ea",
+ "checked_on": "2026-12-29",
+ "kicad": "",
+ "lines": [
+  {
+   "check": "pins",
+   "result": "passed",
+   "detail": "3 parts, 7 pads"
+  },
+  {
+   "check": "reasons",
+   "result": "passed",
+   "detail": "9 facts, 3 own choices"
+  },
+  {
+   "check": "values",
+   "result": "passed",
+   "detail": "4 values are standard sizes"
+  },
+  {
+   "check": "ratings",
+   "result": "passed",
+   "detail": "8 ratings, the smallest margin is 1.20 times"
+  },
+  {
+   "check": "quotes",
+   "result": "passed",
+   "detail": "9 quotes found on their pages"
+  },
+  {
+   "check": "circuit",
+   "result": "passed",
+   "detail": "the circuit checks find nothing"
+  },
+  {
+   "check": "board on jlcpcb-2layer",
+   "result": "passed",
+   "detail": "from USB, 0.45 A: 11 of 12 layouts legal, KiCad accepts one; from a lithium cell, 0.8 A: 10 of 12 layouts legal, KiCad accepts one"
+  },
+  {
+   "check": "board on oshpark-2layer",
+   "result": "passed",
+   "detail": "from USB, 0.45 A: 10 of 12 layouts legal, KiCad accepts one; from a lithium cell, 0.8 A: 10 of 12 layouts legal, KiCad accepts one"
+  }
+ ],
+ "person": "",
+ "measured": ""
+}

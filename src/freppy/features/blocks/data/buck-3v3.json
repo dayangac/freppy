@@ -1,0 +1,517 @@
+{
+ "id": "buck-3v3",
+ "title": "3.3 V from 12 or 24 V (buck converter)",
+ "about": "3.3 V at up to 1.5 A from a 12 V or 24 V supply. Stays cool where a linear regulator would burn.",
+ "group": "power",
+ "ports": {
+  "VIN": {
+   "kind": "takes",
+   "about": "supply in, 12 or 24 V",
+   "low": 5.5,
+   "high": 28.0,
+   "amps": "$in_a"
+  },
+  "GND": {
+   "kind": "ground",
+   "about": "ground"
+  },
+  "VOUT": {
+   "kind": "supplies",
+   "about": "3.3 V out",
+   "low": 3.23,
+   "high": 3.37,
+   "amps": "$load_a"
+  },
+  "EN": {
+   "kind": "signal",
+   "about": "on/off, 1.2 V or more is on; joined to VIN if left open",
+   "low": 0,
+   "high": 28.0,
+   "optional": true,
+   "otherwise": "VIN"
+  }
+ },
+ "params": {
+  "vin_v": {
+   "about": "highest input voltage in normal use",
+   "unit": "V",
+   "default": 12.0,
+   "low": 5.5,
+   "high": 28.0
+  },
+  "vin_low_v": {
+   "about": "lowest input voltage in normal use, for the input current",
+   "unit": "V",
+   "default": 9.0,
+   "low": 5.5,
+   "high": 28.0
+  },
+  "load_a": {
+   "about": "highest continuous current drawn from the 3.3 V output",
+   "unit": "A",
+   "default": 1.0,
+   "low": 0.001,
+   "high": 1.5
+  }
+ },
+ "calcs": {
+  "in_a": {
+   "formula": "buck_input_amps",
+   "args": {
+    "vin": "$vin_low_v",
+    "vout": 3.3,
+    "amps": "$load_a",
+    "efficiency": 0.8
+   }
+  },
+  "ripple": {
+   "formula": "buck_ripple",
+   "args": {
+    "vin": "$vin_v",
+    "vout": 3.3,
+    "henry": 3.6e-06,
+    "hertz": 1100000.0
+   }
+  },
+  "peak": {
+   "formula": "peak_amps",
+   "args": {
+    "amps": "$load_a",
+    "ripple": "$ripple"
+   }
+  }
+ },
+ "limits": [
+  {
+   "value": "$vin_low_v",
+   "high": "$vin_v",
+   "says": "vin_low_v is above vin_v"
+  }
+ ],
+ "parts": {
+  "U1": {
+   "role": "buck converter, fixed 3.3 V",
+   "value": "AP63203",
+   "symbol": "Regulator_Switching:AP63203WU",
+   "footprint": "Package_TO_SOT_SMD:TSOT-23-6",
+   "mpn": "AP63203WU-7",
+   "maker": "Diodes Incorporated",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 32,
+     "sees": "$vin_v"
+    },
+    {
+     "kind": "amps",
+     "most": 2.0,
+     "sees": "$load_a"
+    }
+   ]
+  },
+  "L1": {
+   "role": "inductor",
+   "value": "3.6u",
+   "symbol": "Device:L",
+   "footprint": "Inductor_SMD:L_Bourns_SRP5030T",
+   "mpn": "SRP5030TA-3R6M",
+   "maker": "Bourns",
+   "tolerance": "20%",
+   "ratings": [
+    {
+     "kind": "saturation",
+     "most": 7.0,
+     "sees": "$peak"
+    },
+    {
+     "kind": "amps",
+     "most": 4.9,
+     "sees": "$load_a"
+    },
+    {
+     "kind": "volts",
+     "most": 50,
+     "sees": "$vin_v"
+    }
+   ],
+   "swaps": [
+    "a shielded 3.6 µH inductor on the same pads with 3 A or more and less than 100 mΩ"
+   ]
+  },
+  "C1": {
+   "role": "input capacitor",
+   "value": "10u",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_1206_3216Metric",
+   "mpn": "CL31A106KBHNNNE",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X5R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 50,
+     "sees": "$vin_v"
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 50 V or more"
+   ]
+  },
+  "C2": {
+   "role": "output capacitor",
+   "value": "22u",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_1206_3216Metric",
+   "mpn": "CL31A226KAHNNNE",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X5R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 25,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 25 V or more"
+   ]
+  },
+  "C3": {
+   "role": "output capacitor",
+   "value": "22u",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_1206_3216Metric",
+   "mpn": "CL31A226KAHNNNE",
+   "maker": "Samsung Electro-Mechanics",
+   "tolerance": "10%",
+   "dielectric": "X5R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 25,
+     "sees": 3.3
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 25 V or more"
+   ]
+  },
+  "C4": {
+   "role": "bootstrap capacitor",
+   "value": "100n",
+   "symbol": "Device:C",
+   "footprint": "Capacitor_SMD:C_0603_1608Metric",
+   "mpn": "CC0603KRX7R9BB104",
+   "maker": "YAGEO",
+   "tolerance": "10%",
+   "dielectric": "X7R",
+   "ratings": [
+    {
+     "kind": "volts",
+     "most": 50,
+     "sees": 6.0
+    }
+   ],
+   "swaps": [
+    "any X5R or X7R ceramic of this value and size for 50 V or more"
+   ]
+  }
+ },
+ "nets": {
+  "VIN": [
+   "U1.3",
+   "C1.1"
+  ],
+  "GND": [
+   "U1.4",
+   "C1.2",
+   "C2.2",
+   "C3.2"
+  ],
+  "SW": [
+   "U1.5",
+   "L1.1",
+   "C4.2"
+  ],
+  "BST": [
+   "U1.6",
+   "C4.1"
+  ],
+  "VOUT": [
+   "L1.2",
+   "C2.1",
+   "C3.1",
+   "U1.1"
+  ],
+  "EN": [
+   "U1.2"
+  ]
+ },
+ "amps": {
+  "VIN": "$in_a",
+  "GND": "$load_a",
+  "SW": "$load_a",
+  "VOUT": "$load_a"
+ },
+ "rules": [
+  {
+   "kind": "near",
+   "items": [
+    "C1.1",
+    "U1.3"
+   ],
+   "distance": 0.5
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C1.2",
+    "U1.4"
+   ],
+   "distance": 1.5
+  },
+  {
+   "kind": "near",
+   "items": [
+    "L1.1",
+    "U1.5"
+   ],
+   "distance": 1.5
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C4.1",
+    "U1.6"
+   ],
+   "distance": 1
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C2.1",
+    "L1.2"
+   ],
+   "distance": 1.5
+  },
+  {
+   "kind": "near",
+   "items": [
+    "C3.1",
+    "L1.2"
+   ],
+   "distance": 3
+  }
+ ],
+ "needs": [
+  "Give it a ground area on both layers. The maker asks for thicker copper at 2 A, so this block stops at 1.5 A.",
+  "The input must stay below 32 V at every moment. A long or inductive supply line needs its own surge protection."
+ ],
+ "sources": {
+  "ds": {
+   "title": "AP63200 to AP63205 datasheet, DS41326 Rev. 3",
+   "maker": "Diodes Incorporated",
+   "url": "https://www.diodes.com/assets/Datasheets/AP63200-AP63201-AP63203-AP63205.pdf"
+  },
+  "l": {
+   "title": "SRP5030TA datasheet",
+   "maker": "Bourns",
+   "url": "https://www.bourns.com/docs/Product-Datasheets/SRP5030TA.pdf"
+  }
+ },
+ "facts": [
+  {
+   "says": "The input may be 3.8 V to 32 V.",
+   "source": "ds",
+   "page": 4,
+   "quote": "VIN Supply Voltage 3.8 32 V",
+   "about": [
+    "VIN",
+    "vin_v",
+    "vin_low_v",
+    "U1"
+   ],
+   "limit": {
+    "part": "U1",
+    "parameter": "Supply voltage",
+    "unit": "V",
+    "low": 3.8,
+    "high": 32,
+    "typical": null,
+    "pin": "U1.3",
+    "kind": "recommended"
+   }
+  },
+  {
+   "says": "The input must never pass 35 V.",
+   "source": "ds",
+   "page": 4,
+   "quote": "VIN Supply Voltage -0.3 to +35.0 (DC) V",
+   "about": [
+    "U1"
+   ],
+   "limit": {
+    "part": "U1",
+    "parameter": "Supply voltage",
+    "unit": "V",
+    "low": -0.3,
+    "high": 35,
+    "typical": null,
+    "pin": "U1.3",
+    "kind": "absolute"
+   }
+  },
+  {
+   "says": "It gives 2 A continuously.",
+   "source": "ds",
+   "page": 1,
+   "quote": "2A Continuous Output Current",
+   "about": [
+    "load_a",
+    "U1"
+   ],
+   "limit": {
+    "part": "U1",
+    "parameter": "Continuous output current",
+    "unit": "A",
+    "low": null,
+    "high": 2,
+    "typical": null,
+    "pin": null,
+    "kind": "recommended"
+   }
+  },
+  {
+   "says": "This version has a fixed output of 3.3 V.",
+   "source": "ds",
+   "page": 1,
+   "quote": "3.3V: AP63203",
+   "about": [
+    "VOUT",
+    "U1"
+   ]
+  },
+  {
+   "says": "For 3.3 V take 3.9 µH, 10 µF in, twice 22 µF out and 100 nF.",
+   "source": "ds",
+   "page": 13,
+   "quote": "3.3 3.9 10 2 x 22 100",
+   "about": [
+    "L1",
+    "C1",
+    "C2",
+    "C3",
+    "C4"
+   ]
+  },
+  {
+   "says": "It switches at 1.1 MHz.",
+   "source": "ds",
+   "page": 1,
+   "quote": "1.1MHz: AP63203 and AP63205",
+   "about": [
+    "ripple"
+   ]
+  },
+  {
+   "says": "The inductor needs a rating at least 35% above the highest load.",
+   "source": "ds",
+   "page": 13,
+   "quote": "with a DC current rating of at least 35% higher than the maximum load current",
+   "about": [
+    "L1"
+   ]
+  },
+  {
+   "says": "EN switches on at 1.18 V and may be joined to the input.",
+   "source": "ds",
+   "page": 2,
+   "quote": "Attach to VIN or leave open for automatic startup. The EN has a precision threshold of 1.18V",
+   "about": [
+    "EN"
+   ]
+  },
+  {
+   "says": "The ceramic bootstrap capacitor between BST and SW is 100 nF.",
+   "source": "ds",
+   "page": 14,
+   "quote": "A 100nF ceramic capacitor is sufficient",
+   "about": [
+    "C4"
+   ]
+  },
+  {
+   "says": "Two ounces of copper are recommended for a 2 A load.",
+   "source": "ds",
+   "page": 15,
+   "quote": "2oz copper for both the top and bottom layers is recommended",
+   "about": [
+    "load_a"
+   ]
+  },
+  {
+   "says": "The inductor carries 4.9 A at 40 °C rise and saturates at 7 A.",
+   "source": "l",
+   "page": 1,
+   "quote": "SRP5030TA-3R6M 3.6 ± 20 15 29 46 54 4.9 7",
+   "about": [
+    "L1"
+   ]
+  }
+ ],
+ "choices": [
+  {
+   "about": [
+    "VIN",
+    "EN",
+    "vin_v",
+    "vin_low_v"
+   ],
+   "why": "28 V is 24 V and a sixth more, with 4 V left to the limit of the chip."
+  },
+  {
+   "about": [
+    "VOUT"
+   ],
+   "why": "The nominal voltage with 2% either way. The datasheet gives 1% for the reference."
+  },
+  {
+   "about": [
+    "in_a"
+   ],
+   "why": "80% is a careful guess for the efficiency, so that the input tracks are wide enough."
+  },
+  {
+   "about": [
+    "load_a"
+   ],
+   "why": "1.5 A, not 2 A, because usual boards have 1 oz copper."
+  },
+  {
+   "about": [
+    "L1"
+   ],
+   "why": "The maker's 3.9 µH is not made in this series; 3.6 µH is within its 20% tolerance and has more current to spare."
+  }
+ ],
+ "cases": [
+  {
+   "name": "12 V, 1 A",
+   "params": {
+    "vin_v": 12.0,
+    "vin_low_v": 11.0,
+    "load_a": 1.0
+   }
+  },
+  {
+   "name": "24 V, 1.5 A",
+   "params": {
+    "vin_v": 28.0,
+    "vin_low_v": 20.0,
+    "load_a": 1.5
+   }
+  }
+ ]
+}

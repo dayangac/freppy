@@ -1,0 +1,49 @@
+{
+ "digest": "50ca8cc054cfb1bcf4b8af5e045dd9dcb306fc85a61771589c58245ff2f72127",
+ "checked_on": "2026-12-29",
+ "kicad": "",
+ "lines": [
+  {
+   "check": "pins",
+   "result": "passed",
+   "detail": "3 parts, 21 pads"
+  },
+  {
+   "check": "reasons",
+   "result": "passed",
+   "detail": "3 facts, 4 own choices"
+  },
+  {
+   "check": "values",
+   "result": "passed",
+   "detail": "4 values are standard sizes"
+  },
+  {
+   "check": "ratings",
+   "result": "passed",
+   "detail": "4 ratings, the smallest margin is 16.86 times"
+  },
+  {
+   "check": "quotes",
+   "result": "passed",
+   "detail": "3 quotes found on their pages"
+  },
+  {
+   "check": "circuit",
+   "result": "passed",
+   "detail": "the circuit checks find nothing"
+  },
+  {
+   "check": "board on jlcpcb-2layer",
+   "result": "passed",
+   "detail": "0.5 A: 8 of 12 layouts legal, KiCad accepts one; 3 A: 11 of 12 layouts legal, KiCad accepts one"
+  },
+  {
+   "check": "board on oshpark-2layer",
+   "result": "passed",
+   "detail": "0.5 A: 8 of 12 layouts legal, KiCad accepts one; 3 A: 11 of 12 layouts legal, KiCad accepts one"
+  }
+ ],
+ "person": "",
+ "measured": ""
+}
