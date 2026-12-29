@@ -133,7 +133,7 @@ def chat(
     max_tokens: Annotated[int | None, typer.Option(min=1, help="Most tokens.")] = None,
 ) -> None:
     """Talk about the boards of a workspace: check them, ask about them, build new ones."""
-    from ..cli import fail, make_engine
+    from ..cli import fail, make_engine, say_places
 
     if not workspace.is_dir():
         raise fail(f"not a folder: {workspace}")
@@ -151,6 +151,7 @@ def chat(
             found = chats.create(ChatConfig(**given))
     except (NotFound, Conflict, ValueError) as exc:
         raise fail(exc) from None
+    say_places(chats.get(found.id).config)
     typer.echo(HELP)
     asyncio.run(talk(engine, chats, found))
     typer.echo(f"\n{chats.get(found.id).usage.price()} spent. "

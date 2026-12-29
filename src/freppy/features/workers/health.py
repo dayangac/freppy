@@ -11,12 +11,12 @@ from typing import Any
 import httpx
 from pydantic import Field
 
-from ...models import Model, Usage, WorkerChoice
+from ...models import BuildConfig, ChatConfig, Model, RunConfig, Usage, WorkerChoice
 from ...review.worker import CallFailed, run_program
 from .choose import SHIPPED
 from .codex import child_env
 from .http import Refused, fetch
-from .settings import HTTP, PROGRAMS, Endpoint, Place, Settings
+from .settings import HTTP, PROGRAMS, Endpoint, Place, Settings, load_settings
 
 PROBE_SECONDS = 15
 KEPT_SECONDS = 60
@@ -149,4 +149,15 @@ def where(choice: WorkerChoice, settings: Settings) -> str:
     if choice.worker.startswith(HTTP) and endpoint:
         place: Place = endpoint.place
         return f"{choice.model} at {endpoint.address} ({place})"
-    return f"{choice.model} through {choice.worker} (internet)"
+    company = "at OpenAI, " if choice.worker == "codex-cli" else ""
+    return f"{choice.model} {company}through {choice.worker} (internet)"
+
+
+SENT = "Your words, the circuit, its parts and datasheet text go to"
+
+
+def places(config: RunConfig | BuildConfig | ChatConfig) -> list[str]:
+    """What is sent to whom, one line for each model other than the shipped one."""
+    used = [WorkerChoice(worker=config.worker, model=config.model), *config.jobs.values()]
+    settings = load_settings()
+    return list(dict.fromkeys(f"{SENT} {where(c, settings)}" for c in used if c != SHIPPED))

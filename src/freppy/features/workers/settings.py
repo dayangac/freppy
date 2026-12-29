@@ -44,12 +44,16 @@ def place_of(address: str) -> Place:
 
 
 class Endpoint(Model):
-    """Prices are USD per million tokens, as the user knows them; None means unknown."""
+    """Prices are USD per million tokens, as the user knows them; None means unknown.
+
+    `context` is how many tokens the model takes; long datasheets are cut to fit it.
+    """
 
     address: str = Field(max_length=500)
     key_env: str | None = None
     price_in: float | None = Field(None, ge=0, le=10_000)
     price_out: float | None = Field(None, ge=0, le=10_000)
+    context: int | None = Field(None, ge=2000, le=10_000_000)
     timeout: float = Field(600, ge=5, le=7200)
 
     @field_validator("address")

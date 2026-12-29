@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from freppy.features.workers import http
+from freppy.features.workers.attach import with_files
 from freppy.features.workers.health import check_endpoint
 from freppy.features.workers.settings import Endpoint
 from freppy.interfaces import WorkerError
@@ -229,10 +230,32 @@ async def test_too_much_and_too_late(server, monkeypatch):
     assert e.value.usage.unpriced == 1
 
 
-async def test_files_are_refused(server, tmp_path):
-    with pytest.raises(WorkerError, match="cannot read files"):
-        await worker(server).run("p", SCHEMA, files=[tmp_path / "a.pdf"])
-    assert server.seen == []
+async def test_text_files_go_into_the_prompt_and_others_are_refused(server, tmp_path):
+    sheet, drawing = tmp_path / "U1.txt", tmp_path / "a.pdf"
+    sheet.write_text("===== page 1 =====\nEN must not float")
+    drawing.write_bytes(b"%PDF")
+    server.answers = [said('{"answer": 5}')]
+    await worker(server).run("p", SCHEMA, files=[sheet])
+    assert "EN must not float" in server.seen[0][2]["messages"][1]["content"]
+    assert str(tmp_path) not in json.dumps(server.seen[0][2])
+    with pytest.raises(WorkerError, match="reads only text"):
+        await worker(server).run("p", SCHEMA, files=[drawing])
+    assert len(server.seen) == 1
+
+
+def test_long_files_keep_the_telling_pages_and_name_the_others(tmp_path):
+    pages = [f"===== page {n} =====\n" + "x" * 1000 for n in range(1, 21)]
+    pages[13] += "\nAbsolute Maximum Ratings"
+    long, short = tmp_path / "long.txt", tmp_path / "short.txt"
+    long.write_text("\n".join(pages))
+    short.write_text("===== page 1 =====\nshort")
+    text = with_files("p", [long, short], 5000)
+    assert "Absolute Maximum" in text
+    assert "short" in text
+    left_out = text.split("Left out of long.txt for lack of room: pages ")[1].split(".")[0]
+    assert {"5", "20"} <= set(left_out.split(", "))
+    assert "14" not in left_out.split(", ")
+    assert len(text) < 6000
 
 
 async def test_the_list_of_models(server):

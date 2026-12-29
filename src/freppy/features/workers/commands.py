@@ -7,9 +7,10 @@ from typing import Annotated, get_args
 
 import typer
 
-from ...models import ModelJob, WorkerChoice
+from ...engine.report import unmeasured
+from ...models import ModelJob, RunConfig, WorkerChoice
 from .choose import SHIPPED
-from .health import WorkerState, check_endpoint, list_workers, where
+from .health import SENT, WorkerState, check_endpoint, list_workers, where
 from .settings import HTTP, Endpoint, Settings, load_settings, save_settings
 
 JOBS = get_args(ModelJob)
@@ -75,12 +76,19 @@ def add_commands(app: typer.Typer) -> None:
         ] = None,
         price_in: Annotated[float | None, typer.Option(help="USD per million tokens in.")] = None,
         price_out: Annotated[float | None, typer.Option(help="USD per million tokens out.")] = None,
+        context: Annotated[
+            int | None, typer.Option(min=2000, help="Tokens that the model takes at once.")
+        ] = None,
     ) -> None:
         """Add a server that speaks the OpenAI chat protocol. Nothing is sent to it yet."""
         settings = _settings()
         try:
             made = Endpoint(
-                address=address, key_env=key_env, price_in=price_in, price_out=price_out
+                address=address,
+                key_env=key_env,
+                price_in=price_in,
+                price_out=price_out,
+                context=context,
             )
             settings = Settings.model_validate(
                 settings.model_dump() | {"endpoints": {**settings.endpoints, name: made}}
@@ -134,6 +142,12 @@ def add_commands(app: typer.Typer) -> None:
             settings.default = choice
         _save(settings)
         typer.echo(f"{job or 'default'}: {where(choice, settings)}")
+        if choice != SHIPPED:
+            typer.echo(f"{SENT} {where(choice, settings)}")
+        if job not in ("build", "chat"):
+            trial = RunConfig(worker=choice.worker, model=choice.model)
+            if said := unmeasured(trial):
+                typer.echo(said)
 
     @group.command()
     def reset() -> None:

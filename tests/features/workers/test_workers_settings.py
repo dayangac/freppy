@@ -1,6 +1,7 @@
 import asyncio
 import json
 import stat
+from pathlib import Path
 
 import httpx
 import pytest
@@ -8,9 +9,12 @@ from typer.testing import CliRunner
 
 from freppy.cli import app
 from freppy.engine import Engine, Modules
+from freppy.engine.report import render, unmeasured
+from freppy.engine.store import State
 from freppy.features.workers import health
 from freppy.features.workers.choose import job_of
 from freppy.features.workers.codex import CodexCliWorker
+from freppy.features.workers.health import places
 from freppy.features.workers.http import HttpWorker
 from freppy.features.workers.settings import (
     Endpoint,
@@ -197,3 +201,50 @@ def test_commands(tmp_path):
     assert run(app, ["workers", "reset"]).exit_code == 0
     assert run(app, ["workers", "remove", "lm"]).exit_code == 0
     assert json.loads(config_file().read_text()) == {}
+
+
+def test_a_job_says_where_its_texts_go_only_when_that_is_not_the_usual_place():
+    assert places(RunConfig()) == []
+    save_settings(Settings(endpoints={"far": Endpoint(address="https://models.example/v1")}))
+    far = WorkerChoice(worker="http:far", model="m")
+    lines = places(RunConfig(jobs={"facts": far, "chat": far}))
+    assert len(lines) == 1
+    assert "circuit, its parts and datasheet text go to m at https://models.example/v1" in lines[0]
+    [other] = places(RunConfig(worker="codex-cli", model="m"))
+    assert "at OpenAI, through codex-cli" in other
+
+
+@pytest.mark.parametrize("job", ["review", "facts", "verify"])
+def test_accuracy_is_not_claimed_for_a_model_that_was_not_measured(job):
+    other = WorkerChoice(worker="codex-cli", model="gpt-x")
+    assert unmeasured(RunConfig()) == ""
+    assert unmeasured(RunConfig(jobs={"build": other, "chat": other})) == ""
+    assert "Not measured with this model: gpt-x." in unmeasured(RunConfig(jobs={job: other}))
+    assert "gpt-x" in unmeasured(RunConfig(worker="codex-cli", model="gpt-x"))
+    # The same name behind another worker is not the model that was measured.
+    assert unmeasured(RunConfig(worker="codex-cli")) != ""
+
+
+def test_the_report_says_that_the_model_was_not_measured(tmp_path):
+    design = Path(__file__).parents[2] / "engine/boards/enable_low"
+    engine = Engine(tmp_path)
+    for model, said in (("gpt-x", True), (RunConfig().model, False)):
+        worker = "codex-cli" if said else "claude-cli"
+        run = engine.create_run(design, RunConfig(worker=worker, model=model), confine=False)
+        assert ("Not measured with this model" in render(run, {}, State())) is said
+
+
+def test_the_terminal_names_the_address_before_the_job_starts(tmp_path, monkeypatch):
+    save_settings(Settings(endpoints={"far": Endpoint(address="https://models.example/v1")}))
+    seen = []
+
+    async def follow(engine, run, *, quiet):
+        seen.append(run.config.worker)
+        raise ValueError("stop here")
+
+    monkeypatch.setattr("freppy.cli.follow", follow)
+    design = Path(__file__).parents[2] / "engine/boards/enable_low"
+    args = ["check", str(design), "-w", str(tmp_path), "--worker", "http:far", "--model", "m"]
+    out = CliRunner().invoke(app, args)
+    assert seen == ["http:far"]
+    assert out.stderr.index("https://models.example/v1") < out.stderr.index("stop here")

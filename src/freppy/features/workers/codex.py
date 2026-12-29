@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import shutil
@@ -11,6 +12,7 @@ from ...models import Usage
 from ...review.schema import errors
 from ...review.worker import CallFailed, InvalidOutput, Reply, RetryingWorker, run_program
 from .answers import NotStrict, extract, strict, without_nulls
+from .attach import with_files
 
 # Every feature that gives the model a tool, a skill, a plugin or a memory.
 OFF = (
@@ -78,8 +80,7 @@ class CodexCliWorker(RetryingWorker):
     async def _once(
         self, prompt: str, schema: dict[str, Any], system: str, files: list[Path], label: str
     ) -> Reply:
-        if files:
-            raise CallFailed(f"{label or 'call'}: codex-cli cannot read files without tools")
+        prompt = await asyncio.to_thread(with_files, prompt, files)
         exe = shutil.which(self.executable)
         if exe is None:
             raise CallFailed(f"{self.executable} is not installed or not on PATH")

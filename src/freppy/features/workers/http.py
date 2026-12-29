@@ -11,6 +11,7 @@ from ...models import Usage
 from ...review.schema import errors
 from ...review.worker import CallFailed, InvalidOutput, Reply, RetryingWorker
 from .answers import NotStrict, extract, strict, without_nulls
+from .attach import ROOM, with_files
 from .settings import Endpoint
 
 MAX_BODY = 8_000_000
@@ -99,8 +100,8 @@ class HttpWorker(RetryingWorker):
         self, prompt: str, schema: dict[str, Any], system: str, files: list[Path], label: str
     ) -> Reply:
         where = label or "call"
-        if files:
-            raise CallFailed(f"{where}: this worker cannot read files")
+        room = self.endpoint.context * 3 if self.endpoint.context else ROOM
+        prompt = await asyncio.to_thread(with_files, prompt, files, room)
         rules = "Answer with one JSON object and nothing else. It must follow this JSON schema:"
         messages = [
             {"role": "system", "content": f"{system}\n\n{rules}\n{json.dumps(schema)}".strip()},

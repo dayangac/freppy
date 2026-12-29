@@ -1,0 +1,22 @@
+.models .field input { width: 210px; max-width: 100%; }
+.models .models-limit input { width: 120px; text-align: right; }
+.models-pick { display: flex; flex-wrap: wrap; gap: 6px 8px; justify-content: flex-end; min-width: 0; }
+.models .models-row { padding: 6px 0; flex-wrap: wrap; }
+.models-says, .sent { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--soft); overflow-wrap: anywhere; }
+.sent { padding: 6px 4px 0; }
+.models-ask { flex-basis: 100%; display: flex; gap: 8px; }
+.models-address { display: block; font: 12px var(--mono); color: var(--dim); overflow-wrap: anywhere; }
+.models-why { display: block; font-size: 12.5px; color: var(--dim); overflow-wrap: anywhere; max-width: 34ch; }
+.models-acts { display: inline-flex; gap: 4px; }
+.models-acts button { padding: 3px 10px; font-size: 13px; }
+.models-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.models-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 16px; }
+.models-form label { display: grid; gap: 4px; font-size: 13px; color: var(--soft); }
+.models-form input { min-width: 0; height: 34px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 7px; background: none; color: var(--ink); }
+.models-form .problem, .models-form .models-add { grid-column: 1 / -1; margin: 0; }
+.models-wrap { text-align: right; overflow-wrap: anywhere; min-width: 0; white-space: pre-wrap; }
+.models-gap { margin-top: 12px; font-size: 13px; }
+@media (max-width: 620px) {
+  .models .models-row { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 0; }
+  .models-pick { justify-content: flex-start; }
+}
