@@ -6,13 +6,16 @@ from ...checks import names
 from ...checks.circuit import Circuit
 from ...checks.control import control_kind
 from ...models import Cite, Part, Pin
-from .model import Controller, Direction, PinRow
+from .model import Controller, Direction, LeftOut, PinRow
 from .signals import DEBUG, role_of
 
 _PORT = re.compile(r"P([A-K])(\d{1,2})")
 _NRF = re.compile(r"P(\d)\.(\d{1,2})")
 _GPIO = re.compile(r"(?:GPIO|GP|IO)_?(\d{1,2})")
 _NAMED = re.compile(r"[DA]\d{1,2}")
+# PC14-OSC32_IN and GPIO26_ADC0: the pin first, then what else it can do.
+_FIRST = re.compile(r"(P[A-K]\d{1,2}|P\d\.\d{1,2}|(?:GPIO|GP|IO)_?\d{1,2}|[DA]\d{1,2})[_\-].+")
+_LATER = re.compile(r".+_(GPIO\d{1,2})")
 _FAMILIES = [
     ("xiao", r"XIAO"),
     ("esp32", r"ESP32|ESP-?WROOM-32|ESP-?WROVER"),
@@ -48,6 +51,8 @@ _INPUT_ONLY = re.compile(
 def code_of(name: str) -> str | None:
     """How the maker of the chip calls the pin, if it is one that firmware can drive."""
     for token in re.split(r"[/\s,()|]+", name.upper()):
+        if m := _FIRST.fullmatch(token) or _LATER.fullmatch(token):
+            token = m[1]
         if m := _PORT.fullmatch(token):
             return f"P{m[1]}{int(m[2])}"
         if m := _NRF.fullmatch(token):
@@ -198,28 +203,48 @@ def _reserved(c: Circuit, part: Part, pin: Pin, net: str | None) -> tuple[str, s
     return "", "", None
 
 
+def _left(pin: Pin, net: str, why: str) -> LeftOut:
+    return LeftOut(number=pin.number, name=pin.name, net=net, why=why)
+
+
+def _why_left(pin: Pin, code: str | None, supply: bool) -> str:
+    if supply:
+        return "it is tied to a supply or ground"
+    if code:
+        return ""
+    return "its name states no port or GPIO number"
+
+
 def controllers(c: Circuit) -> list[Controller]:
-    found = []
+    from .wiring import Wiring
+
+    w, found = Wiring(c.design, c.facts), []
+
+    def supply(net: str | None) -> bool:
+        return c.is_rail(net) and not (net and w.is_signal(net))
+
     parts = [(p, f) for p in sorted(c.parts, key=lambda p: p.ref) if (f := family_of(c, p))]
     for part, family in parts:
-        rows, taken = [], set()
+        rows, left, taken = [], [], set()
         for pin in part.pins:
             name = c.pin_name(part, pin)
             net, code = c.net(part, pin), code_of(pin.name) or code_of(name)
-            if (
-                names.is_power_pin(name)
-                or names.is_ground_pin(name)
-                or pin.etype in {"power_in", "power_out", "no_connect"}
-            ):
+            if names.is_power_pin(name) or names.is_ground_pin(name):
+                if net and code:
+                    left.append(_left(pin, net, "its name says supply or ground"))
                 continue
-            if c.is_rail(net) and not code or (not code and net is None):
+            if net and (why := _why_left(pin, code, supply(net))):
+                left.append(_left(pin, net, why))
+            if pin.etype in {"power_in", "power_out", "no_connect"} and not (code and net):
+                continue
+            if not code and (net is None or supply(net)):
                 continue
             way, why = direction_of(c, part, pin, net)
             reserved, by, cite = _reserved(c, part, pin, net)
             if not reserved and (kind := control_kind(name)) and kind[0] == "reset":
                 reserved, by = "reset of the chip", "symbol"
             label = ""
-            if net and code and not c.is_rail(net):
+            if net and code and not supply(net):
                 base = _label(c, part, pin, net) or clean(pin.name) or f"PAD{pin.number}"
                 label, count = base, 1
                 while label in taken:
@@ -229,7 +254,7 @@ def controllers(c: Circuit) -> list[Controller]:
             rows.append(
                 PinRow(
                     number=pin.number, name=pin.name, net=net, label=label, code=code, direction=way,
-                    direction_from=why, on=hangs(c, part, net) if net and not c.is_rail(net) else [],
+                    direction_from=why, on=hangs(c, part, net) if net and not supply(net) else [],
                     reserved=reserved, reserved_from=by, cite=cite,
                 )
             )  # fmt: skip
@@ -246,7 +271,12 @@ def controllers(c: Circuit) -> list[Controller]:
         rows.sort(key=lambda r: (r.net is None, _order(r)))
         found.append(
             Controller(
-                ref=part.ref, value=part.mpn or part.value, family=family, rows=rows, marks=marks
+                ref=part.ref,
+                value=part.mpn or part.value,
+                family=family,
+                rows=rows,
+                left=left,
+                marks=marks,
             )
         )
     return found

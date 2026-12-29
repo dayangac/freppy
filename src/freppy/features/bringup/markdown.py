@@ -63,6 +63,12 @@ def markdown(sheet: Sheet, saved: Saved) -> str:
             )
             out.append("| " + " | ".join(_md(x) for x in cells) + " |")
         out.append("")
+        if chip.left:
+            out += ["Left out of the files for the firmware:", ""]
+            out += [
+                f"- Pin {x.number} ({_md(x.name)}), {_md(x.net)}: {_md(x.why)}" for x in chip.left
+            ]
+            out.append("")
     if sheet.missing:
         out += ["## Not known", "", *(f"- {_md(x)}" for x in sheet.missing), ""]
     return "\n".join(out)

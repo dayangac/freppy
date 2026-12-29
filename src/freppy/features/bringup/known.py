@@ -39,9 +39,10 @@ async def design_and_facts(engine: Engine, source: Source) -> tuple[Design, dict
         same = [
             r
             for r in engine.list_runs()
-            if r.design_path == source.design_path and r.status == RunStatus.done
+            if r.design_path == source.design_path
+            and r.status in {RunStatus.passed, RunStatus.failed}
         ]
-        for run in sorted(same, key=lambda r: r.created_at, reverse=True)[:1]:
+        for run in sorted(same, key=lambda r: r.created, reverse=True)[:1]:
             # A part may have changed since that check.
             old = await asyncio.to_thread(engine.facts, run.id)
             before = await asyncio.to_thread(engine.design, run.id, "original")

@@ -103,6 +103,15 @@ class PinRow(Item):
     cite: Cite | None = None
 
 
+class LeftOut(Item):
+    """A wired pin that gets no name in the files for the firmware."""
+
+    number: str
+    name: str
+    net: str
+    why: str
+
+
 class Controller(Item):
     """`family` decides how firmware names a pin. `marks` says where the marked pins come from."""
 
@@ -110,6 +119,7 @@ class Controller(Item):
     value: str
     family: str
     rows: list[PinRow]
+    left: list[LeftOut] = []
     marks: str = ""
 
 

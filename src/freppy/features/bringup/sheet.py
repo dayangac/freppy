@@ -567,7 +567,9 @@ class Maker:
             elif rail.volts is not None:
                 why += " No tolerance is known."
             else:
-                why = "Neither the net name, a regulator nor a datasheet states a voltage."
+                why = rail.doubt or (
+                    "Neither the net name, a regulator nor a datasheet states a voltage."
+                )
             for feed in rail.feeds:
                 if feed.volts and rail.volts and abs(feed.volts - rail.volts) > 0.03 * rail.volts:
                     notes.append(

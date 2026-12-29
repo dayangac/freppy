@@ -145,7 +145,8 @@ def test_the_arduino_header_compiles_against_a_stand_in(tmp_path, board):
     (tmp_path / "t.cpp").write_text('#include "pins.h"\nint main(){return 0;}\n')
     done = subprocess.run(
         [CXX, "-std=c++11", "-I.", "-fsyntax-only", "t.cpp"],
-        check=False, cwd=tmp_path,
+        check=False,
+        cwd=tmp_path,
         capture_output=True,
         text=True,
     )

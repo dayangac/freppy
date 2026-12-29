@@ -170,6 +170,11 @@ def page(sheet: Sheet, design: Design, saved: Saved, paper: Paper = "A4") -> str
             )
             out.append("<tr>" + "".join(f"<td>{escape(x)}</td>" for x in cells) + "</tr>")
         out.append("</tbody></table>")
+        if chip.left:
+            lines = [f"Pin {x.number} ({x.name}), {x.net}: {x.why}" for x in chip.left]
+            out.append("<p>Left out of the files for the firmware:</p><ul>")
+            out += [f"<li>{escape(x)}</li>" for x in lines]
+            out.append("</ul>")
     if sheet.missing:
         out.append(
             "<h2>Not known</h2><ul>"

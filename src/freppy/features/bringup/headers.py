@@ -52,6 +52,18 @@ def _named(chips: list[Controller]) -> list[tuple[Controller, PinRow, str]]:
     return found
 
 
+def _left(chips: list[Controller]) -> list[str]:
+    """One line for each wired pin that has no name here."""
+    found = [
+        _say(f"{chip.ref} pin {x.number} ({x.name}), net {x.net}: {x.why}.")
+        for chip in chips
+        for x in chip.left
+    ]
+    if not found:
+        return []
+    return ["Wired pins that are left out. Pins named as supply or ground are not listed.", *found]
+
+
 def _title(chips: list[Controller], board: str) -> str:
     who = ", ".join(f"{c.ref} {c.value}" for c in chips)
     return _say(f"Pins of {who} on {board}. Made from the circuit.")
@@ -72,6 +84,7 @@ def c_header(chips: list[Controller], board: str) -> str:
             out.append(f"#define BOARD_{name}_GPIO {m[1]}")
         else:
             out.append(f'#define BOARD_{name}_NAME "{_say(code)}"')
+    out += [f"/* {x} */" for x in _left(chips)]
     return "\n".join([*out, "", "#endif", ""])
 
 
@@ -131,6 +144,7 @@ def arduino_header(chips: list[Controller], board: str) -> str:
         out.append(f"static const {kind} BOARD_{name} = {pin};  // {_note(row)}")
     if not made:
         raise NoHeader("no Arduino pin numbers are known for this controller")
+    out += [f"// {x}" for x in _left(chips)]
     return "\n".join([*out, ""])
 
 
@@ -150,11 +164,13 @@ def micropython(chips: list[Controller], board: str) -> str:
     for chip, row, name in _named(chips):
         pin = micropython_pin(chip.family, row.code)
         if pin is None:
+            out.append(f"# {name}: left out, no MicroPython name known. {_note(row)}")
             continue
         made += 1
         out.append(f"{name} = {pin}  # {_note(row)}")
     if not made:
         raise NoHeader("no MicroPython pin names are known for this controller")
+    out += [f"# {x}" for x in _left(chips)]
     return "\n".join([*out, ""])
 
 
@@ -176,9 +192,11 @@ def table(chips: list[Controller], board: str) -> str:
             "connected to",
             "careful",
             "careful from",
+            "left out because",
         ]
     )
     for chip in chips:
+        reasons = {x.number: x for x in chip.left}
         for r in chip.rows:
             way = "" if r.direction == "unknown" else r.direction
             cells = [
@@ -192,9 +210,13 @@ def table(chips: list[Controller], board: str) -> str:
                 "; ".join(r.on),
                 r.reserved,
                 r.reserved_from,
+                x.why if (x := reasons.pop(r.number, None)) else "",
             ]
             # A spreadsheet runs a cell that starts like a formula.
             write.writerow([f"'{x}" if x[:1] in "=+-@\t\r" and x else x for x in cells])
+        for x in reasons.values():
+            cells = [chip.ref, x.number, x.name, x.net, *[""] * 6, x.why]
+            write.writerow([f"'{y}" if y[:1] in "=+-@\t\r" and y else y for y in cells])
     return held.getvalue()
 
 

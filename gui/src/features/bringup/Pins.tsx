@@ -33,6 +33,12 @@ export function Pins({ source, controllers }: { source: FieldSource; controllers
           { key: 'careful', label: 'Careful', cell: (r) => (r.reserved ? <span className="bring-careful">{r.reserved}<span className="dim"> ({r.reserved_from}{r.cite?.page ? `, page ${r.cite.page}` : ''})</span></span> : '') },
         ]}
       />
+      {chip.left.length > 0 && (
+        <section aria-label="Left out of the files">
+          <h3>Left out of the files</h3>
+          <ul className="bring-missing">{chip.left.map((x) => <li key={x.number}>Pin {x.number} ({x.name.replace(/~\{([^}]*)\}/g, '$1')}), <button type="button" className="link" onClick={() => selectNet(x.net)}>{x.net}</button>: {x.why}</li>)}</ul>
+        </section>
+      )}
     </div>
   )
 }

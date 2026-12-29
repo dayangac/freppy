@@ -22,6 +22,13 @@ _OUT_VOLTS = re.compile(r"(\d)V(\d{1,2})_?(?:OUT)?")
 _FIXED = re.compile(
     r"(?:[-_ ]|(?<=[A-Z]))(\d{1,2}\.\d{1,2}|\d{1,2}V\d{0,2}|\d{1,2}\.\d)(?=V?(?:$|[^0-9]))"
 )
+# A net named after a supply that only watches or switches it.
+_SIGNAL = re.compile(
+    r"(?:^|[_\-\s.])(?:V?FB\d?|FEEDBACK|EN|ENABLE|PG|PGOOD|PWRGD|MON|DIV|ADC\d*|V?SENSE?\d?|SNS|ADJ|COMP|FAULT|OK|INT|LED)(?:$|[_\-\s.])",
+    re.IGNORECASE,
+)
+_FEEDBACK = {"FB", "VFB", "ADJ", "VADJ", "FEEDBACK", "VSENSE", "SET", "ISET", "VSET"}
+_NEGATIVE = re.compile(r"337|\b79[LM]?\d\d|negative", re.IGNORECASE)
 _TVS = re.compile(r"TVS|zener|ESD|_Z|LED", re.IGNORECASE)
 _AC = re.compile(
     r"^(?:AC\d?|AC_?[LN]|MAINS.*|LINE|NEUTRAL|LIVE|230V.*|115V.*|110V.*|120VAC.*|L_IN|N_IN)$",
@@ -75,6 +82,8 @@ class Rail:
     volts: float | None = None
     why: str = ""
     datasheet: bool = False
+    # Why no voltage is given although a regulator makes this supply.
+    doubt: str = ""
     ground: str | None = None
     feeds: list[Feed] = field(default_factory=list)
     path: list[Link | Feed] = field(default_factory=list)
@@ -97,8 +106,14 @@ class Wiring:
     def ac(self, net: str | None) -> bool:
         return bool(net) and bool(_AC.match(names.leaf(net)))
 
+    def is_signal(self, net: str) -> bool:
+        """3V3_FB and 5V_EN are named after a supply and are none, unless a chip runs from them."""
+        return bool(_SIGNAL.search(names.leaf(net))) and not any(
+            self._takes(p, pin) for p, pin in self.c.on(net)
+        )
+
     def named_volts(self, net: str) -> float | None:
-        if names.is_auto(net) or self.low(net):
+        if names.is_auto(net) or self.low(net) or self.is_signal(net):
             return None
         if (known := self.c.volts(net)) is not None:
             return known
@@ -187,35 +202,73 @@ class Wiring:
                 found.append(Feed(part.ref, source, net, volts, why, linear))
         return found
 
+    def _held_to(self, part: Part, pin: Pin, net: str) -> str | None:
+        """What the reference of a feedback pin is measured against: "ground", "output" or None."""
+        others = [p for p in part.pins if p is not pin and not p.no_connect]
+        if _NEGATIVE.search(f"{part.mpn or ''} {part.value} {part.lib_id or ''}"):
+            return None
+        grounded = any(
+            names.is_ground_pin(self.c.pin_name(part, p)) and self.low(self.c.net(part, p))
+            for p in others
+        )
+        kind = self.c.pin_tokens(part, pin)
+        if grounded and kind & {"FB", "VFB", "FEEDBACK", "VSENSE"}:
+            return "ground"
+        # Input, output and ADJ are all there is, so nothing else can hold the reference.
+        plain = all(self.c.net(part, p) == net or self.c.pin_tokens(part, p) & IN for p in others)
+        return "output" if plain and kind & {"ADJ", "VADJ"} else None
+
     def _set_volts(self, part: Part, net: str) -> tuple[float | None, str]:
         from ...checks.rules.power import reference
 
         sheet = self.c.facts.get(part.ref)
         for pin in part.pins:
-            if not self.c.pin_tokens(part, pin) & {"FB", "VFB", "ADJ", "FEEDBACK"}:
+            if not self.c.pin_tokens(part, pin) & _FEEDBACK:
                 continue
-            legs = self.c.neighbours(self.c.net(part, pin) or "", "R")
+            own = self.c.net(part, pin)
+            legs = self.c.neighbours(own or "", "R")
             top = [p for p, far in legs if far == net]
             bottom = [p for p, far in legs if self.low(far)]
             known = reference(sheet) if sheet else None
-            if len(top) == 1 and len(bottom) == 1 and known:
-                high, low = (values.resistance(p[0].value) for p in (top, bottom))
-                if high is not None and low:
-                    page = known[1].cite.page if known[1].cite else None
-                    says = f"datasheet page {page}" if page else "datasheet"
-                    return known[0] * (1 + high / low), (
-                        f"{top[0].ref} and {bottom[0].ref} divide it down to the {known[0]:g} V "
-                        f"reference of {part.ref} ({says})"
-                    )
+            if len(legs) != 2 or len(top) != 1 or len(bottom) != 1 or not known or known[0] <= 0:
+                return None, ""
+            high, low = (values.resistance(p[0].value) for p in (top, bottom))
+            if not high or not low:
+                return None, ""
+            page = known[1].cite.page if known[1].cite else None
+            says = f"datasheet page {page}" if page else "datasheet"
+            pair, held = f"{top[0].ref} and {bottom[0].ref}", self._held_to(part, pin, net)
+            if held == "ground":
+                return known[0] * (1 + high / low), (
+                    f"{pair} divide it down to the {known[0]:g} V reference of {part.ref} ({says})"
+                )
+            if held == "output":
+                out = next(p.name for p in part.pins if self.c.net(part, p) == net)
+                return known[0] * (1 + low / high), (
+                    f"{pair} add to the {known[0]:g} V reference between {out} and {pin.name} "
+                    f"of {part.ref} ({says})"
+                )
+            return None, (
+                f"{pair} set it, but it is not certain whether the reference of {part.ref} is "
+                "measured against ground or against the output."
+            )
+        made = {
+            self.c.net(part, p) for p in part.pins if self.c.pin_tokens(part, p) & (OUT | SWITCH)
+        }
+        if len(made - {None}) > 1:
             return None, ""
         for text in (part.mpn, part.value, (part.lib_id or "").rpartition(":")[2]):
-            if text and (match := _78XX.search(text.upper())):
+            # What stands after a space, such as 20V 500mA, is a rating.
+            text = (text or "").strip().split(" ")[0]
+            if match := _78XX.search(text.upper()):
                 return float(match[1]), f"{text} is a fixed {int(match[1])} V regulator"
-            if text and (match := _FIXED.search(text.upper())):
-                number = match[1]
-                volts = float(number.replace("V", ".").rstrip(".") if "V" in number else number)
-                if 0.5 <= volts <= 60:
-                    return volts, f"the part number {text} of {part.ref} says {volts:g} V"
+            found = {
+                float(n.replace("V", ".").rstrip(".") if "V" in n else n)
+                for n in _FIXED.findall(text.upper())
+            }
+            several = re.search(r"\d/\d|ADJ", text.upper())
+            if len(found) == 1 and not several and 0.5 <= (volts := found.pop()) <= 60:
+                return volts, f"the part number {text} of {part.ref} says {volts:g} V"
         return None, ""
 
     def _takes(self, part: Part, pin: Pin) -> bool:
@@ -239,7 +292,9 @@ class Wiring:
             conns = self.c.on(net)
             if self.low(net) or self.ac(net) or not conns:
                 continue
-            named = names.supply(net)[0] or self.named_volts(net) is not None
+            named = not self.is_signal(net) and (
+                names.supply(net)[0] or self.named_volts(net) is not None
+            )
             if named or net in made or any(self._takes(p, pin) for p, pin in conns):
                 found[net] = Rail(net)
         for rail in found.values():
@@ -317,6 +372,7 @@ class Wiring:
                 rail.volts, rail.why = feed.volts, feed.reason
                 rail.datasheet = "reference" in feed.reason
                 return
+        rail.doubt = next((f.reason for f in rail.feeds if f.reason), "")
         for part, pin in self.c.on(rail.net):
             if pin.etype == "power_out" and (m := _OUT_VOLTS.fullmatch(pin.name.upper())):
                 rail.volts = float(f"{m[1]}.{m[2]}")
