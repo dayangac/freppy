@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import tempfile
 import time
 from collections.abc import AsyncIterator
@@ -18,6 +19,7 @@ from ..diff.kept import digest_of, kept_findings
 from ..diff.model import FindingChanges
 from ..diff.sources import Loaded, compare_findings, load_file
 from ..diff.words import change_line, headline
+from ..workers.rules import FILE
 from .files import Stamp, copy_to, last_saved, stamp, watched_files
 
 if TYPE_CHECKING:
@@ -48,6 +50,8 @@ class WatchState(BaseModel):
     changes: list[str] = []
     findings: FindingChanges = FindingChanges()
     problem: str | None = None
+    # The design is not under this name any more; it is still looked for.
+    gone: bool = False
 
 
 class _NotReady(Exception):
@@ -105,7 +109,7 @@ class Watch:
 
     async def _follow(self) -> None:
         source = await asyncio.to_thread(self._source)
-        files = await asyncio.to_thread(watched_files, source)
+        files = await asyncio.to_thread(self._files, source)
         seen = None
         while True:
             now = await asyncio.to_thread(stamp, files)
@@ -116,13 +120,21 @@ class Watch:
             self._tell(status="checking")
             try:
                 now |= await self._check_when_ready(source)
-                self._tell(status="watching", problem=None)
+                self._tell(status="watching", problem=None, gone=False)
             except Exception as exc:  # noqa: BLE001
-                self._tell(status="watching", problem=str(exc) or type(exc).__name__)
-            files = await asyncio.to_thread(watched_files, source)
+                gone = not await asyncio.to_thread(source.exists)
+                self._tell(status="watching", problem=str(exc) or type(exc).__name__, gone=gone)
+            files = await asyncio.to_thread(self._files, source)
             fresh = await asyncio.to_thread(stamp, files)
             # A save during the check differs from the copy that was checked.
             seen = {path: now.get(path, fresh[path]) for path in files}
+
+    @property
+    def _limits(self) -> Path:
+        return self.engine.root / FILE
+
+    def _files(self, source: Path) -> list[Path]:
+        return [*watched_files(source), self._limits]
 
     def _source(self) -> Path:
         from ...ingest.kicad_files import locate
@@ -155,7 +167,8 @@ class Watch:
                 if time.monotonic() > until:
                     raise ValueError(str(exc)) from None
                 await asyncio.sleep(AGAIN)
-        done, saved = time.time(), last_saved(taken)
+        limits = await asyncio.to_thread(stamp, [self._limits])
+        done, saved = time.time(), last_saved(taken | limits)
         if news is not None:
             seconds = round(done - saved, 2) if self.state.checks else None
             news |= {"checks": self.state.checks + 1, "seconds": seconds}
@@ -169,7 +182,7 @@ class Watch:
             if why:
                 raise _NotReady(why)
             now = load_file(self.engine, copy, source.name)
-            digest = digest_of(now)
+            digest = digest_of(self.engine, now)
             if self._before and digest and digest == self._before[2]:
                 return taken, None
             findings, missing = kept_findings(self.engine, now)
@@ -197,23 +210,55 @@ class Watches:
         self.known: dict[str, Watch] = {}
 
     def get(self, design_path: str) -> Watch | None:
-        return self.known.get(self._key(design_path))
+        found = self._found(design_path)
+        with contextlib.suppress(ValueError):
+            if watch := found.get(self._key(design_path)):
+                return watch
+        return next(iter(found.values()), None)
+
+    def named(self, text: str) -> str | None:
+        """The one watched design that these words of a user fit, also if it is gone."""
+        wanted = text.strip().strip("/").lower()
+        names = [w.state.design_path for w in self.known.values()]
+        exact = [n for n in names if n == text]
+        near = [n for n in names if wanted in (Path(n.lower()).stem, *Path(n.lower()).parts)]
+        hits = exact or [n for n in names if n.lower() == wanted] or near
+        return hits[0] if len(set(hits)) == 1 else None
 
     def _key(self, design_path: str) -> str:
         return str(self.engine.resolve_design(design_path))
+
+    def _found(self, design_path: str) -> dict[str, Watch]:
+        """What was started under this name; the file itself may be gone or be another one now."""
+        name = os.path.normpath(self.engine.root / design_path)
+        found = {
+            key: watch
+            for key, watch in self.known.items()
+            if name in (key, os.path.normpath(self.engine.root / watch.state.design_path))
+        }
+        if found:
+            return found
+        key = self._key(design_path)
+        return {key: self.known[key]} if key in self.known else {}
 
     def start(self, design_path: str) -> Watch:
         key = self._key(design_path)
         if (known := self.known.get(key)) and known.active:
             return known
         if sum(w.active for w in self.known.values()) >= MOST:
-            raise Conflict(f"freppy watches {MOST} designs already; switch one off first")
+            names = ", ".join(
+                w.state.design_path + " (gone)" * w.state.gone
+                for w in self.known.values()
+                if w.active
+            )
+            raise Conflict(f"freppy watches {MOST} designs already; switch one off first: {names}")
         watch = self.known[key] = Watch(self.engine, Path(key), design_path)
         watch.start()
         return watch
 
     async def stop(self, design_path: str) -> None:
-        if watch := self.known.pop(self._key(design_path), None):
+        for key, watch in self._found(design_path).items():
+            self.known.pop(key, None)
             await watch.stop()
 
 

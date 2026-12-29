@@ -50,6 +50,11 @@ def router(engine: Engine) -> APIRouter:
     api = APIRouter()
     known = watches(engine)
 
+    @api.get("")
+    async def listing() -> list[WatchState]:
+        """Every design that is watched, also one that is gone."""
+        return [w.state for w in known.known.values() if w.active]
+
     @api.get("/state")
     async def state(design_path: str) -> WatchState:
         watch = known.get(design_path)

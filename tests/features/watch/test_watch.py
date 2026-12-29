@@ -198,3 +198,99 @@ async def test_the_chat_can_switch_it_on_and_off(engine, tmp_path):
     assert watches(engine).get("b.kicad_pcb").active
     await run_action(agent, "watch_design", on=False)
     assert watches(engine).get("b.kicad_pcb") is None
+
+
+async def test_a_design_that_is_gone_can_be_switched_off(engine, tmp_path):
+    known = watches(engine)
+    for i in range(4):
+        (tmp_path / f"p{i}").mkdir()
+        (tmp_path / f"p{i}/p.kicad_pcb").write_text(PCB.format(x=i))
+        known.start(f"p{i}/p.kicad_pcb")
+    (tmp_path / "p0").rename(tmp_path / "q")
+    (tmp_path / "p1/p.kicad_pcb").unlink()
+    transport = httpx.ASGITransport(app=create_app(engine))
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
+        for i in (0, 1):
+            where = {"design_path": f"p{i}/p.kicad_pcb"}
+            state = await until(known.get(where["design_path"]), lambda s: s.gone)
+            assert "not there" in state.problem
+            seen = (await client.get("/api/x/watch/state", params=where)).json()
+            assert (seen["gone"], seen["status"]) == (True, "watching")
+        listed = (await client.get("/api/x/watch")).json()
+        assert [(s["design_path"], s["gone"]) for s in listed] == [
+            ("p0/p.kicad_pcb", True), ("p1/p.kicad_pcb", True),
+            ("p2/p.kicad_pcb", False), ("p3/p.kicad_pcb", False),
+        ]  # fmt: skip
+        body = {"design_path": "q/p.kicad_pcb", "on": True}
+        full = await client.post("/api/x/watch/switch", json=body)
+        assert full.status_code == 409
+        assert "p0/p.kicad_pcb (gone)" in full.json()["detail"]
+        off = {"design_path": "./p0/p.kicad_pcb", "on": False}
+        assert (await client.post("/api/x/watch/switch", json=off)).json()["status"] == "stopped"
+        assert (await client.post("/api/x/watch/switch", json=body)).status_code == 200
+        lost = await client.get("/api/x/watch/state", params={"design_path": "p0/p.kicad_pcb"})
+        assert lost.status_code == 400
+    for name in ("q/p.kicad_pcb", *(f"p{i}/p.kicad_pcb" for i in (1, 2, 3))):
+        await known.stop(name)
+    assert known.known == {}
+
+
+async def test_a_design_that_comes_back_is_watched_again(engine, tmp_path):
+    board = tmp_path / "b.kicad_pcb"
+    board.write_text(PCB.format(x=5))
+    watch = Watch(engine, board, "b")
+    watch.start()
+    await until(watch, lambda s: s.checks == 1)
+    board.unlink()
+    await until(watch, lambda s: s.gone)
+    board.write_text(PCB.format(x=9))
+    state = await until(watch, lambda s: s.checks == 2 and s.status == "watching")
+    assert (state.gone, state.problem) == (False, None)
+    await watch.stop()
+
+
+async def test_a_link_that_points_elsewhere_now_stops_what_it_started(engine, tmp_path):
+    for name in ("one", "two"):
+        (tmp_path / f"{name}.kicad_pcb").write_text(PCB.format(x=5))
+    link = tmp_path / "now.kicad_pcb"
+    link.symlink_to(tmp_path / "one.kicad_pcb")
+    known = watches(engine)
+    known.start("now.kicad_pcb")
+    link.unlink()
+    link.symlink_to(tmp_path / "two.kicad_pcb")
+    await known.stop("now.kicad_pcb")
+    assert known.known == {}
+
+
+async def test_the_chat_can_switch_off_a_design_that_is_gone(engine, tmp_path):
+    board = tmp_path / "b.kicad_pcb"
+    board.write_text(PCB.format(x=5))
+    watches(engine).start("b.kicad_pcb")
+    board.unlink()
+
+    def none(name):
+        raise ValueError(f"there is no design {name}")
+
+    agent = SimpleNamespace(engine=engine, activate=none, find_design=none)
+    done = await run_action(agent, "watch_design", on=False, design="b.kicad_pcb")
+    assert done.summary == "No longer watching b.kicad_pcb"
+    assert watches(engine).known == {}
+
+
+async def test_new_limits_of_the_project_are_checked_at_once(tmp_path):
+    def native(path):
+        return [finding("always")]
+
+    engine = Engine(tmp_path, Modules(native_checks=native))
+    board = tmp_path / "b.kicad_pcb"
+    track = '(segment (start 1 9) (end 9 9) (width 0.2) (layer "F.Cu") (net "A")) (gr_rect'
+    board.write_text(PCB.format(x=5).replace("(gr_rect", track))
+    os.utime(board, (1, 1))
+    watch = Watch(engine, board, "b")
+    watch.start()
+    await until(watch, lambda s: s.checks == 1)
+    (tmp_path / "freppy.toml").write_text("[limits]\nmin_track = 0.5\n")
+    state = await until(watch, lambda s: s.checks == 2)
+    assert {f.rule for f in state.findings.new} == {"house.track"}
+    assert state.seconds < 5
+    await watch.stop()

@@ -19,13 +19,17 @@ class WatchDesign(Args):
 async def watch_design(agent: Agent, args: WatchDesign) -> Outcome:
     from .watcher import watches
 
+    known = watches(agent.engine)
+    if not args.on and (name := args.design and known.named(args.design)):
+        await known.stop(name)
+        return Outcome(f"No longer watching {name}", {"stopped": name})
     path = agent.find_design(args.design) if args.design else agent.active_design()
     agent.activate(path)
     target = [Target(tab="x-watch", design_path=path)]
     if args.on:
-        watches(agent.engine).start(path)
+        known.start(path)
         return Outcome(f"Watching {path}", {"watching": path}, target)
-    await watches(agent.engine).stop(path)
+    await known.stop(path)
     return Outcome(f"No longer watching {path}", {"stopped": path}, target)
 
 
