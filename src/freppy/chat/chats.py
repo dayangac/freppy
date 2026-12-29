@@ -64,7 +64,7 @@ class Chats:
         if not math.isfinite(config.max_cost_usd) or config.max_cost_usd < 0:
             raise ValueError("max_cost_usd must be zero or more")
         check_model(config.model)
-        self.engine.modules.get_machine(config.machine)
+        self.engine.builds.check_shape(config)
 
     def _design(self, design_path: str | None) -> str | None:
         if design_path is None:

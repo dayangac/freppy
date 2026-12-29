@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..engine import Conflict, NotFound
-from ..models import Target
+from ..features import feature_actions
+from ..models import Layers, Target
 from . import describe
 
 if TYPE_CHECKING:
@@ -56,12 +57,37 @@ class BuildAgain(Args):
     change: str = Field(
         min_length=3,
         max_length=MAX_CHANGE,
-        description="only what must change; code adds the old description. The builder needs "
-        "numbers: for 'smaller' without one, take about 20% off each side of board_size in the "
-        "state, and tell the user the size you chose",
+        description="only what must change in the circuit, with numbers; code adds the old "
+        "description and keeps edge and layers",
     )
     build: str | None = Field(None, description="build id; default is the last build of this chat")
     layouts: int = Field(1, ge=1, le=200, description="more than 1 tries that many, keeps the best")
+
+
+class Relayout(Args):
+    smaller: bool = Field(
+        False, description="true for 'smaller' without a size: code picks the size, so give none"
+    )
+    shape: Literal["fit", "rect", "circle", "polygon"] | None = Field(
+        None, description="fit hugs the parts; leave out what the user did not ask to change"
+    )
+    width: float | None = Field(
+        None, gt=0, le=1000,
+        description="mm; the diameter of a circle. Only if the user gave a size, code picks one "
+        "otherwise",
+    )  # fmt: skip
+    height: float | None = Field(None, gt=0, le=1000, description="mm")
+    corner: float | None = Field(
+        None, ge=0, le=100, description="corner radius in mm; 3 for 'round corners' without a size"
+    )
+    margin: float | None = Field(None, ge=0, le=100, description="mm between parts and edge")
+    points: list[tuple[float, float]] | None = Field(
+        None, min_length=3, max_length=500, description="corners of a polygon in mm, as [x, y]"
+    )
+    layers: Layers | None = Field(None, description="copper layers; 1 for 'single layer'")
+    machine: str | None = Field(None, description="another machine, if the user named one")
+    build: str | None = Field(None, description="build id; default is the last build of this chat")
+    layouts: int | None = Field(None, ge=1, le=200, description="how many to try")
 
 
 Source = Literal["check", "build"]
@@ -108,6 +134,7 @@ class Action:
     about: str
     run: Callable[[Agent, Any], Awaitable[Outcome]]
     job: bool = False
+    free: bool = False
 
 
 def problems(error: ValidationError) -> str:
@@ -153,6 +180,10 @@ async def build_board(agent: Agent, args: BuildBoard) -> Outcome:
 async def build_again(agent: Agent, args: BuildAgain) -> Outcome:
     description, changes = agent.plan(args.build)
     return await agent.build(description, [*changes, args.change], args.layouts, args.build)
+
+
+async def relayout(agent: Agent, args: Relayout) -> Outcome:
+    return await agent.relayout(args)
 
 
 def _match(query: str, names: list[str], what: str) -> str:
@@ -272,14 +303,25 @@ ACTIONS: dict[str, Action] = {
     ),
     "build_again": Action(
         BuildAgain,
-        "Build a board again with a change. Only when the user asked for the change.",
+        "Build a board again with a change to its circuit. Takes minutes and money. Only when the "
+        "user asked for the change. For size, edge, corners and layers use relayout.",
         build_again,
         job=True,
+    ),
+    "relayout": Action(
+        Relayout,
+        "Lay out the same circuit again with another size, edge, corners, layer count or machine. "
+        "Costs nothing. Only when the user asked for the change.",
+        relayout,
+        job=True,
+        free=True,
     ),
     "find": Action(Find, "Look up a finding, part, net or layout and get its data.", find),
     "show": Action(Show, "Show something in the side panel.", show),
     "stop_job": Action(NoArgs, "Stop the check or build that is running.", stop_job),
 }
+
+ACTIONS |= feature_actions(ACTIONS)
 
 EXPECTED = (ActionError, NotFound, Conflict, ValueError, OSError)
 

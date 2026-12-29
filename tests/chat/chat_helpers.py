@@ -48,7 +48,7 @@ class Desk:
         world, build = self.world.modules(), self.author.modules()
         made = Modules(
             **world._overrides
-            | {k: build._overrides[k] for k in ("build", "write_kicad_pcb")}
+            | {k: build._overrides[k] for k in ("build", "relayout", "with_layers", "write_kicad_pcb")}
             | {
                 "make_worker": lambda config: self,
                 "find_designs": lambda root: [

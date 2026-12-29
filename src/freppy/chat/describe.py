@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..engine.findings import UNRESOLVED, faults, unresolved
+from ..engine.findings import RANK, UNRESOLVED, faults, unresolved
 from ..engine.report import counts, step
 from ..models import (
     Build,
@@ -10,6 +10,7 @@ from ..models import (
     Design,
     Finding,
     FindingStatus,
+    Outline,
     Part,
     PartFacts,
     Pin,
@@ -23,6 +24,11 @@ MAX_FINDINGS = 20
 MAX_NODES = 30
 MAX_PINS = 80
 MAX_TEXT = 600
+UNDRIVEN = "erc_power_pin_not_driven"
+UNDRIVEN_MEANS = (
+    "KiCad sees no source for this supply. Often only a PWR_FLAG mark is missing in the schematic, "
+    "so this does not prove a fault on the board."
+)
 UNPROVEN = (
     "Nobody has proven that this circuit does what you described. Check it before you order it."
 )
@@ -89,6 +95,8 @@ def finding_line(group: list[Finding]) -> dict[str, Any]:
         "refs": sorted({loc.ref for loc in f.locations if loc.ref})[:8],
         "found_by": f.origin,
     }
+    if f.rule == UNDRIVEN:
+        line["meaning"] = UNDRIVEN_MEANS
     return line | ({"times": len(group)} if len(group) > 1 else {})
 
 
@@ -182,6 +190,7 @@ def fresh_check(run: Run) -> dict[str, Any]:
     """A result to announce: only what an answer should hold, so that it stays short."""
     left = [g for g in faults(run.findings) if g[0].status in UNRESOLVED]
     left = [g for g in left if g[0].severity != Severity.info]
+    left.sort(key=lambda g: (-RANK[g[0].severity], g[0].rule == UNDRIVEN))
     others = [g[0].severity for g in left[TOP_FINDINGS:]]
     data = check_brief(run) | {
         "outcome": clip(check_outcome(run, coverage=False)),
@@ -375,6 +384,13 @@ def build_outcome(build: Build) -> str:
     return clip(f"{word}{tail}: {why}", 400)
 
 
+def outline_line(outline: Outline | None) -> Any:
+    if outline is None:
+        return "as described"
+    line = outline.model_dump(exclude_none=True, exclude={"points"})
+    return line | ({"corners": len(outline.points)} if outline.points else {})
+
+
 def build_brief(build: Build, notes: dict[str, Any], board: Design | None) -> dict[str, Any]:
     best = next((c for c in build.candidates if c.id == build.best), None)
     data = {
@@ -385,6 +401,8 @@ def build_brief(build: Build, notes: dict[str, Any], board: Design | None) -> di
         "kicad_drc": build.kicad,
         "best_layout": layout_line(best, build) if best else None,
         "machine": build.config.machine,
+        "outline_asked": outline_line(build.config.outline),
+        "layers_asked": build.config.layers or "as described",
         "cost_usd": round(build.usage.cost_usd, 2),
         **{k: v for k, v in notes.items() if v},
     }

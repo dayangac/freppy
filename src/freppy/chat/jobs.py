@@ -42,6 +42,7 @@ class Job:
     item_id: str
     cap: float
     before: Usage
+    free: bool = False
     started: float = field(default_factory=time.monotonic)
     text: str = ""
     targets: list[Target] = field(default_factory=list)
@@ -90,7 +91,7 @@ class Job:
             return True
         if kind == "requirements":
             names = ("assumptions", "questions", "impossible")
-            self.notes = {k: clip(data.get(k), 300) for k in names}
+            self.notes |= {k: clip(data.get(k), 300) for k in names}
             return False
         if kind == "candidate":
             self.tried += 1

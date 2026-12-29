@@ -10,8 +10,10 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from ..engine import Conflict, Engine, NotFound
 from ..engine.inputs import design_files, hash_files
+from ..engine.outlines import reshape, smaller
 from ..interfaces import WorkerError
 from ..models import (
+    Build,
     BuildConfig,
     ChatAction,
     ChatItem,
@@ -24,7 +26,7 @@ from ..models import (
     Usage,
 )
 from . import describe, prompts
-from .actions import ACTIONS, EXPECTED, ActionError, Outcome, Show, guide, problems
+from .actions import ACTIONS, EXPECTED, ActionError, Outcome, Relayout, Show, guide, problems
 from .jobs import Job
 from .session import Session, add, clean, spent, title_from
 from .store import Plan
@@ -39,6 +41,8 @@ RESERVE = 0.1
 MAX_RESERVE_USD = 0.25
 SAYS_UNPROVEN = re.compile(r"\b(not|nobody has|never) (been )?proven\b", re.IGNORECASE)
 FINISHED = {RunStatus.passed, RunStatus.failed}
+SIZES = {"width", "height", "points"}
+EDGE = SIZES | {"shape", "corner", "margin"}
 DRAWN_TABS = {"board", "frep", "circuit"}
 BUILD_TABS = DRAWN_TABS | {"layouts", "steps"}
 
@@ -293,7 +297,12 @@ class Agent:
                 "waits_for_approval_of": job.approval[0] if job.approval else None,
             }  # fmt: skip
         state["talking_about"] = self.focus()
-        state["machine_for_builds"] = self.chat.config.machine
+        config = self.chat.config
+        state["machine_for_builds"] = config.machine
+        if config.outline:
+            state["outline_for_new_builds"] = describe.outline_line(config.outline)
+        if config.layers:
+            state["layers_for_new_builds"] = config.layers
         state["money_left_usd"] = round(self.left(), 2)
         state["steps_left"] = MAX_STEPS - self._steps + 1
         return state
@@ -373,7 +382,7 @@ class Agent:
                 return refused("a job is still running; only one can run at a time")
             if self._jobs >= MAX_JOBS:
                 return refused(f"only {MAX_JOBS} jobs can start for one message")
-            if self._budget_for_job() < MIN_JOB_USD:
+            if not action.free and self._budget_for_job() < MIN_JOB_USD:
                 return refused(f"only ${self.left():.2f} are left, too little to start a job")
             try:
                 consent = await self._consent(name, given)
@@ -418,7 +427,7 @@ class Agent:
         """A second look that sees the user's words but no state, reports or design text."""
         if name == "check_design":
             args = {"design": self.chat.design_path} | args
-        if name == "build_again":
+        if name in ("build_again", "relayout"):
             args = {"old_description": self.plan(args.get("build"))[0]} | args
         prompt = prompts.consent_prompt(self.chat, name, args)
         return await self._ask_model(prompt, Consent, prompts.CONSENT, "chat.consent")
@@ -493,25 +502,85 @@ class Agent:
     ) -> Outcome:
         cap, builds, config = self._budget_for_job(), self.engine.builds, self.chat.config
         spec = join_plan(description, changes)
+        plans, plan = self.session.state.plans, Plan(description=description, changes=changes)
+        if changes and (known := plans.get(self.base_build(old).id)):
+            plan.outline, plan.layers = known.outline, known.layers
+            plan.machine = known.machine
         options = BuildConfig(
-            machine=config.machine, candidates=layouts, model=config.model, max_cost_usd=cap
-        )
-        build = self._unfinished_build(spec) or builds.create(spec, options)
+            machine=plan.machine or config.machine,
+            outline=plan.outline or config.outline, layers=plan.layers or config.layers,
+            candidates=layouts, model=config.model, max_cost_usd=cap,
+        )  # fmt: skip
+        build = self._unfinished_build(spec, options) or builds.create(spec, options)
         options.max_cost_usd = build.usage.cost_usd + cap
         after = len(builds.events(build.id))
         builds.start(build.id, options)
         state = self.session.state
-        state.plans[build.id] = Plan(description=description, changes=changes)
+        state.plans[build.id] = plan
         state.focus = "build"
         return await self._launch(Job("build", build.id, self._item.id, cap, build.usage), after)
 
-    def _unfinished_build(self, spec: str):
+    async def relayout(self, args: Relayout) -> Outcome:
+        builds, old = self.engine.builds, self.base_build(args.build)
+        asked, board = builds.edge(old.id), await asyncio.to_thread(builds.shape, old.id)
+        edge = args.model_dump(include=EDGE, exclude_none=True)
+        if args.smaller:
+            if edge.keys() & SIZES:
+                raise ActionError("give a size or smaller, not both")
+            outline = smaller(asked, board, fitted=self._was_fitted(old))
+            outline = reshape(outline, board, **edge) or outline
+        else:
+            outline = reshape(asked, board, **edge)
+        if not (outline or args.layers or args.machine or args.layouts):
+            raise ActionError("say what to change: smaller, shape, size, corner, layers or machine")
+        new = builds.relayout(old.id, outline=outline, layers=args.layers, machine=args.machine,
+                              candidates=args.layouts)  # fmt: skip
+        builds.start(new.id)
+        state = self.session.state
+        known = state.plans.get(old.id, Plan(description=old.spec))
+        notes = {k: v for k, v in known.notes.items() if k not in ("board_size", "size_before")}
+        design = builds.design(old.id, old.best) if old.best else None
+        if before := describe.size(design) if design else None:
+            notes["size_before"] = before
+        chosen = {"outline": outline, "layers": args.layers, "machine": args.machine}
+        chosen = {name: value for name, value in chosen.items() if value is not None}
+        state.plans[new.id] = known.model_copy(update={"notes": notes} | chosen)
+        state.focus = "build"
+        job = Job("build", new.id, self._item.id, 0, new.usage, notes=notes, free=True)
+        return await self._launch(job, 0)
+
+    def base_build(self, build_id: str | None) -> Build:
+        """The build to change; a new layout that did not fit gives way to the one before it."""
+        build = self.need_build(build_id)
+        while build_id is None and build.parent and not build.best:
+            try:
+                build = self.engine.builds.get(build.parent)
+            except NotFound:
+                break
+        return build
+
+    def _was_fitted(self, build: Build) -> bool:
+        while build.parent:
+            try:
+                build = self.engine.builds.get(build.parent, full=False)
+            except NotFound:
+                return False
+            edge = self.engine.builds.edge(build.id)
+            if edge and edge.shape == "fit":
+                return True
+        return False
+
+    def _unfinished_build(self, spec: str, options: BuildConfig):
         builds = self.engine.builds
         for build_id in reversed(self.chat.build_ids):
             with contextlib.suppress(NotFound, ValueError):
                 build = builds.get(build_id, full=False)
                 ended = build.status == RunStatus.cancelled or builds.interrupted(build_id)
-                if build.spec == spec and ended:
+                same = all(
+                    getattr(build.config, name) == getattr(options, name)
+                    for name in ("machine", "outline", "layers")
+                )
+                if build.spec == spec and same and ended and build.parent is None:
                     return build
         return None
 
@@ -625,6 +694,8 @@ class Agent:
         else:
             board = None
             job.targets = describe.build_targets(found)
+            if job.free:
+                self._notices.append("The new layout cost nothing.")
             if found.best:
                 self._notices.append(describe.UNPROVEN)
                 with contextlib.suppress(*EXPECTED):

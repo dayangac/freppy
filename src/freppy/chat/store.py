@@ -8,7 +8,7 @@ from pydantic import BaseModel, ValidationError
 
 from ..engine import Conflict, NotFound
 from ..engine.store import RUN_ID, RunStore, write_atomic
-from ..models import Chat, ChatEvent, Usage
+from ..models import Chat, ChatEvent, Layers, Outline, Usage
 
 
 class Plan(BaseModel):
@@ -17,6 +17,10 @@ class Plan(BaseModel):
     description: str
     changes: list[str] = []
     notes: dict[str, Any] = {}
+    # What a new layout changed; a later build of the circuit keeps it.
+    outline: Outline | None = None
+    layers: Layers | None = None
+    machine: str | None = None
 
 
 class ChatState(BaseModel):

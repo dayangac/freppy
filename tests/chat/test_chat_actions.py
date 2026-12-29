@@ -7,7 +7,7 @@ from engine_helpers import World, claim, connect
 
 from freppy.chat import describe
 from freppy.chat.agent import join_plan
-from freppy.models import Location, Run, RunConfig, RunStatus
+from freppy.models import Location, Run, RunConfig, RunStatus, Severity
 
 CHECK = ("check_design", {"design": "tiny"})
 BUILD = ("build_board", {"description": "a blinky with one LED"})
@@ -65,8 +65,8 @@ async def test_build_and_build_again(desk):
     d = desk(
         step("", BUILD),
         step("A 20 mm board."),
-        step("", ("build_again", {"change": "make it smaller", "layouts": 5})),
-        step("Smaller."),
+        step("", ("build_again", {"change": "add a second LED", "layouts": 5})),
+        step("Two."),
         step("", ("build_again", {"change": "use a red LED"})),
         step("Red."),
     )
@@ -78,12 +78,12 @@ async def test_build_and_build_again(desk):
     data = last_result(d)["data"]
     assert data["kicad_drc"] == "accepted"
     assert data["board"]["parts_list"]
-    chat = await d.say("make it smaller", chat)
+    chat = await d.say("add a second LED", chat)
     chat = await d.say("red LED", chat)
     specs = [c[0] for c in d.author.calls]
     assert specs[0] == "a blinky with one LED"
-    assert specs[1].startswith(specs[0]) and "1. make it smaller" in specs[1]
-    assert "1. make it smaller\n2. use a red LED" in specs[2]
+    assert specs[1].startswith(specs[0]) and "1. add a second LED" in specs[1]
+    assert "1. add a second LED\n2. use a red LED" in specs[2]
     assert [c[2] for c in d.author.calls] == [1, 5, 1]
     assert {d.engine.builds.get(b).config.machine for b in chat.build_ids} == {"jlcpcb-2layer"}
 
@@ -421,6 +421,20 @@ def test_unchecked_parts_stay_out_of_a_fresh_result():
     assert "2 parts were not checked" in describe.check_outcome(run)
     run.status = RunStatus.error
     assert describe.fresh_check(run)["status"].startswith("broke off")
+
+
+def test_an_unmarked_supply_is_no_proof_of_a_broken_board():
+    def native(rule, ref):
+        return claim(ref, title=rule).model_copy(update={"origin": "native", "rule": rule,
+                     "severity": Severity.error, "locations": [Location(ref=ref)]})  # fmt: skip
+
+    findings = [native("erc_power_pin_not_driven", "U1"), native("erc_power_pin_not_driven", "M1"),
+                native("drc_shorting_items", "R7")]  # fmt: skip
+    run = Run(id="r", design_path="x", config=RunConfig(), created=0, status=RunStatus.failed,
+              findings=findings)  # fmt: skip
+    worst = describe.fresh_check(run)["worst_findings"]
+    assert worst[0]["refs"] == ["R7"] and "meaning" not in worst[0]
+    assert all("PWR_FLAG" in line["meaning"] for line in worst[1:])
 
 
 async def test_the_warning_about_the_circuit_comes_once(desk):
