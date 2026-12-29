@@ -5,10 +5,13 @@ import math
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
+from functools import lru_cache
 
+from ...author.symbols import SymbolError, load_symbol
 from ...checks import names, values
+from ...checks.functions import _sources
 from ...models import Design, Part, PartFacts, Pin
-from ..bringup.signals import Role, is_controller, role_of, word
+from ..bringup.signals import Role, _other_bus, is_controller, net_word, role_of, word
 from ..bringup.wiring import Feed, Wiring
 from .model import Entry, Fit, Pair, Plug, Reason, Thing, Tried, Variant
 from .place import NEAR, Grid, grid_of, holes_of, moved, numbered
@@ -30,8 +33,18 @@ OTHER = {
     "MISO": "MOSI",
     "SWDIO": "SWCLK",
     "SWCLK": "SWDIO",
+    "CTS": "RTS",
+    "RTS": "CTS",
+    "D+": "D-",
+    "D-": "D+",
+    "CANH": "CANL",
+    "CANL": "CANH",
 }
-OTHER_FLOW = {"CTS": "RTS", "RTS": "CTS"}
+# Names that people give from either side of a cable, and which way the pin with that name works.
+_SENDS = {"TX", "RTS"}
+_READS = {"RX", "CTS"}
+_DATA_OUT = re.compile(r"(?:S?D_?(?:OUT|O)|SO)\d?")
+_DATA_IN = re.compile(r"(?:S?D_?(?:IN|I)|SI)\d?")
 # A supply within this share of the stated value counts as the same.
 MARGIN = 0.1
 # The supply pins that set the level of the other pins, and those that only feed a regulator or a clock.
@@ -92,6 +105,38 @@ class Reach:
     clash: str = ""
     doubt: str = ""
     note: str = ""
+
+
+@lru_cache(maxsize=512)
+def _symbol(lib_id: str | None, mpn: str | None, value: str) -> dict[str, list[str]]:
+    """The functions that KiCad's symbol of this chip lists, by the name of the port."""
+    part = Part(ref="U", lib_id=lib_id, mpn=mpn, value=value, pins=[])
+    for source in _sources(part):
+        try:
+            pins = load_symbol(source).pins
+        except (SymbolError, OSError):
+            continue
+        found = {}
+        for pin in pins:
+            first, *more = pin.name.split("/")
+            found[first.upper()] = more
+        if any(found.values()):
+            return found
+    return {}
+
+
+def listed(part: Part, pin: Pin) -> list[str]:
+    name = pin.name.split("/")[0].upper()
+    if not re.fullmatch(r"P[A-K]\d{1,2}", name):
+        return []
+    return _symbol(part.lib_id, part.mpn, part.value).get(name, [])
+
+
+def _data(name: str | None) -> str | None:
+    """ "out" for DOUT and SDO, "in" for DIN and SDI, also as one word of a longer name."""
+    words = re.split(r"[^A-Z0-9]+", (name or "").upper())
+    ways = {w for x in words for w, p in (("out", _DATA_OUT), ("in", _DATA_IN)) if p.fullmatch(x)}
+    return ways.pop() if len(ways) == 1 else None
 
 
 class Bench:
@@ -398,22 +443,41 @@ class Bench:
                     found.add(part.ref)
         return sorted(found)
 
+    def functions(self, part: Part, pin: Pin) -> set[str]:
+        """What a pin can do, by its name, the data sheet and the symbol."""
+        fact = self.c.pin_fact(part, pin)
+        given = self.c.functions(part).pins.get(pin.number) or listed(part, pin)
+        every = [*given, *(fact.alternates if fact else []), *self.c.pin_tokens(part, pin)]
+        return {
+            k for t in every if (k := word(re.split(r"[_/]", t.upper())[-1]) or word(t.upper()))
+        }
+
     def offers(self, net: str, role: str) -> bool | None:
         """Whether the chips on a net can do this job; False if one can only do the opposite one."""
         found = set()
         for part, pin in self.chips(net):
-            fact = self.c.pin_fact(part, pin)
-            every = [
-                *(self.c.functions(part).pins.get(pin.number) or []),
-                *(fact.alternates if fact else []),
-                *self.c.pin_tokens(part, pin),
-            ]
-            can = {k for t in every if (k := word(re.split(r"[_/]", t.upper())[-1]) or word(t))}
+            can = self.functions(part, pin)
             if role in can and OTHER.get(role) not in can:
                 found.add(True)
             elif OTHER.get(role) in can and role not in can:
                 found.add(False)
         return False if False in found else True if True in found else None
+
+    def way(self, part: Part, pin: Pin, pair: set[str]) -> str | None:
+        """Whether a chip pin sends or reads: "out", "in", or None if that is not known or a choice.
+
+        `pair` holds the two functions that count, such as TX and RX.
+        """
+        drawn = {"output": "out", "input": "in"}.get(self.c.direction(part, pin) or "")
+        found = self.functions(part, pin) & pair
+        if len(found) > 1:
+            return None
+        said = {"out" if found & _SENDS else "in"} if found else set()
+        if not found and pair == {"TX", "RX"}:
+            said = {x for t in self.c.pin_tokens(part, pin) if (x := _data(t))}
+        if drawn and not is_controller(self.c, part):
+            said.add(drawn)
+        return said.pop() if len(said) == 1 else None
 
 
 class Held:
@@ -848,14 +912,13 @@ class Held:
         elif kind is None:
             # Any free pin of a controller does these jobs, and any free pin of a host.
             if mine in {"CS", "TRIG", "ECHO"} and controlled or (host and not controlled):
-                self.proof["job"] = where
                 if mine in {"TRIG", "ECHO"}:
-                    self.once(
-                        "The names do not say which pin is TRIG and which is ECHO. The firmware has to use them this way.",
-                        t,
-                        here.rsplit(" ", 1)[-1],
-                        net,
+                    say(
+                        "open",
+                        f"Nothing says that {net} on {here} is {mine}. Compare it with the firmware.",
                     )
+                    return
+                self.proof["job"] = where
                 return
             can = self.b.offers(net, mine)
             if can:
@@ -865,7 +928,7 @@ class Held:
             else:
                 say("open", f"Nothing says that {net} on {here} is {mine}.")
         elif kind == mine:
-            self.named(t, net, role, mine, controlled, here, its, say)
+            self.named(t, net, role, mine, here, its, say)
         elif FAMILY.get(kind) == family:
             say("bad", f"{its} is {t.name}, but {here} is {net}, the {kind} line ({role.why}).")  # type: ignore[union-attr]
         elif kind in FAMILY and not host:
@@ -883,14 +946,13 @@ class Held:
         net: str,
         role: Role | None,
         mine: str,
-        controlled: bool,
         here: str,
         its: str,
         say,
     ) -> None:
         """The right name on a net. The chip pin may still say something else."""
         self.proof["job"] = f"{mine} by {role.why}"  # type: ignore[union-attr]
-        if role.sure or (mine in {"CS", "TRIG", "ECHO"} and controlled):  # type: ignore[union-attr]
+        if role.sure:  # type: ignore[union-attr]
             return
         can = self.b.offers(net, mine)
         if can is False:
@@ -923,6 +985,8 @@ class Held:
                 self.proof["job"] = _pin(chips)
             else:
                 say("open", f"Nothing says that {net} on {here} is a reset.")
+        elif (mine := _data(t.name)) and (_data(net_leaf(net)) or not controlled):
+            self.direction(t, net, mine, {"TX", "RX"}, chips, here, its, say)
         elif t.needed and kind in FAMILY:
             say(
                 "open",
@@ -939,39 +1003,58 @@ class Held:
     def serial(
         self, t: Thing, net: str, role: Role | None, chips, here: str, its: str, say, host: bool
     ) -> None:
-        kind = role.kind if role else None
-        if t.role not in {"TX", "RX"}:
-            if kind == t.role:
-                say("bad", f"{its} and {net} both have the name {t.role}. The two must cross.")
-            elif kind != OTHER_FLOW.get(t.role):
+        kind = net_word(net) or (role.kind if role else None)
+        controlled = any(is_controller(self.b.c, p) for p, _ in chips)
+        if t.role == "DTR":
+            if kind != "DTR":
                 say("note", f"Nothing says that {net} on {here} is meant for {t.name}.")
             self.proof["job"] = f"{_pin(chips)}, not needed for the data"
-            return
-        ask = "sends" if t.role == "TX" else "receives"
-        controlled = any(is_controller(self.b.c, p) for p, _ in chips)
-        if kind not in {"TX", "RX"}:
-            can = self.b.offers(net, OTHER[t.role])
-            if kind in FAMILY:
-                say("open", f"{its} {ask}, but {net} on {here} is {kind}.")
-            elif can is False:
-                say("bad", f"{its} {ask}, and {_pin(chips)} on {net} can only do the same.")
-            elif can or (host and not controlled):
-                self.proof["job"] = _pin(chips)
-            else:
-                say("open", f"Nothing says whether {net} on {here} sends or receives.")
-            return
-        if not role.sure and not controlled:  # type: ignore[union-attr]
-            say("open", f"{its} {ask}. From which side {net} got its name is not known.")
-        elif kind == t.role:
-            both = "send" if kind == "TX" else "receive"
+        elif kind in FAMILY and FAMILY[kind] != "serial":
+            say("open", f"{its} is {t.name}, but {net} on {here} is {kind}.")
+        elif _other_bus(self.b.c, net, chips):
+            say("open", f"{its} is a serial line, but {net} on {here} belongs to another bus.")
+        elif (
+            host
+            and not controlled
+            and kind is None
+            and not any(self.b.way(p, q, {t.role, OTHER[t.role]}) for p, q in chips)
+        ):
+            self.proof["job"] = _pin(chips)
+        else:
+            mine = "out" if t.role in _SENDS else "in"
+            self.direction(t, net, mine, {t.role, OTHER[t.role]}, chips, here, its, say)
+
+    def direction(
+        self, t: Thing, net: str, mine: str, pair: set[str], chips, here: str, its: str, say
+    ) -> None:
+        """One side sends and the other one reads. Only the chip pins say which; the name of a net does not."""
+        must = "TX must meet RX" if t.role in {"TX", "RX"} else "an output must meet an input"
+        ways = [(self.b.way(p, q, pair), p, q) for p, q in chips]
+        out = [f"{p.ref} pin {q.number} ({q.name})" for way, p, q in ways if way == "out"]
+        reads = [f"{p.ref} pin {q.number} ({q.name})" for way, p, q in ways if way == "in"]
+        unknown = [p.ref for way, p, _ in ways if way is None]
+        if mine == "out" and out:
             say(
                 "bad",
-                f"{its} {ask}, and so does {net} on {here} ({role.why}). Both {both}: TX must meet RX.",
-            )  # type: ignore[union-attr]
+                f"{its} sends, and so does {out[0]} on {net}. Both send: {must}.",
+            )
+        elif mine == "in" and out:
+            self.proof["job"] = f"reads from {out[0]}"
+        elif unknown:
+            named = net_word(net) in _SENDS | _READS or _data(net_leaf(net))
+            who = (
+                f"The name {net_leaf(net)} does not say who sends."
+                if named
+                else f"Nothing says whether {net} on {here} sends or receives."
+            )
+            say("open", f"{who} Compare it with the pin table of {unknown[0]}.")
+        elif mine == "in":
+            say(
+                "bad",
+                f"{its} receives, and so does {reads[0]} on {net}. Both receive: {must}.",
+            )
         else:
-            self.proof["job"] = f"{t.role} meets {kind}"
-            if not role.sure:  # type: ignore[union-attr]
-                say("note", f"Only the name of the net {net} says that {here} is {kind}.")
+            self.proof["job"] = f"sends to {reads[0]}"
 
     def levels(self, t: Thing, net: str, here: str, its: str, say) -> None:
         """Both directions: what the thing gives to the chips, and what the board gives to the thing."""
@@ -1083,6 +1166,10 @@ class Held:
             if top and low:
                 return low / (top + low), between
         return 1.0, between
+
+
+def net_leaf(net: str) -> str:
+    return net if names.is_auto(net) else names.leaf(net)
 
 
 def _same(a: float, b: float) -> bool:

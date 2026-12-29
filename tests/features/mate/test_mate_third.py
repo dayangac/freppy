@@ -185,7 +185,8 @@ def test_a_raspberry_pi_hole_off_its_place():
     assert "mounting holes" in texts(bare, "note")
 
 
-def test_the_answer_promises_nothing():
+def test_the_answer_promises_nothing(monkeypatch):
+    monkeypatch.setattr("freppy.features.mate.compare.listed", lambda *_: [])
     found = ask(QWIIC, "qwiic", "qwiic")
     assert found.headline == "No fault found."
     lines = report(found).splitlines()

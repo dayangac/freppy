@@ -127,6 +127,7 @@ def test_a_ground_that_the_chip_does_not_share(ground):
 
 
 def test_a_job_known_only_from_the_net_name_is_said(monkeypatch):
+    monkeypatch.setattr("freppy.features.mate.compare.listed", lambda *_: [])
     monkeypatch.setitem(mate_board.SIGNALS, "PB6", "SDA")
     monkeypatch.setitem(mate_board.SIGNALS, "PB7", "SCL")
     found = ask(QWIIC, "qwiic", "qwiic", chips=rest())

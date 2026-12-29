@@ -7,6 +7,8 @@ SIGNALS = {
     "PA5": "SCK", "PA6": "MISO", "PA7": "MOSI", "PA4": "CS", "PA8": "PWM1", "PA9": "TRIG", "PA10": "ECHO",
     "PF2": "NRST",
 }  # fmt: skip
+# What the KiCad symbol lists for the two serial pins.
+LISTED = {"PA2": ["USART2_TX", "TIM2_CH3"], "PA3": ["USART2_RX", "TIM2_CH4"]}
 HEADER = "Connector_PinHeader_2.54mm:PinHeader"
 JST_SH = "Connector_JST:JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal"
 
@@ -54,7 +56,13 @@ def rest(vcc="+3V3"):
         Pin(number="1", name="VDD", net=vcc, etype="power_in"),
         Pin(number="2", name="GND", net="GND", etype="power_in"),
         *(
-            Pin(number=str(i + 3), name=k, net=v, etype="bidirectional")
+            Pin(
+                number=str(i + 3),
+                name=k,
+                net=v,
+                etype="bidirectional",
+                alternates=LISTED.get(k, []),
+            )
             for i, (k, v) in enumerate(SIGNALS.items())
         ),
     ]
