@@ -225,3 +225,8 @@ def test_a_check_that_kicad_renamed_is_not_a_change(tmp_path):
     assert old == rules("new", {"hole_to_hole": "error"})
     both = {"hole_near_hole": "ignore", "hole_to_hole": "error"}
     assert rules("both", both)["severity hole_to_hole"] == "error"
+
+
+def test_a_very_short_piece_is_not_called_zero():
+    found = changes([*BASE, track("A", 0, 0, 0.014, 0)])
+    assert [c.lines for c in found] == [["less than 0.1 mm of track added"]]

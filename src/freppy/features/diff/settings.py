@@ -36,6 +36,32 @@ _IGNORED = {
     "footprint_filters_mismatch", "footprint_type_mismatch", "missing_courtyard",
     "npth_inside_courtyard", "pth_inside_courtyard",
 }  # fmt: skip
+_CIRCUIT_WARNINGS = {
+    "endpoint_off_grid", "footprint_link_issues", "global_label_dangling", "label_multiple_wires",
+    "lib_symbol_issues", "lib_symbol_mismatch", "missing_bidi_pin", "missing_input_pin",
+    "missing_unit", "multiple_net_names", "net_not_bus_member", "no_connect_connected",
+    "no_connect_dangling", "pin_to_pin", "same_local_global_label", "similar_label_and_power",
+    "similar_labels", "similar_power", "unconnected_wire_endpoint",
+}  # fmt: skip
+_CIRCUIT_IGNORED = {"footprint_filter", "four_way_junction", "single_global_label"}
+_PIN_TYPES = (
+    "input", "output", "bidirectional", "tri-state", "passive", "free", "unspecified",
+    "power input", "power output", "open collector", "open emitter", "unconnected",
+)  # fmt: skip
+_PIN_ROWS = (
+    "000000100002",
+    "020100102222",
+    "000000101012",
+    "010000112112",
+    "000000100002",
+    "000000000002",
+    "111110111112",
+    "000100100002",
+    "021200102222",
+    "020100102002",
+    "021100102002",
+    "222222222222",
+)
 _MASK = {
     "pad_to_mask_clearance": "0", "solder_mask_min_width": "0", "pad_to_paste_clearance": "0",
     "pad_to_paste_clearance_ratio": "0", "allow_soldermask_bridges_in_footprints": "no",
@@ -62,6 +88,7 @@ class Settings:
     # Value and footprint as the board file has them; the schematic may say otherwise.
     placed: dict[str, tuple[str, str]] = field(default_factory=dict)
     zones: list[ZoneSettings] = field(default_factory=list)
+    custom: list[tuple[str, list]] = field(default_factory=list)
 
 
 def _show(value: Any) -> str:
@@ -82,6 +109,25 @@ def _list(value: Any) -> list:
     return value if isinstance(value, list) else []
 
 
+def _pins(given: Any) -> dict[str, str]:
+    """What KiCad says of each pair of pin types that meet on a net."""
+    rows = [_list(r) for r in _list(given)]
+    out = {}
+    for i, a in enumerate(_PIN_TYPES):
+        for j, b in enumerate(_PIN_TYPES[i:], i):
+            usual = int(_PIN_ROWS[i][j])
+            found = [
+                rows[x][y] if x < len(rows) and y < len(rows[x]) else usual
+                for x, y in ((i, j), (j, i))
+            ]
+            values = [v if v in (0, 1, 2) else 0 for v in found]
+            out[f"pins {a} with {b}"] = ("ok", "warning", "error")[min(values)]
+    return out
+
+
+PIN_MAP = _pins(None)
+
+
 def _project(path: Path) -> dict[str, str]:
     if path.stat().st_size > MAX_RULE_FILE:
         raise ValueError(f"{path.name} is too large")
@@ -93,7 +139,9 @@ def _project(path: Path) -> dict[str, str]:
     if (older := checks.pop("hole_near_hole", None)) is not None:
         checks.setdefault("hole_to_hole", older)
     out |= {f"severity {k}": _show(v) for k, v in checks.items()}
-    erc = _dict(_dict(found.get("erc")).get("rule_severities"))
+    circuit = _dict(found.get("erc"))
+    out |= _pins(circuit.get("pin_map"))
+    erc = _dict(circuit.get("rule_severities"))
     out |= {f"circuit severity {k}": _show(v) for k, v in erc.items()}
     nets = _dict(found.get("net_settings"))
     classes = {c.get("name"): c for c in _list(nets.get("classes")) if isinstance(c, dict)}
@@ -112,12 +160,15 @@ def _project(path: Path) -> dict[str, str]:
         )
     for entry in _list(nets.get("netclass_patterns")):
         entry = _dict(entry)
-        out[f"class of nets like {entry.get('pattern')}"] = _show(entry.get("netclass"))
-    for entry in _list(design.get("drc_exclusions")):
-        # Newer files keep the comment beside the entry.
-        out[
-            f"hidden DRC message {_show(entry[0] if isinstance(entry, list) and entry else entry)}"
-        ] = "hidden"
+        key = f"class of nets like {entry.get('pattern')}"
+        name = _show(entry.get("netclass"))
+        out[key] = f"{out[key]}, {name}" if key in out else name
+    hidden = (("DRC", design.get("drc_exclusions")), ("ERC", circuit.get("erc_exclusions")))
+    for kind, entries in hidden:
+        for entry in _list(entries):
+            # Newer files keep the comment beside the entry.
+            message = entry[0] if isinstance(entry, list) and entry else entry
+            out[f"hidden {kind} message {str(message)[:2000]}"] = "hidden"
     return out
 
 
@@ -125,16 +176,23 @@ def default_severity(name: str) -> str:
     return "warning" if name in _WARNINGS else "ignore" if name in _IGNORED else "error"
 
 
-def _custom_rules(path: Path) -> dict[str, str]:
+def circuit_severity(name: str) -> str:
+    if name in _CIRCUIT_WARNINGS:
+        return "warning"
+    return "ignore" if name in _CIRCUIT_IGNORED else "error"
+
+
+def _custom_rules(path: Path, out: Settings) -> None:
     if path.stat().st_size > MAX_RULE_FILE:
         raise ValueError(f"{path.name} is too large")
     text = path.read_text(encoding="utf-8", errors="replace")
     tree = parse(f"(rules {text}\n)")
-    out = {}
+    seen: set[str] = set()
     for item in children(tree, "rule"):
         name = next((v for v in item[1:] if isinstance(v, str)), "?")
-        out[f"custom rule {name}"] = _flat(item[2:])
-    return out
+        name = _unique(name, seen)
+        out.custom.append((name, item[2:]))
+        out.rules[f"custom rule {name}"] = _flat(item[2:])
 
 
 def _flat(node: Any) -> str:
@@ -230,7 +288,7 @@ def read_settings(source: Path | None) -> tuple[Settings, list[str]]:
     readers = (
         (".kicad_pcb", lambda p: _board(parse(p.read_text("utf-8", errors="replace")), out)),
         (".kicad_pro", lambda p: out.rules.update(_project(p))),
-        (".kicad_dru", lambda p: out.rules.update(_custom_rules(p))),
+        (".kicad_dru", lambda p: _custom_rules(p, out)),
     )
     for suffix, read in readers:
         path = source.with_suffix(suffix)

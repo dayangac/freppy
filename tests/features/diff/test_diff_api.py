@@ -1,14 +1,17 @@
 import asyncio
 import json
 import subprocess
+from types import SimpleNamespace
 
 import httpx
 import pytest
 from typer.testing import CliRunner
 
+from freppy.chat.actions import ACTIONS
 from freppy.engine import Engine
 from freppy.engine.modules import Modules
 from freppy.features.diff import kept
+from freppy.features.diff.command import parse_sides
 from freppy.models import Finding
 from freppy.server import create_app
 
@@ -18,6 +21,11 @@ PCB = (
     '(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "A"))) '
     '(gr_rect (start 0 0) (end 30 20) (layer "Edge.Cuts")))'
 )
+
+
+async def run_action(agent, name, **args):
+    action = ACTIONS[name]
+    return await action.run(agent, action.args(**args))
 
 
 def finding(name):
@@ -120,3 +128,24 @@ def test_the_command(work, modules, monkeypatch):
     assert done.exit_code == 0, done.output
     done = run(cli.app, ["diff", "--exit-code", "nowhere", "b.kicad_pcb", *where])
     assert done.exit_code == 2
+
+
+def agent_for(engine):
+    seen = []
+    return SimpleNamespace(
+        engine=engine, seen=seen, activate=seen.append,
+        active_design=lambda: "b.kicad_pcb", find_design=lambda name: name,
+    )  # fmt: skip
+
+
+async def test_the_chat_says_what_changed_since_the_last_commit(work, modules):
+    agent = agent_for(Engine(work, modules))
+    done = await run_action(agent, "compare_versions")
+    assert done.data["changes"] == ["R1: moved 4 mm"]
+    assert [len(done.data[k]) for k in ("new_findings", "gone_findings")] == [1, 1]
+    assert (done.targets[0].tab, agent.seen) == ("x-diff", ["b.kicad_pcb"])
+
+
+def test_a_build_needs_the_name_of_a_layout(work, modules):
+    with pytest.raises(ValueError, match="LAYOUT"):
+        parse_sides(Engine(work, modules), "build:x", "build:y")

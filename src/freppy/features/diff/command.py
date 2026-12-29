@@ -42,6 +42,8 @@ def _side(engine: Engine, text: str) -> Side | None:
     if job := _JOB.fullmatch(text):
         if job[1] == "run":
             return Side(run_id=job[2], version=job[3] or "original")
+        if not job[3]:
+            raise ValueError(f"name a layout too, as in {text}:LAYOUT")
         return Side(build_id=job[2], candidate_id=job[3])
     revision, colon, path = text.partition(":")
     return Side(design_path=path, revision=revision) if colon and revision and path else None

@@ -143,7 +143,12 @@ def _spot(loc: Location) -> tuple:
 
 
 def _shape(f: Finding) -> tuple:
-    return f.rule, tuple(sorted({tuple(x or "" for x in _spot(loc)) for loc in f.locations}))
+    # Without a place, only the title tells two findings of a rule apart.
+    return (
+        f.rule,
+        "" if f.locations else f.title,
+        tuple(sorted({tuple(x or "" for x in _spot(loc)) for loc in f.locations})),
+    )
 
 
 def _points(f: Finding) -> list[tuple[float, float]]:

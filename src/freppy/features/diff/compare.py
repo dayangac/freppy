@@ -37,7 +37,8 @@ def mm(value: float) -> str:
 
 
 def _long(tracks: Iterable[Track]) -> str:
-    return f"{shapes.length_of(tracks):.1f} mm"
+    length = shapes.length_of(tracks)
+    return f"{length:.1f} mm" if length >= 0.1 else "less than 0.1 mm"
 
 
 class _Comparer:
