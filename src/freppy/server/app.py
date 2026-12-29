@@ -12,21 +12,25 @@ from fastapi import FastAPI, Header, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from .. import __version__
 from ..chat import Chats
 from ..engine import TERMINAL, Conflict, Engine, NotFound
 from ..engine.fills import without_fills
 from ..engine.jobs import Jobs
+from ..engine.outlines import Impossible
 from ..engine.uploads import MAX_FORM_FILES, MAX_UPLOAD_BYTES
+from ..features import feature_router
 from ..models import (
     Build,
     BuildConfig,
     Design,
     Event,
     Finding,
+    Layers,
     Machine,
+    Outline,
     PartFacts,
     Run,
     RunConfig,
@@ -52,6 +56,13 @@ class CreateRun(Body):
 class CreateBuild(Body):
     spec: str
     config: BuildConfig | None = None
+
+
+class Relayout(Body):
+    outline: Outline | None = None
+    layers: Layers | None = None
+    machine: str | None = None
+    candidates: int | None = Field(None, ge=1, le=10_000)
 
 
 class Approval(Body):
@@ -200,6 +211,7 @@ def create_app(
 
     app.add_exception_handler(NotFound, lambda request, exc: _error(404, str(exc)))
     app.add_exception_handler(Conflict, lambda request, exc: _error(409, str(exc)))
+    app.add_exception_handler(Impossible, lambda request, exc: _error(422, str(exc)))
     app.add_exception_handler(ValueError, lambda request, exc: _error(400, str(exc)))
 
     @app.exception_handler(RequestValidationError)
@@ -325,6 +337,11 @@ def create_app(
     async def resume_build(build_id: str) -> Build:
         return engine.builds.start(build_id)
 
+    @app.post("/api/builds/{build_id}/relayout")
+    async def relayout_build(build_id: str, body: Relayout) -> Build:
+        given = {name: getattr(body, name) for name in body.model_fields_set}
+        return engine.builds.start(engine.builds.relayout(build_id, **given).id)
+
     @app.get("/api/builds/{build_id}/events")
     async def build_events(
         build_id: str, after: int = 0, last_event_id: str | None = Header(None)
@@ -334,6 +351,7 @@ def create_app(
     app.include_router(chat_router(chats, _with_pings))
     app.include_router(design_router(engine))
     app.include_router(field_router(engine))
+    app.include_router(feature_router(engine))
 
     @app.get("/api/bench")
     def bench() -> Any:

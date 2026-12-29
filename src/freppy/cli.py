@@ -17,7 +17,9 @@ from .chat.terminal import chat
 from .engine import Conflict, Engine, NotFound
 from .engine.builds import Builder
 from .engine.findings import UNRESOLVED, faults
+from .engine.outlines import parse_outline, reshape
 from .engine.report import ask, counts, doubt, headline, offer, step
+from .features import feature_commands
 from .models import (
     Build,
     BuildConfig,
@@ -302,9 +304,33 @@ ModelName = Annotated[str | None, typer.Option(help="Model name.")]
 AsJson = Annotated[bool, typer.Option("--json", help="Print the finished build as JSON.")]
 
 
-def author(spec: str, workspace: Path, as_json: bool, **options) -> typer.Exit:
+Edge = Annotated[
+    str | None,
+    typer.Option(
+        "--outline",
+        metavar="EDGE",
+        help="Board edge in mm: fit, 40x30, circle:40, or a file with one corner per line. "
+        "It wins over the description.",
+    ),
+]
+Corner = Annotated[float | None, typer.Option(help="Corner radius in mm.")]
+Margin = Annotated[float | None, typer.Option(help="Space between parts and edge in mm.")]
+LayerCount = Annotated[
+    int | None, typer.Option("--layers", metavar="1|2|4", help="Copper layers of the board.")
+]
+
+
+def edge(outline: str | None, corner: float | None, margin: float | None) -> dict:
+    return (parse_outline(outline) if outline else {}) | {"corner": corner, "margin": margin}
+
+
+def author(
+    spec: str, workspace: Path, as_json: bool, *, outline: str | None, corner: float | None,
+    margin: float | None, **options,
+) -> typer.Exit:  # fmt: skip
     builds = make_engine(workspace).builds
     try:
+        options["outline"] = reshape(None, None, **edge(outline, corner, margin))
         config = BuildConfig(**{k: v for k, v in options.items() if v is not None})
         build = builds.create(spec, config)
     except (ValueError, OSError) as exc:
@@ -319,6 +345,10 @@ def build(
     seed: Seed = 0,
     model: ModelName = None,
     max_cost: MaxCost = None,
+    outline: Edge = None,
+    corner: Corner = None,
+    margin: Margin = None,
+    layers: LayerCount = None,
     as_json: AsJson = False,
     workspace: Workspace = Path(),
 ) -> None:
@@ -327,8 +357,9 @@ def build(
     Exit code: 0 a legal board that KiCad DRC accepts; 1 no such board; 2 error or incomplete.
     """
     raise author(
-        spec, workspace, as_json, machine=machine, seed=seed, model=model, max_cost_usd=max_cost
-    )
+        spec, workspace, as_json, machine=machine, seed=seed, model=model, max_cost_usd=max_cost,
+        outline=outline, corner=corner, margin=margin, layers=layers,
+    )  # fmt: skip
 
 
 @app.command()
@@ -341,14 +372,50 @@ def maxx(
     seed: Seed = 0,
     model: ModelName = None,
     max_cost: MaxCost = None,
+    outline: Edge = None,
+    corner: Corner = None,
+    margin: Margin = None,
+    layers: LayerCount = None,
     as_json: AsJson = False,
     workspace: Workspace = Path(),
 ) -> None:
     """Make many boards from a description and keep the best. Exit codes are those of build."""
     raise author(
         spec, workspace, as_json, machine=machine, seed=seed, model=model, max_cost_usd=max_cost,
-        candidates=candidates,
+        candidates=candidates, outline=outline, corner=corner, margin=margin, layers=layers,
     )  # fmt: skip
+
+
+@app.command()
+def relayout(
+    build_id: Annotated[str, typer.Argument(metavar="BUILD", help="The build to lay out again.")],
+    outline: Edge = None,
+    corner: Corner = None,
+    margin: Margin = None,
+    layers: LayerCount = None,
+    machine: Annotated[str | None, typer.Option(help="Another machine or fab profile.")] = None,
+    candidates: Annotated[
+        int | None, typer.Option("--candidates", "-n", min=1, max=10_000, help="Boards to try.")
+    ] = None,
+    as_json: AsJson = False,
+    workspace: Workspace = Path(),
+) -> None:
+    """Lay out the circuit of a build again with another edge, layer count or machine.
+
+    It makes a new build, calls no model and costs nothing. What you leave out stays as it was.
+    Exit codes are those of build.
+    """
+    builds = make_engine(workspace).builds
+    try:
+        changed = reshape(
+            builds.edge(build_id), builds.shape(build_id), **edge(outline, corner, margin)
+        )
+        new = builds.relayout(
+            build_id, outline=changed, layers=layers, machine=machine, candidates=candidates
+        )
+    except (NotFound, Conflict, ValueError, OSError) as exc:
+        raise fail(exc) from None
+    raise execute_build(builds, new, as_json)
 
 
 def find_build(engine: Engine, job_id: str) -> Build | None:
@@ -498,3 +565,6 @@ def demo(
             typer.echo(engine.report(run.id))
             raise code
         serve(engine, port, browser, on_start=lambda: engine.start(run.id))
+
+
+feature_commands(app)

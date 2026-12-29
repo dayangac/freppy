@@ -14,6 +14,7 @@ from typer.testing import CliRunner
 
 from freppy import cli
 from freppy.engine import Engine
+from freppy.models import Outline
 from freppy.server import create_app
 
 
@@ -67,6 +68,60 @@ def test_cli_builds(tmp_path, monkeypatch, author, command, count):
     assert (again.exit_code, len(author.calls)) == (0, 2)
     author.rejects = {"c1", "c2"}
     assert CliRunner().invoke(cli.app, [*command, "a blinky"]).exit_code == 1
+
+
+async def test_relayout_over_http(tmp_path, author):
+    engine = Engine(tmp_path, author.modules())
+    app = create_app(engine, dist=tmp_path / "dist")
+    knot = {"shape": "polygon", "points": [[0, 0], [9, 9], [9, 0], [0, 9]]}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://127.0.0.1:8000") as http:
+        body = {"spec": "a blinky", "config": {"layers": 1, "candidates": 3}}
+        old = (await http.post("/api/builds", json=body)).json()
+        url = f"/api/builds/{old['id']}/relayout"
+        await engine.builds.wait(old["id"])
+        circle = {"shape": "circle", "width": 40}
+        made = await http.post(url, json={"outline": circle, "layers": None})
+        assert made.status_code == 200, made.text
+        new = made.json()
+        assert (new["parent"], new["config"]["layers"], new["config"]["candidates"]) == (old["id"], 1, 3)
+        done = await engine.builds.wait(new["id"])
+        assert (done.status, done.usage.cost_usd) == ("passed", 0)
+        for bad in ({"layers": 4}, {"layers": 3}, {"outline": knot}, {"outline": {"shape": "rect"}},
+                    {"candidates": 0}, {"seed": 1}):  # fmt: skip
+            assert (await http.post(url, json=bad)).status_code == 422, bad
+        for bad in ({"layers": 4}, {"outline": knot}):
+            made = await http.post("/api/builds", json={"spec": "x", "config": bad})
+            assert made.status_code == 422
+            assert (await http.post("/api/chats", json={"config": bad})).status_code == 422
+        assert (await http.post("/api/builds/nope/relayout", json={})).status_code == 404
+        author.plan = None
+        old = (await http.post("/api/builds", json={"spec": "x"})).json()
+        await engine.builds.wait(old["id"])
+        gone = await http.post(f"/api/builds/{old['id']}/relayout", json={"layers": 1})
+        assert gone.status_code == 409
+
+
+def test_cli_edge_and_layers(tmp_path, monkeypatch, author):
+    monkeypatch.setattr(cli, "make_engine", lambda root: Engine(tmp_path, author.modules()))
+
+    def run(*args):
+        return CliRunner().invoke(cli.app, list(args))
+
+    done = run("build", "a blinky", "--outline", "40x30", "--corner", "2", "--layers", "1")
+    assert done.exit_code == 0, done.output
+    rect = Outline(shape="rect", width=40, height=30, corner=2)
+    assert author.shapes == [(rect, 1)]
+    [build] = Engine(tmp_path, author.modules()).builds.listing()
+    done = run("relayout", build.id, "--corner", "3")
+    assert done.exit_code == 0, done.output
+    assert "$0.00 spent" in done.output
+    assert author.relaid[-1][2:4] == (rect.model_copy(update={"corner": 3}), 1)
+    assert run("relayout", build.id, "--outline", "circle:40", "-n", "4").exit_code == 0
+    assert author.relaid[-1][2:] == (Outline(shape="circle", width=40, corner=2), 1, 4)
+    for bad in (["--layers", "3"], ["--layers", "4"], ["--outline", "round"]):
+        assert run("relayout", build.id, *bad).exit_code == 2
+        assert run("build", "a blinky", *bad).exit_code == 2
+    assert run("relayout", "nope").exit_code == 2
 
 
 async def test_stop_over_http(tmp_path, author):
