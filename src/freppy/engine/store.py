@@ -66,6 +66,9 @@ class State(BaseModel):
     decisions: dict[str, bool] = {}
     proposals: dict[str, Any] = {}
     facts_notes: list[str] = []
+    unchecked: list[str] = []
+    early_checks: list[Any] = []
+    stop: str = ""
 
 
 class RunStore:

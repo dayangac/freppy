@@ -208,8 +208,8 @@ async def test_native_noise_is_collapsed_and_info_not_counted(bench):
     text = engine.report(run.id)
     assert text.count("No lib 'fab'") == 1
     assert "(x8)" in text
-    assert "Unresolved: 2 error, 1 warning (notes, not counted: 1)" in text
-    assert text.index("EN floats") < text.index("Power pin not driven") < text.index("Unresolved")
+    assert "Faults: 2 errors and 1 warning unresolved (notes, not counted: 1)" in text
+    assert text.index("EN floats") < text.index("Power pin not driven") < text.index("- Faults:")
     assert len(run.findings) == 13
     assert not [f for f in unresolved(run.findings) if f.severity == "info"]
 
@@ -217,7 +217,7 @@ async def test_native_noise_is_collapsed_and_info_not_counted(bench):
 async def test_unchecked_claim_is_not_confirmed(bench):
     vague = claim().model_copy(update={"detail": "unverified"})
     _, run = await bench.run(World(design=design(en="VCC"), claims=[vague]), repair=False)
-    assert (run.status, run.stages["verify"]) == ("error", "error")
+    assert (run.status, run.stages["verify"]) == ("failed", "error")
 
 
 async def test_unchecked_reply_does_not_prove_a_repair(bench):

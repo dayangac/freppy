@@ -16,9 +16,10 @@ from ..models import (
     Run,
     RunStatus,
     StageName,
+    StageResult,
 )
 from .budget import BudgetWorker
-from .findings import dismissal_key, faults
+from .findings import dismissal_key, faults, standing
 from .modules import Modules
 from .store import RunStore, State
 
@@ -78,16 +79,23 @@ class Context:
     def log(self, message: str) -> None:
         self.emit(EventType.log, {"message": message})
 
-    def put(self, finding: Finding) -> Finding:
-        """Add or replace a finding by id and announce it if it differs from what was known."""
-        if dismissal_key(finding) in self.state.dismissals:
+    def put(self, finding: Finding, by: StageName | None = None) -> Finding:
+        """Add or replace a finding by id and announce it if it differs from what was known.
+
+        The effect is credited to `by`, or else to the stage that is running.
+        """
+        if settled := dismissal_key(finding) in self.state.dismissals:
             finding = finding.model_copy(update={"status": FindingStatus.dismissed})
         for i, old in enumerate(self.run.findings):
             if old.id == finding.id:
                 self.run.findings[i] = finding
+                # What the user dismissed is no stage's work.
+                if standing(old) != standing(finding) and not settled:
+                    self._credit(by, "changed", finding.id)
                 break
         else:
             self.run.findings.append(finding)
+            self._credit(by, "added", finding.id)
             # Grouping all findings on every new one is slow, so it waits for the next event.
             if not finding.is_gap:
                 self.run.faults.append([finding.id])
@@ -95,6 +103,12 @@ class Context:
             self.previous[finding.id] = finding.model_copy(deep=True)
             self.emit(EventType.finding, {"finding": finding.model_dump(mode="json")})
         return finding
+
+    def _credit(self, by: StageName | None, effect: str, finding_id: str) -> None:
+        if stage := by or self.stage:
+            ids = getattr(self.run.results.setdefault(stage, StageResult()), effect)
+            if finding_id not in ids:
+                ids.append(finding_id)
 
     def finding(self, finding_id: str) -> Finding | None:
         return next((f for f in self.run.findings if f.id == finding_id), None)

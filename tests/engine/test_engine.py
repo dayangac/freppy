@@ -1,8 +1,6 @@
 import asyncio
-import json
 import subprocess
 import sys
-import textwrap
 from pathlib import Path
 
 import pytest
@@ -52,7 +50,7 @@ async def test_stage_exception_never_passes(bench, stage):
     assert run.stages[name] == "error"
     assert run.stages["report"] == "passed"
     report = engine.report(run.id)
-    assert "not a pass" in report
+    assert "NOT A PASS" in report
     assert f"Stage {name} **did not complete**: RuntimeError: boom" in report
 
 
@@ -108,7 +106,7 @@ async def test_finding_ids_are_unique_and_url_safe(bench):
 async def test_budget_stops_run_and_keeps_findings(bench):
     world = World(cost=1.0, claims=[claim("m1"), claim("m2")])
     engine, run = await bench.run(world, max_cost_usd=2.5)
-    assert run.status == "error"
+    assert run.status == "failed"
     assert "budget exceeded" in run.error
     assert world.worker.calls == ["review", "facts", "verify m1"]
     assert run.usage.cost_usd == 3.0
@@ -160,7 +158,7 @@ async def test_cancel_during_worker_call(bench, until):
     assert last[-1].type == "run_finished"
     assert last[-2].data["error"] == "cancelled"
     assert (await engine.cancel(run.id)).status == "cancelled"
-    assert "not a pass" in engine.report(run.id)
+    assert "NOT A PASS" in engine.report(run.id)
 
 
 async def test_cancel_while_waiting_for_approval(bench, until):
@@ -231,54 +229,12 @@ async def test_resume_with_more_budget(bench):
     assert run.usage.cost_usd == 2.0
 
 
-CRASH = """
-import asyncio, os, sys
-sys.path.insert(0, sys.argv[2])
-from engine_helpers import World, claim
-from freppy.engine import Engine
-
-class Dies(World):
-    async def verify(self, d, facts, findings, worker):
-        os._exit(9)
-
-async def main():
-    engine = Engine(sys.argv[1], Dies(claims=[claim()]).modules())
-    run = engine.start(engine.create_run("tiny.kicad_sch").id)
-    print(run.id, flush=True)
-    await engine.wait(run.id)
-
-asyncio.run(main())
-"""
-
-
 async def test_process_crash_and_resume(bench):
-    here = str(Path(__file__).parent)
+    script = Path(__file__).parent / "crash_and_resume.py"
     proc = await asyncio.to_thread(
-        subprocess.run,
-        [sys.executable, "-c", textwrap.dedent(CRASH), str(bench.root), here],
-        capture_output=True,
-        text=True,
-        check=False,
+        subprocess.run, [sys.executable, script, bench.root], capture_output=True, text=True
     )
-    assert proc.returncode == 9, proc.stderr
-    run_id = proc.stdout.strip()
-    log = bench.root / ".freppy/runs" / run_id / "events.jsonl"
-    with log.open("a") as f:
-        f.write('{"seq": 99, "torn')
-
-    engine = bench.engine(World(claims=[claim()]))
-    assert engine.get(run_id).status == "error"
-    assert "interrupted" in engine.get(run_id).error
-    assert engine.interrupted(run_id)
-    engine.start(run_id)
-    run = await engine.wait(run_id)
-    assert (run.status, run.error) == ("failed", None)
-    assert "load" not in bench.world.counts
-    assert "facts" not in bench.world.counts
-    assert "review" not in bench.world.counts
-    assert bench.world.counts["verify"] >= 1
-    lines = [json.loads(line) for line in log.read_text().splitlines()]
-    assert [e["seq"] for e in lines] == list(range(1, len(lines) + 1))
+    assert proc.returncode == 0, proc.stderr
 
 
 async def test_shutdown_leaves_run_resumable(bench, until):
@@ -482,7 +438,7 @@ async def test_missing_coverage_is_not_a_board_fault(bench, rule):
     assert "propose" not in world.counts
     found, missing = engine.report(run.id).split("## What was not checked")
     assert "U1 was not covered" not in found.split("## Findings")[1]
-    assert "0 error, 0 warning" in found
+    assert "0 errors and 0 warnings unresolved" in found
     assert "U1 was not covered" in missing
     assert not any(c.startswith("verify") for c in world.worker.calls)
 

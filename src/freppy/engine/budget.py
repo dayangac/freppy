@@ -41,7 +41,7 @@ class BudgetWorker:
 
     def share(self, part: float | None) -> None:
         """Until the next call, spend at most this part of the budget, counting earlier shares."""
-        self.capped, self._dearest = False, None
+        self.capped, self.refused, self._dearest = False, False, None
         left = max(self.max_cost_usd - self._start, 0)
         self._ceiling = None if part is None else self._start + part * left
 
@@ -63,7 +63,7 @@ class BudgetWorker:
         self._refuse_over_budget()
         if self.left() <= 0 or (self._dearest or 0) > self.left() + 1e-9:
             self.capped = True
-            raise BudgetExceeded("this step reached its share of the budget")
+            raise BudgetExceeded("not read, because the budget of this step was used up")
 
     def take_failures(self) -> dict[str, str]:
         """Labels whose last call failed since the previous call to this method."""

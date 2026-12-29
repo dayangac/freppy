@@ -222,13 +222,13 @@ async def test_repair_is_accepted_when_the_verifier_refutes_the_claim(bench):
     assert (run.status, run.findings[0].status) == ("passed", "fixed")
 
 
-@pytest.mark.parametrize("severity", ["error", "warning"])
-async def test_claim_missing_from_the_reply_is_unverified(bench, severity):
+@pytest.mark.parametrize(("severity", "status"), [("error", "failed"), ("warning", "error")])
+async def test_claim_missing_from_the_reply_is_unverified(bench, severity, status):
     world = World(
         design=design(en="VCC"), claims=[claim(severity=severity)], silent=lambda d: ("m1",)
     )
     engine, run = await bench.run(world, repair=False)
-    assert (run.status, run.stages["verify"]) == ("error", "error")
+    assert (run.status, run.stages["verify"]) == (status, "error")
     assert run.findings[0].status == "open"
     assert "Not verified" in engine.report(run.id)
 

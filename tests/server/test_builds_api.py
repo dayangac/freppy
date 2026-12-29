@@ -8,9 +8,9 @@ from pathlib import Path
 import httpx
 import pytest
 from build_helpers import Author, candidate
-from conftest import HOST
 from typer.testing import CliRunner
 
+from conftest import HOST
 from freppy import cli
 from freppy.engine import Engine
 from freppy.server import create_app

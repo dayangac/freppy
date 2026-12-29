@@ -48,7 +48,7 @@ async def test_full_run_over_http(api):
     assert (await a.http.get(f"{url}/facts")).json()["U1"]["mpn"] == "REG"
     report = await a.http.get(f"{url}/report.md")
     assert report.headers["content-type"].startswith("text/markdown")
-    assert "PASSED ONLY WITH THE REPAIRS" in report.text
+    assert "PASSED ONLY WITH REPAIRS" in report.text
     assert [r["id"] for r in (await a.http.get("/api/runs")).json()] == [run_id]
 
 

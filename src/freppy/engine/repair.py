@@ -13,7 +13,6 @@ from .errors import BudgetExceeded
 from .fills import copy_design, without_fills
 from .findings import (
     CHECK_FAILED,
-    NOT_VERIFIED,
     RANK,
     UNRESOLVED,
     clusters,
@@ -23,6 +22,7 @@ from .findings import (
     overlap,
     same,
     unresolved,
+    unverified,
 )
 from .layout import Layout, NotCarried
 from .store import digest
@@ -162,8 +162,7 @@ class Repairer:
             for f in unresolved(self.ctx.run.findings)
             if f.origin != "native"
             and f.id not in self._settled
-            and not f.verdict.startswith(NOT_VERIFIED)
-            and not self.ctx.modules.is_unverified(f)
+            and not unverified(f)
         ]
 
     def _record(

@@ -18,7 +18,7 @@ from ..models import (
 )
 from .changes import changes
 from .fills import swap
-from .findings import UNRESOLVED, dismissal_key, faults, unresolved
+from .findings import AGREED, UNRESOLVED, dismissal_key, faults, tally, unresolved
 from .layout import EXPORTED, pending
 from .repair import REMOVAL, Outcome, RepairResult
 from .store import State
@@ -26,8 +26,8 @@ from .store import State
 HEADLINE = {
     RunStatus.passed: "PASSED",
     RunStatus.failed: "FINDINGS REMAIN",
-    RunStatus.error: "INCOMPLETE: this is not a pass",
-    RunStatus.cancelled: "CANCELLED: this is not a pass",
+    RunStatus.error: "INCOMPLETE, NOT A PASS",
+    RunStatus.cancelled: "CANCELLED, NOT A PASS",
 }
 TOP_NOTES = 8
 STAGE_WORD = {
@@ -118,7 +118,7 @@ def _fault(group: list[Finding], state: State, undecided: set[str]) -> list[str]
     elif f.status == FindingStatus.dismissed:
         out.append("- Dismissed by the verifier, so it does not count as a fault")
     if f.verdict:
-        out.append(f"- Verifier: {esc(f.verdict)}")
+        out.append(f"- {'' if f.verdict == AGREED else 'Verifier: '}{esc(f.verdict)}")
     for one in group:
         if one.fix and one.status in UNRESOLVED:
             label = "Unverified proposal, do not rely on it"
@@ -129,6 +129,24 @@ def _fault(group: list[Finding], state: State, undecided: set[str]) -> list[str]
             edits = "; ".join(step(e) for e in one.fix.edits)
             out.append(f"- {label}: {esc(one.fix.summary)} ({edits})")
     return [*out, ""]
+
+
+def _number(count: int, noun: str) -> str:
+    return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
+def counts(run: Run) -> str:
+    """The number of distinct faults, worded the same in the report and on the command line."""
+    errors, warnings, fixed = tally(run.findings)
+    text = f"{_number(errors, 'error')} and {_number(warnings, 'warning')} unresolved"
+    return f"{text}, {fixed} repaired on a copy" if fixed else text
+
+
+def _by_state(groups: list[list[Finding]]) -> str:
+    states = [
+        "unresolved" if g[0].status in UNRESOLVED else g[0].status.replace("_", " ") for g in groups
+    ]
+    return ", ".join(f"{states.count(s)} {s}" for s in dict.fromkeys(states))
 
 
 def _summary(run: Run, groups: list[list[Finding]], undecided: set[str]) -> list[str]:
@@ -152,8 +170,7 @@ def _summary(run: Run, groups: list[list[Finding]], undecided: set[str]) -> list
         out += ["**Repaired on the copy, still present in your files:**", ""]
         out += [*(f"- {esc(g[0].title, 300)}" for g in fixed), ""]
     notes = sum(g[0].severity == Severity.info for g in groups)
-    counts = f"{len(errors)} error, {len(left) - len(errors)} warning"
-    out.append(f"- Unresolved: {counts}" + (f" (notes, not counted: {notes})" if notes else ""))
+    out.append(f"- Faults: {counts(run)}" + (f" (notes, not counted: {notes})" if notes else ""))
     return out
 
 
@@ -245,15 +262,41 @@ def _rechecks(run: Run, outputs: dict, repair: RepairResult) -> list[str]:
     ]
 
 
+def headline(run: Run) -> str:
+    """The result, which must not suggest that more was checked than really was."""
+    missed = len(run.unchecked_parts)
+    head, tail = HEADLINE.get(run.status, f"IN PROGRESS, {run.status}"), ""
+    if run.needs_repairs:
+        head = "PASSED ONLY WITH REPAIRS"
+        tail = ": your source design still has the faults"
+    elif run.status == RunStatus.passed and not missed and not unresolved(run.findings):
+        tail = ": no faults found"
+    head += " (deep check)" if run.config.deep else " (standard check)"
+    if missed:
+        but = "BUT" if run.status == RunStatus.passed else "AND"
+        were = "PART WAS" if missed == 1 else "PARTS WERE"
+        head += f", {but} {missed} {were} NOT CHECKED AGAINST A DATASHEET"
+    return head + tail
+
+
+def offer(run: Run) -> str:
+    """How to have more parts checked, if a deeper run can do it."""
+    if run.config.deep or not run.unchecked_parts:
+        return ""
+    return (
+        "A standard check reads a datasheet only if it can settle a finding. To read those of all "
+        f"chips, continue this run with: freppy resume {run.id} --deep"
+    )
+
+
 def render(run: Run, outputs: dict, state: State) -> str:
     repair = None
     if StageName.repair in outputs:
         repair = RepairResult.model_validate(swap(outputs[StageName.repair], lambda filled: {}))
     accepted = repair.accepted if repair else []
-    head = HEADLINE.get(run.status, f"IN PROGRESS ({run.status})")
-    if run.needs_repairs:
-        head = "PASSED ONLY WITH THE REPAIRS BELOW: your source design still has the faults"
-    out = [f"# {esc(run.design_path)}", "", f"**Result: {head}**", ""]
+    out = [f"# {esc(run.design_path)}", "", f"**Result: {headline(run)}**", ""]
+    if more := offer(run):
+        out += [more, ""]
     if run.error:
         out += [esc(run.error), ""]
     attempts = repair.attempts if repair else []
@@ -274,7 +317,7 @@ def render(run: Run, outputs: dict, state: State) -> str:
     for severity in (Severity.error, Severity.warning):
         group = [g for g in groups if g[0].severity == severity]
         if group:
-            out += [f"### {severity.capitalize()}: {len(group)}", ""]
+            out += [f"### {severity.capitalize()}s: {_by_state(group)}", ""]
             for g in group:
                 out += _fault(g, state, undecided)
     notes = [g for g in groups if g[0].severity == Severity.info]

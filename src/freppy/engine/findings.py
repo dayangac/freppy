@@ -11,6 +11,7 @@ RANK = {Severity.info: 0, Severity.warning: 1, Severity.error: 2}
 CHECK_FAILED = "check-failed"
 REVIEW_INCOMPLETE = "review.incomplete"
 NOT_VERIFIED = "Not verified"
+AGREED = "Both agree: a code check and the model review found this fault on the same pins."
 UNRESOLVED = (FindingStatus.open, FindingStatus.fix_failed)
 
 
@@ -29,6 +30,38 @@ def unresolved(findings: Iterable[Finding], severity: Severity | None = None) ->
         and not f.is_gap
         and (severity is None or f.severity == severity)
     ]
+
+
+def unverified(finding: Finding) -> bool:
+    """A claim that nobody has confirmed or refuted, so a person has to look at it."""
+    return finding.status in UNRESOLVED and finding.verdict.startswith(NOT_VERIFIED)
+
+
+def standing(finding: Finding) -> tuple:
+    return finding.status, finding.severity, finding.verdict
+
+
+def agreeing_check(claim: Finding, among: Iterable[Finding]) -> Finding | None:
+    """A code check that found the fault of this model claim on the same pins."""
+    pins = _pins(claim)
+    for f in among:
+        theirs = _pins(f)
+        if (
+            f.origin == "check"
+            and f.status in UNRESOLVED
+            and not f.is_gap
+            and RANK[f.severity] >= RANK[claim.severity]
+            and pins
+            and theirs
+            and (pins <= theirs or theirs <= pins)
+            and same_fault(f, claim)
+        ):
+            return f
+    return None
+
+
+def _pins(finding: Finding) -> set[tuple[str, str]]:
+    return {(loc.ref, loc.pin) for loc in finding.locations if loc.ref and loc.pin}
 
 
 def _places(finding: Finding) -> frozenset[tuple[str | None, str | None, str | None]]:
@@ -108,6 +141,14 @@ def faults(findings: Iterable[Finding]) -> list[list[Finding]]:
             g[0].origin == "native",
         ),
     )
+
+
+def tally(findings: Iterable[Finding]) -> tuple[int, int, int]:
+    """Distinct faults: errors and warnings that are left, and repaired ones."""
+    leads = [group[0] for group in faults(findings)]
+    left = [f.severity for f in leads if f.status in UNRESOLVED]
+    fixed = sum(f.status == FindingStatus.fixed for f in leads)
+    return left.count(Severity.error), left.count(Severity.warning), fixed
 
 
 def dismissal_key(finding: Finding) -> str:

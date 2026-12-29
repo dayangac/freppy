@@ -10,14 +10,33 @@ from typing import Any
 from pydantic import BaseModel
 
 from .. import __version__
-from ..models import Design, Finding, FindingStatus, PartFacts, Run, RunStatus, Severity, StageName
+from ..models import (
+    Design,
+    Finding,
+    FindingStatus,
+    Part,
+    PartFacts,
+    Run,
+    RunStatus,
+    Severity,
+    StageName,
+)
 from .cache import user_cache
 from .context import Context
 from .errors import BudgetExceeded
-from .findings import NOT_VERIFIED, find, grounded, normalise, unresolved
+from .findings import (
+    AGREED,
+    NOT_VERIFIED,
+    agreeing_check,
+    find,
+    grounded,
+    normalise,
+    unresolved,
+    unverified,
+)
 from .inputs import datasheet_files, design_files, hash_files
 from .repair import Repairer, RepairResult, add_new, run_checks, still_claimed
-from .store import digest
+from .store import State, digest
 
 ORDER = [
     StageName.ingest,
@@ -30,8 +49,17 @@ ORDER = [
     StageName.recheck,
     StageName.report,
 ]
-# Parts of the budget that must not be exceeded once the stage ends; verification gets the rest.
-SHARES = {StageName.review: 0.4, StageName.facts: 0.8}
+# How the budget is split; what the review leaves goes to the facts, the reserve is untouchable.
+REVIEW_SHARE = 0.4
+VERIFY_RESERVE = 0.2
+# What may be spent in total by the end of each stage.
+CEILINGS = {StageName.review: REVIEW_SHARE, StageName.facts: 1 - VERIFY_RESERVE}
+# A code check less sure than this is an open question that a datasheet may settle.
+SURE = 0.8
+# The review module gives this reason for parts it could not pay for.
+UNREAD = "(not read, because the budget"
+# Without these stages the design itself was not looked at, whatever else is known.
+ESSENTIAL = (StageName.ingest, StageName.native, StageName.review, StageName.checks)
 
 
 class Incomplete(Exception):
@@ -73,18 +101,31 @@ def required(run: Run) -> list[StageName]:
 
 
 def verdict(run: Run, *, before_report: bool = False) -> tuple[RunStatus, str | None]:
-    missing = [
-        s
-        for s in required(run)
-        if run.stages.get(s) != RunStatus.passed and not (before_report and s == StageName.report)
-    ]
+    doubts = [f for f in run.findings if unverified(f)]
+    done = {s for s, status in run.stages.items() if status == RunStatus.passed}
+    if before_report:
+        done.add(StageName.report)
+    # Once a person has settled every open claim, nothing is left to verify.
+    if not doubts and run.stages.get(StageName.verify) == RunStatus.error:
+        done.add(StageName.verify)
+    missing = [s for s in required(run) if s not in done]
+    notes = []
+    if errors := sum(f.severity == Severity.error for f in doubts):
+        notes.append(f"{plural(errors, 'unverified claim')} to check yourself")
     if missing:
-        return RunStatus.error, "stages that did not complete: " + ", ".join(missing)
+        notes.append("stages that did not complete: " + ", ".join(missing))
     if gaps := [f.title for f in run.findings if f.is_gap]:
-        return RunStatus.error, "not everything was checked: " + "; ".join(gaps)
+        notes.append("not everything was checked: " + "; ".join(gaps))
+    if notes:
+        settled = errors and not gaps and not set(missing) & set(ESSENTIAL)
+        return RunStatus.failed if settled else RunStatus.error, "; ".join(notes)
     if unresolved(run.findings, severity="error"):
         return RunStatus.failed, None
     return RunStatus.passed, None
+
+
+def explain(error: str | None, state: State) -> str | None:
+    return f"{error}; {state.stop}" if error and state.stop else error
 
 
 def needs_repairs(run: Run) -> bool:
@@ -93,11 +134,24 @@ def needs_repairs(run: Run) -> bool:
     )
 
 
+def _agreed(ctx: Context) -> dict[str, Finding]:
+    """The code check that confirms a model claim, by claim id."""
+    claims = [f for f in parse(ctx.outputs.get(StageName.review) or []) if not f.is_gap]
+    return {c.id: f for c in claims if (f := agreeing_check(c, ctx.run.findings))}
+
+
+def _free(ctx: Context, stage: StageName) -> bool:
+    """Whether a stage has something to do that costs nothing, such as reading cached facts."""
+    return stage in (StageName.facts, StageName.checks) or (
+        stage == StageName.verify and bool(_agreed(ctx))
+    )
+
+
 def skip_reason(ctx: Context, stage: StageName) -> str | None:
     """Why a stage cannot run, given what earlier stages produced."""
     if stage == StageName.report:
         return None
-    if ctx.stop and stage != StageName.checks:
+    if ctx.stop and not _free(ctx, stage):
         return ctx.stop
     if stage in (StageName.repair, StageName.recheck) and not ctx.run.config.repair:
         return "repair is turned off"
@@ -162,42 +216,72 @@ def _others(ctx: Context) -> list[str]:
     return [f.id for f in ctx.run.findings if f.origin != "check"]
 
 
-def _claims(ctx: Context) -> list[Finding]:
-    return [f for f in unresolved(ctx.run.findings) if f.origin != "native"]
+def open_questions(findings: list[Finding]) -> list[Finding]:
+    """Findings that a datasheet can still confirm, refute or change in severity."""
+    out = []
+    for f in unresolved(findings):
+        if f.origin == "check" and f.confidence < SURE:
+            out.append(f)
+        # A claim that quotes a datasheet page brings its own proof to the verifier.
+        elif f.origin == "review" and not any(c.page is not None for c in f.evidence):
+            out += [] if agreeing_check(f, findings) else [f]
+    return out
+
+
+def _unchecked(ctx: Context, found: dict[str, PartFacts], cache: Path) -> list[str]:
+    """Parts that should have facts, which are those that the notes speak of, but have none."""
+
+    def noted(part: Part) -> bool:
+        alone = ctx.design.model_copy(update={"parts": [part]})
+        return bool(ctx.modules.facts_notes(alone, found, cache))
+
+    return [p.ref for p in ctx.design.parts if p.ref not in found and noted(p)]
+
+
+def out_of_budget(ctx: Context) -> bool:
+    """Whether more budget would have let the facts stage read more."""
+    short = any(UNREAD in note for note in ctx.state.facts_notes)
+    return short or ctx.worker.capped or ctx.worker.refused
 
 
 async def facts(ctx: Context, path: Path) -> Result:
+    state = ctx.state
+    state.unchecked, state.facts_notes, state.early_checks = [], [], []
     # Without facts first, so these findings are safe and show which parts matter.
     early = await run_checks(ctx, ctx.design)
-    for finding in normalise(early, "check", _others(ctx)):
-        if not finding.is_gap:
-            ctx.put(finding)
+    early = [f for f in normalise(early, "check", _others(ctx)) if not f.is_gap]
+    state.early_checks = dump(early)
+    for finding in early:
+        ctx.put(finding, by=StageName.checks)
+    asked = [f.model_copy(deep=True) for f in open_questions(ctx.run.findings)]
     cache, gather = _cache(ctx), ctx.modules.gather_facts
     options = _supported(
         gather,
-        claims=[f.model_copy(deep=True) for f in _claims(ctx)],
+        claims=None if ctx.run.config.deep else asked,
         budget_usd=ctx.worker.left(),
         shared=user_cache(),
     )
     try:
         found = await gather(ctx.design, ctx.worker, cache, **options)
     except BudgetExceeded:
-        if not ctx.worker.capped:
-            raise
         found = {}
-    notes = await asyncio.to_thread(ctx.modules.facts_notes, ctx.design, found, cache)
+    notes = ctx.modules.facts_notes
+    state.facts_notes = await asyncio.to_thread(notes, ctx.design, found, cache)
+    state.unchecked = await asyncio.to_thread(_unchecked, ctx, found, cache)
     summary = f"facts for {len(found)} of {plural(len(ctx.design.parts), 'part')}"
-    if ctx.worker.capped:
-        short = "Reading datasheets reached its share of the budget"
-        notes = [f"{short}: {summary}. Raise the budget and resume to read more.", *notes]
-        summary += "; stopped at its share of the budget"
-    ctx.state.facts_notes = notes
+    if not ctx.run.config.deep:
+        summary += f", {plural(len(asked), 'open question')}"
+    if out_of_budget(ctx):
+        summary += "; stopped by the budget"
     return Result({ref: f.model_dump(mode="json") for ref, f in found.items()}, summary)
 
 
 def restore_facts(ctx: Context, output: Any) -> None:
+    for finding in parse(ctx.state.early_checks):
+        ctx.put(finding, by=StageName.checks)
     ctx.facts = {ref: PartFacts.model_validate(f) for ref, f in output.items()}
     ctx.run.not_checked = list(ctx.state.facts_notes)
+    ctx.run.unchecked_parts = list(ctx.state.unchecked)
 
 
 async def checks(ctx: Context, path: Path) -> Result:
@@ -210,13 +294,18 @@ async def checks(ctx: Context, path: Path) -> Result:
 
 
 def restore_checks(ctx: Context, output: Any) -> None:
-    restore_findings(ctx, output)
+    for finding in parse(output):
+        # The findings without facts are known by now, so any difference is owed to the facts.
+        alone = finding.is_gap or not ctx.facts
+        ctx.put(finding, by=StageName.checks if alone else StageName.facts)
     kept = {f["id"] for f in output}
     for finding in list(ctx.run.findings):
         if finding.origin == "check" and finding.id not in kept:
-            note = "Withdrawn: the check no longer reports it now that the datasheet facts are known."
+            note = (
+                "Withdrawn: the check no longer reports it now that the datasheet facts are known."
+            )
             update = {"status": FindingStatus.dismissed, "verdict": note}
-            ctx.put(finding.model_copy(update=update))
+            ctx.put(finding.model_copy(update=update), by=StageName.facts)
 
 
 async def review(ctx: Context, path: Path) -> Result:
@@ -252,24 +341,36 @@ async def verify(ctx: Context, path: Path) -> Result:
     gaps = [f for f in found if f.is_gap]
     if not claims:
         return Result(dump(gaps), "nothing to verify")
-    confirmed = await ctx.modules.verify(ctx.design, ctx.facts, claims, ctx.worker)
-    by_id = {f.id: f for f in confirmed}
     judged, refuted, silent = gaps, 0, 0
+    agreed = _agreed(ctx)
+    pairs = [*(c for c in claims if c.id in agreed), *{f.id: f for f in agreed.values()}.values()]
+    judged += [f.model_copy(update={"verdict": AGREED}) for f in pairs]
+    claims = [c for c in claims if c.id not in agreed]
+    confirmed = []
+    if claims and not ctx.stop:
+        confirmed = await ctx.modules.verify(ctx.design, ctx.facts, claims, ctx.worker)
+    by_id = {f.id: f for f in confirmed}
     for claim in claims:
         # Only claims that were put to the verifier may come back.
         answer = by_id.get(claim.id)
         status = FindingStatus.open
         if answer is None:
             silent += 1
-            note = f"{NOT_VERIFIED}: the verifier gave no answer."
+            note = f"{NOT_VERIFIED}: {ctx.stop or 'the verifier gave no answer.'}"
             answer = claim.model_copy(update={"verdict": note})
         elif ctx.modules.is_unverified(answer):
             silent += 1
+            if not answer.verdict.startswith(NOT_VERIFIED):
+                note = f"{NOT_VERIFIED}: {answer.verdict}".removesuffix(": ")
+                answer = answer.model_copy(update={"verdict": note})
         elif answer.status == FindingStatus.dismissed:
             refuted += 1
             status = FindingStatus.dismissed
         judged.append(answer.model_copy(update={"origin": "review", "status": status}))
     summary = f"{len(claims) - refuted - silent} of {plural(len(claims), 'claim')} stand"
+    if agreed:
+        known = f"{plural(len(agreed), 'claim')} confirmed by code checks"
+        summary = f"{known}, {summary}" if claims else known
     if refuted:
         summary += f", {refuted} refuted"
     if silent:
@@ -351,7 +452,8 @@ def _key(*names: str) -> Callable[[Context, Path], Any]:
 def _facts_inputs(ctx: Context, path: Path) -> Any:
     sheets = hash_files(datasheet_files(ctx.design, path))
     config, claims = ctx.run.config, ctx.outputs.get(StageName.review) or []
-    return [ctx.outputs[StageName.ingest], sheets, claims, config.model, config.worker]
+    asked = "deep" if config.deep else ["on demand", claims]
+    return [ctx.outputs[StageName.ingest], sheets, asked, config.model, config.worker]
 
 
 def _model_inputs(*names: str) -> Callable[[Context, Path], Any]:
@@ -380,7 +482,9 @@ STAGES: dict[StageName, Stage] = {
     StageName.facts: Stage(facts, _facts_inputs, restore_facts),
     StageName.checks: Stage(checks, _key("ingest", "facts"), restore_checks),
     StageName.review: Stage(review, _model_inputs("ingest", "native"), restore_review),
-    StageName.verify: Stage(verify, _model_inputs("ingest", "facts", "review"), restore_findings),
+    StageName.verify: Stage(
+        verify, _model_inputs("ingest", "facts", "checks", "review"), restore_findings
+    ),
     StageName.repair: Stage(repair, _repair_inputs, restore_repair),
     StageName.recheck: Stage(recheck, _key("facts", "repair"), restore_recheck),
 }

@@ -16,7 +16,7 @@ import typer
 from .engine import Conflict, Engine, NotFound
 from .engine.builds import Builder
 from .engine.findings import UNRESOLVED, faults
-from .engine.report import step
+from .engine.report import counts, headline, offer, step
 from .models import (
     Build,
     BuildConfig,
@@ -34,6 +34,7 @@ app = typer.Typer(no_args_is_help=True, add_completion=False, help="Check a PCB 
 
 EXIT = {RunStatus.passed: 0, RunStatus.failed: 1}
 DEFAULT_PORT = 8000
+DEEP = "Read the datasheet of every chip, not only of those that a finding names."
 
 Workspace = Annotated[Path, typer.Option("--workspace", "-w", help="Folder that holds .freppy.")]
 
@@ -223,17 +224,16 @@ def finish(engine: Engine, run: Run, as_json: bool) -> typer.Exit:
     else:
         groups = [g for g in faults(run.findings) if g[0].status in UNRESOLVED]
         left = [g for g in groups if g[0].severity != "info"]
-        repaired = sum(f.status == "fixed" for f in run.findings)
-        typer.echo(f"\n{run.status.upper()}: {len(left)} unresolved, {repaired} repaired on a copy")
+        typer.echo(f"\n{headline(run)}")
+        typer.echo(counts(run))
         for group in left:
-            if group[0].severity == "error":
-                times = f" (x{len(group)})" if group[0].origin == "native" and group[1:] else ""
-                typer.echo(f"  ERROR {plain(group[0].title)}{times}")
+            times = f" (x{len(group)})" if group[0].origin == "native" and group[1:] else ""
+            typer.echo(f"  {group[0].severity.upper()} {plain(group[0].title)}{times}")
         if run.needs_repairs:
             typer.echo(
                 "It passes only with the repairs in the report. Your files still have the faults."
             )
-        elif repaired:
+        elif any(f.status == "fixed" for f in run.findings):
             typer.echo("Your design files are unchanged; the report lists the changes to make.")
         if notes := engine.not_checked(run.id):
             typer.echo("Not checked against a datasheet:")
@@ -241,6 +241,8 @@ def finish(engine: Engine, run: Run, as_json: bool) -> typer.Exit:
                 typer.echo(f"  {plain(note)}")
             if len(notes) > 5:
                 typer.echo(f"  and {len(notes) - 5} more, see the report")
+        if more := offer(run):
+            typer.echo(more)
         if run.error:
             typer.echo(plain(run.error))
         typer.echo(f"${run.usage.cost_usd:.2f} spent. Report: freppy report {run.id}")
@@ -267,6 +269,7 @@ def check(
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Try every repair unasked.")] = False,
     model: Annotated[str | None, typer.Option(help="Model name.")] = None,
     max_cost: Annotated[float | None, typer.Option(help="Spending cap in USD.")] = None,
+    deep: Annotated[bool, typer.Option("--deep", help=DEEP)] = False,
     workspace: Workspace = Path(),
 ) -> None:
     """Check one design.
@@ -274,7 +277,7 @@ def check(
     Exit code: 0 passed; 1 findings remain, or it passes only with repairs that you have not
     applied to your files yet; 2 error or incomplete.
     """
-    config = RunConfig(repair=repair, require_approval=not yes)
+    config = RunConfig(repair=repair, require_approval=not yes, deep=deep)
     if model is not None:
         config.model = model
     if max_cost is not None:
@@ -356,6 +359,7 @@ def resume(
     run_id: Annotated[str, typer.Argument(metavar="RUN", help="A run or a build.")],
     as_json: Annotated[bool, typer.Option("--json")] = False,
     max_cost: Annotated[float | None, typer.Option(help="New total spending cap in USD.")] = None,
+    deep: Annotated[bool, typer.Option("--deep", help=DEEP)] = False,
     workspace: Workspace = Path(),
 ) -> None:
     """Continue an interrupted, stopped or outdated run; unchanged stages are reused.
@@ -365,12 +369,15 @@ def resume(
     engine = make_engine(workspace)
     try:
         if build := find_build(engine, run_id):
+            if deep:
+                raise ValueError("--deep is for runs, not for builds")
             if max_cost is not None:
                 build.config.max_cost_usd = max_cost
             raise execute_build(engine.builds, build, as_json)
         run = engine.get(run_id)
         if max_cost is not None:
             run.config.max_cost_usd = max_cost
+        run.config.deep = run.config.deep or deep
     except (NotFound, ValueError) as exc:
         raise fail(exc) from None
     raise execute(engine, run, as_json)

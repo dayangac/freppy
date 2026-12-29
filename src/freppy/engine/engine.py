@@ -16,6 +16,8 @@ from ..models import (
     RunConfig,
     RunStatus,
     StageName,
+    StageResult,
+    Usage,
 )
 from ..review.fetch import MAX_BYTES, DatasheetError, is_pdf, local_path
 from . import stages, uploads
@@ -113,10 +115,12 @@ class Engine(Jobs[Run]):
             previous = {f.id: f for f in run.findings}
             run.status, run.finished, run.error = RunStatus.running, None, None
             run.needs_repairs, run.repairs = False, []
-            run.faults, run.not_checked = [], []
+            run.faults, run.not_checked, run.unchecked_parts = [], [], []
+            for result in run.results.values():
+                result.added, result.changed = [], []
             run.findings, run.stages = [], dict.fromkeys(stages.ORDER, RunStatus.queued)
             ctx = Context(run, store, store.load_state(), self.modules, events)
-            ctx.previous = previous
+            ctx.previous, ctx.state.stop = previous, ""
             ctx.worker = BudgetWorker(
                 self.modules.make_worker(run.config),
                 run.usage,
@@ -158,7 +162,8 @@ class Engine(Jobs[Run]):
             finding = self._dismiss(ctx, finding_id, reason)
             if run.status == RunStatus.failed:
                 status, error = stages.verdict(run)
-                if status != run.status:
+                error = stages.explain(error, ctx.state)
+                if (status, error) != (run.status, run.error):
                     self._close(ctx, status, error)
             if run.status in TERMINAL:
                 self._write_report(ctx)
@@ -319,15 +324,14 @@ class Engine(Jobs[Run]):
             if ctx.cancelling:
                 raise asyncio.CancelledError
             if ctx.worker.exceeded and not ctx.stop:
-                ctx.stop = ctx.worker.message()
+                ctx.stop = ctx.state.stop = ctx.worker.message()
                 ctx.log(ctx.stop)
 
         ctx.run.stages[StageName.report] = RunStatus.running
         ctx.emit(EventType.stage_started)
         started = time.monotonic()
         status, error = stages.verdict(ctx.run, before_report=True)
-        if error and ctx.stop:
-            error = f"{ctx.stop}; {error}"
+        error = stages.explain(error, ctx.state)
         final = ctx.run.model_copy(update={"status": status, "error": error}, deep=True)
         final.stages[StageName.report] = RunStatus.passed
         final.needs_repairs = stages.needs_repairs(final)
@@ -349,7 +353,8 @@ class Engine(Jobs[Run]):
         key = stages.input_hash(ctx, stage, path)
         old = ctx.store.load_snapshot(stage)
         # Facts cut short by the budget are continued once there is more of it.
-        enough = old is None or (old.cut_short_at or math.inf) >= ctx.run.config.max_cost_usd
+        limit = ctx.run.config.max_cost_usd
+        enough = old is None or (old.cut_short_at or math.inf) >= limit
         if old and old.status == RunStatus.passed and old.input_hash == key and enough:
             ctx.outputs[stage] = old.output
             spec.restore(ctx, old.output)
@@ -360,8 +365,9 @@ class Engine(Jobs[Run]):
             self._mark_stale(ctx, stage, stale)
 
         ctx.worker.take_failures()
-        ctx.worker.share(stages.SHARES.get(stage))
+        ctx.worker.share(stages.CEILINGS.get(stage))
         output, status = None, RunStatus.passed
+        spent = ctx.run.usage.model_copy()
         try:
             result = await spec.run(ctx, path)
             output, summary = result.output, result.summary
@@ -370,10 +376,14 @@ class Engine(Jobs[Run]):
         except Exception as exc:  # noqa: BLE001
             output, status = ctx.partial and ctx.partial(), RunStatus.error
             summary = f"{type(exc).__name__}: {exc}"
+        finally:
+            self._record(ctx, stage, spent, time.monotonic() - started)
         ctx.partial = None
         failures = ctx.worker.take_failures()
         if status == RunStatus.passed:
-            if ctx.worker.refused or (stage == StageName.repair and ctx.worker.exceeded):
+            # Facts that were not read are listed one by one instead.
+            refused = ctx.worker.refused and stage != StageName.facts
+            if refused or (stage == StageName.repair and ctx.worker.exceeded):
                 status, summary = RunStatus.error, f"{summary}; stopped by the budget"
             elif ctx.worker.capped and stage != StageName.facts:
                 status = RunStatus.error
@@ -381,6 +391,7 @@ class Engine(Jobs[Run]):
             elif failures and stage in MODEL_STAGES:
                 status = RunStatus.error
                 summary += f"; incomplete, failed model calls: {'; '.join(failures.values())}"
+        short = stage == StageName.facts and stages.out_of_budget(ctx)
         seconds = time.monotonic() - started
         if output is not None:
             ctx.outputs[stage] = output
@@ -392,11 +403,19 @@ class Engine(Jobs[Run]):
                 input_hash=key,
                 summary=summary,
                 seconds=seconds,
-                cut_short_at=ctx.run.config.max_cost_usd if ctx.worker.capped else None,
+                cut_short_at=limit if short else None,
                 output=output,
             )
         )
         self._finish(ctx, stage, status, seconds, summary)
+
+    def _record(self, ctx: Context, stage: StageName, before: Usage, seconds: float) -> None:
+        """Add what a stage used. Like the usage of the run, this counts every attempt."""
+        result = ctx.run.results.setdefault(stage, StageResult())
+        result.seconds += seconds
+        for name, total in ctx.run.usage:
+            used = getattr(result.usage, name) + total - getattr(before, name)
+            setattr(result.usage, name, used)
 
     def _mark_stale(self, ctx: Context, first: StageName, stale: set[StageName]) -> None:
         for stage in stages.ORDER[stages.ORDER.index(first) :]:

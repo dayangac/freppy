@@ -99,6 +99,28 @@ def claim(id_="m1", severity="error", fix=None, title="R1 is too small"):
     )
 
 
+def one_page_pdf(text):
+    """A minimal PDF with one line of text."""
+    page = b"/Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 4 0 R"
+    draw = f"BT /F1 10 Tf 50 780 Td ({text}) Tj ET".encode()
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< %s /Resources << /Font << /F1 5 0 R >> >> >>" % page,
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(draw), draw),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out, offsets = b"%PDF-1.4\n", []
+    for number, obj in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, obj)
+    table = b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    return out + (
+        b"xref\n0 6\n0000000000 65535 f \n%strailer << /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF"
+        % (table, len(out))
+    )
+
+
 class Worker:
     """Replies {} at a set price; `block` labels wait until the event is set."""
 
