@@ -75,6 +75,12 @@ def read_plan(data: Any, machine: Machine) -> SavedPlan:
     if machine.max_layers == 1:
         for idea in saved.ideas:
             idea.rules = [r for r in idea.rules if r.kind != "bottom"]
-    if wrong := check_ideas(plan, saved.ideas, machine):
+    wishes = [
+        Idea(name="wish", rationale="", rules=[r for r in w.rules if r.kind != "bottom"])
+        for w in plan.wishes
+    ]
+    if any(i.partition(".")[0] not in refs for w in plan.wishes for r in w.rules for i in r.items):
+        raise ValueError("the saved plan has a layout rule for an unknown part")
+    if wrong := check_ideas(plan, [*saved.ideas, *wishes], machine):
         raise ValueError(f"the saved plan has a layout rule that does not work: {wrong[0]}")
     return saved

@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import itertools
 import math
+import os.path
+import re
 
-from ..models import Design, Finding, Label, Location, Machine, Pad
+from ..checks.names import is_ground
+from ..models import Design, Finding, Label, Location, Machine, Mark, Pad
 from .edge import body
 from .errors import finding
-from .plan import Plan
+from .plan import Plan, PlanPart
 
 Box = tuple[float, float, float, float]
 
@@ -70,14 +73,16 @@ def _strokes(silk: list, layer: str) -> list[Box]:
     return found
 
 
-def label(
-    plan: Plan, design: Design, machine: Machine, silk: list = ()
-) -> tuple[Design, list[str]]:
-    """The design with each reference text in a free spot by its part, and the refs left hidden."""
-    outline = design.board.outline[0]
+def _type(machine: Machine) -> tuple[list[float], float]:
+    """The text sizes to try, largest first, and the thinnest pen."""
     least = max(TEXT, machine.min_text or 0)
-    pen = max(PEN, machine.min_text_width or 0)
-    sizes = [s for s in SIZES if s >= least] or [least]
+    return [s for s in SIZES if s >= least] or [least], max(PEN, machine.min_text_width or 0)
+
+
+def _room(
+    plan: Plan, design: Design, silk: list
+) -> tuple[dict[str, Box], dict[str, str], dict[str, list[Box]]]:
+    """What each part covers, its side, and everything on a side that no text may touch."""
     bodies, sides = {}, {}
     for part in design.parts:
         sides[part.ref] = part.placement.side
@@ -100,6 +105,122 @@ def label(
             (v.x - v.size / 2, v.y - v.size / 2, v.x + v.size / 2, v.y + v.size / 2)
             for v in design.board.vias
         ]  # fmt: skip
+    for part in design.parts:
+        shown = [part.label] if part.label and not part.label.hidden else []
+        taken[part.placement.side] += [
+            *(_text_box(part.ref, t) for t in shown), *(_text_box(m.text, m) for m in part.marks)
+        ]  # fmt: skip
+    return bodies, sides, taken
+
+
+_WIRED = re.compile(r"Connector(?:_Generic)?:(?:Conn_\d|Screw_Terminal)")
+Row = list[tuple[str, float, float]]
+
+
+def printed(plan: Plan, part: PlanPart) -> dict[str, str]:
+    """What stands beside each pin of a connector that takes single wires."""
+    if part.ref[0] != "J" or part.ref[:2] == "JP" or not _WIRED.match(part.symbol):
+        return {}
+    owner = plan.net_of()
+    nets = {n: owner[part.ref, n] for n in part.numbers if (part.ref, n) in owner}
+    signals = {v for v in nets.values() if v[0] not in "+-" and not is_ground(v)}
+    # K1_COM, K1_NO and K1_NC of one terminal are read as COM, NO and NC.
+    head = os.path.commonprefix(sorted(signals)).rpartition("_")
+    cut = len(head[0]) + 1 if len(signals) > 1 and head[1] else 0
+    return {n: v[cut:] if v in signals else v for n, v in nets.items()}
+
+
+def mark_pins(
+    plan: Plan, design: Design, machine: Machine, silk: list = ()
+) -> tuple[Design, dict[str, list[str]]]:
+    """The design with the name of every wired pin beside its connector, and those without room."""
+    sizes, pen = _type(machine)
+    bodies, sides, taken = _room(plan, design, silk)
+    marks, lost = {}, {}
+    for part in plan.parts:
+        names = printed(plan, part)
+        side = sides.get(part.ref)
+        spots = {p.number: (p.x, p.y) for p in design.board.pads if p.ref == part.ref and p.number in names}
+        if not spots:
+            continue
+        others = [b for r, b in bodies.items() if r != part.ref and sides[r] == side]
+        found = {}
+        for row in _rows(spots, bodies[part.ref]):
+            tries = (
+                _beside(row, names, bodies[part.ref], away, size, pen, turn, taken[side], others,
+                        design.board.outline[0])
+                for size in sizes for turn in (0, 90) for away in (0.0, 0.4, 0.8, 1.4, 2.0)
+                if set(row[1]) - set(found)
+            )  # fmt: skip
+            best = max(tries, key=len, default={})
+            new = {n: m for n, m in best.items() if n not in found}
+            found |= new
+            taken[side] += [_text_box(m.text, m) for m in new.values()]
+        marks[part.ref] = [found[n] for n in names if n in found]
+        if left := [f"{n} ({names[n]})" for n in names if n not in found]:
+            lost[part.ref] = left
+    parts = [p.model_copy(update={"marks": marks.get(p.ref, [])}) for p in design.parts]
+    return design.model_copy(update={"parts": parts}), lost
+
+
+def _rows(spots: dict[str, tuple[float, float]], body: Box) -> list[tuple[int, dict[str, float]]]:
+    """For each side of the body, the pins that reach it first, by their place along that side."""
+    found = []
+    for side in range(4):
+        across, sign = side % 2, 1 if side < 2 else -1
+        nearest: dict[float, tuple[float, str]] = {}
+        for n, at in spots.items():
+            along, depth = round(at[1 - across], 1), sign * (at[across] - body[side])
+            nearest[along] = min(nearest.get(along, (math.inf, "")), (depth, n))
+        # A name at the end of a row could mean any pin of it.
+        if len(nearest) > 1 or len(spots) == 1:
+            row = {n: spots[n][1 - across] for _, n in nearest.values()}
+            found.append((min(d for d, _ in nearest.values()), side, row))
+    found.sort(key=lambda x: (-len(x[2]), x[0], x[1]))
+    return [(side, row) for _, side, row in found]
+
+
+def _beside(
+    row: tuple[int, dict[str, float]], names: dict[str, str], body: Box, away: float, size: float, pen: float,
+    turn: int, taken: list[Box], others: list[Box], edge: list[tuple[float, float]],
+) -> dict[str, Mark]:  # fmt: skip
+    """The names that fit on one side of a connector, each straight out from its pin."""
+    side, pins = row
+    across, sign = side % 2, -1 if side < 2 else 1
+    found, held = {}, []
+    for n, along in pins.items():
+        one = Mark(x=0, y=0, rotation=turn, size=size, thickness=max(pen, round(size * 0.15, 3)),
+                   text=names[n])  # fmt: skip
+        x0, y0, x1, y1 = _text_box(one.text, one)
+        middle = body[side] + sign * (ROOM + away + (y1 - y0 if across else x1 - x0) / 2)
+        x, y = (along, middle) if across else (middle, along)
+        spot = (x + x0, y + y0, x + x1, y + y1)
+        if any(_hit(spot, t, 0.05) for t in taken) or any(_hit(spot, t, 0.3) for t in held):
+            continue
+        if _on_board(spot, edge) and all(_away(spot, o) >= _away(spot, body) for o in others):
+            found[n] = one.model_copy(update={"x": round(x, 3), "y": round(y, 3)})
+            held.append(spot)
+    return found
+
+
+def label(
+    plan: Plan, design: Design, machine: Machine, silk: list = ()
+) -> tuple[Design, list[str], dict[str, list[str]]]:
+    """The design with its reference texts and pin names in free spots.
+
+    Also the refs left hidden, and the pin names of each connector that found no room.
+    """
+    # A wrong wire does more harm than a missing reference, so the pin names choose first.
+    design, lost = mark_pins(plan, design, machine, silk)
+    return *_label(plan, design, machine, silk), lost
+
+
+def _label(
+    plan: Plan, design: Design, machine: Machine, silk: list
+) -> tuple[Design, list[str]]:
+    outline = design.board.outline[0]
+    sizes, pen = _type(machine)
+    bodies, sides, taken = _room(plan, design, silk)
     chosen, hidden = {}, []
     # Parts with the least space around them choose first.
     crowd = {

@@ -62,7 +62,7 @@ def symbol_dirs() -> list[Path]:
         found.append(app_folder() / "SharedSupport/symbols")
     elif sys.platform == "win32":
         base = Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "KiCad"
-        found += [base / v / "share/kicad/symbols" for v in ("10.0", "9.0", "8.0", "7.0")]
+        found += [base / v / "share/kicad/symbols" for v in ("11.0", "10.0", "9.0", "8.0", "7.0")]
     else:
         found += [Path("/usr/share/kicad/symbols"), Path("/usr/local/share/kicad/symbols")]
     return [p for p in dict.fromkeys(found) if p.is_dir()]

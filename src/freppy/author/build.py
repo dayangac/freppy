@@ -28,6 +28,7 @@ from .pinnames import listed
 from .plan import (
     Plan,
     PlanPart,
+    Wish,
     box,
     check_demands,
     check_ideas,
@@ -154,6 +155,7 @@ class _Build:
         self.layers: int | None = layers
         self.placement: list[str] = []
         self.functional: list[str] = []
+        self.wishes: list[Wish] = []
         self.approved: Approved | None = None
         self.began, self.count = time.monotonic(), 0
 
@@ -239,6 +241,11 @@ class _Build:
         plan = self._settle(saved.plan)
         # What an earlier choice said against the description is not true of this edge.
         old = [f for f in saved.findings if not f.id.startswith("author.assumption-chosen-")]
+        # Older plans hold their placement wishes as facts that nobody measured.
+        claims = [f for f in old if f.id.startswith("author.assumption-place-")]
+        old = [f for f in old if f not in claims]
+        if claims and not plan.wishes:
+            plan = plan.model_copy(update={"wishes": [Wish(text=f.detail) for f in claims]})
         notes = [*old, *self.conflicts]
         self._must_fit(plan, notes)
         if self.jobs:
@@ -281,10 +288,6 @@ class _Build:
                 asked + assumed,
             )  # fmt: skip
         self.placement, self.functional = spec.placement, spec.functional
-        assumed += [
-            finding("author.assumption", f"Placement: {a}"[:160], a, Severity.info, key=f"place-{n}")
-            for n, a in enumerate(spec.functional)
-        ]
         plan = Plan(
             title=spec.title,
             parts=[],
@@ -354,6 +357,7 @@ class _Build:
         only for the demands and one idea, or for more ideas once a round has failed.
         """
         demands = [*self.placement, *(f"(assumed) {t}" for t in self.functional)]
+        self.wishes = [Wish(text=t) for t in (*self.placement, *self.functional)]
         if not demands and not trouble:
             return [baseline(plan)], []
         want = 1 if not trouble or self.candidates == 1 else min(4, 2 + self.candidates // 16)
@@ -400,6 +404,10 @@ class _Build:
                 )
                 for n, text in enumerate(demands, 1)
             ]
+        for d in reply.demands:
+            self.wishes[d.number - 1] = Wish(
+                text=self.wishes[d.number - 1].text, rules=d.rules, unmet=d.unmet
+            )
         ideas = reply.ideas[:want]
         # The first idea gets the first try, and a single board has few of them.
         ideas = [baseline(plan), *ideas]
@@ -431,6 +439,7 @@ class _Build:
                 ideas, unmet = (known, []) if known else await self._ideas(plan, trouble)
                 if not known:
                     ideas = [with_rules(i, plan.blocks) for i in ideas]
+                    plan = plan.model_copy(update={"wishes": self.wishes})
             except AuthorStop:
                 # Only a stop gets here, and it keeps the boards of earlier rounds.
                 if not attempts:

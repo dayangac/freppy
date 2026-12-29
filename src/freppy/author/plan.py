@@ -69,6 +69,14 @@ class Assumed(Model):
     quote: str = ""
 
 
+class Wish(Model):
+    """A placement demand and the rules that stand for it."""
+
+    text: str
+    rules: list[Rule] = Field(default_factory=list)
+    unmet: str = ""
+
+
 class Plan(Model):
     """The circuit and what the board must be, with every name resolved."""
 
@@ -90,6 +98,7 @@ class Plan(Model):
     # The largest size the description allows, kept for a later layout with another edge.
     limit: tuple[float, float] | None = None
     blocks: list[PlacedBlock] = Field(default_factory=list)
+    wishes: list[Wish] = Field(default_factory=list)
 
     def space(self) -> float:
         """Board area in mm² for a stated size or edge."""

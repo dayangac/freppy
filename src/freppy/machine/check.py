@@ -282,17 +282,16 @@ def _hole_gaps(design: Design, shapes: list[Shape], machine: Machine, report: _R
 
 
 def _labels(design: Design, machine: Machine, report: _Report) -> None:
-    for part in design.parts:
-        text = part.label
-        if text is None or text.hidden:
-            continue
+    texts = [(p, p.ref, p.label) for p in design.parts if p.label and not p.label.hidden]
+    texts += [(p, m.text, m) for p in design.parts for m in p.marks]
+    for part, words, text in texts:
         for rule, value, limit, what in (
             ("machine.text", text.size, machine.min_text, "high"),
             ("machine.text_width", text.thickness, machine.min_text_width, "wide in the stroke"),
         ):
             if limit is not None and value < limit - SLACK:
                 report.add(
-                    rule, part.ref, value, f"Text {part.ref} is too small to read",
+                    rule, part.ref, value, f"Text {words} is too small to read",
                     f"The text is {_mm(value)} {what}; {machine.name} prints {_mm(limit)} or more.",
                     [Location(ref=part.ref, x=text.x, y=text.y)], Severity.warning,
                 )  # fmt: skip

@@ -265,7 +265,7 @@ async def test_a_wrong_footprint_is_sent_back():
 APART = "Keep U1 away from D1, or it sees its light"
 
 
-async def test_functional_placement_becomes_rules_and_listed_assumptions():
+async def test_functional_placement_becomes_rules_and_is_measured():
     programs = []
 
     def record(program):
@@ -281,7 +281,7 @@ async def test_functional_placement_becomes_rules_and_listed_assumptions():
     for program in programs:
         rule = next(c for c in program["constraints"] if c["kind"] == "keep_apart")
         assert (rule["a"], rule["b"], rule["distance"]) == ("U1", "D1", 8)
-    assert any(x.rule == "author.assumption" and x.detail == APART for x in found[0].findings)
+    assert any(x.rule == "author.placement-wish" and APART in x.title for x in found[0].findings)
     assert f"(assumed) {APART}" in prompts_for(worker, "layout")[0]
 
 
@@ -496,7 +496,7 @@ def pair():
 def test_labels_sit_in_free_spots():
     plan = pair()
     design = placed_board(plan, {"R1": Placement(x=4, y=5), "R2": Placement(x=12, y=5)})
-    done, hidden = label(plan, design, f.MACHINE)
+    done, hidden, _ = label(plan, design, f.MACHINE)
     assert not hidden
     for part in done.parts:
         spot = part.label
@@ -509,7 +509,7 @@ def test_labels_sit_nearer_to_their_own_part_than_to_another():
     parts = [two_pads(2, ref=f"R{n}") for n in range(1, 5)]
     plan = Plan(title="t", parts=parts, nets=pair().nets)
     places = {f"R{n}": Placement(x=4 + 6 * ((n - 1) % 2), y=4 + 2.6 * (n > 2)) for n in range(1, 5)}
-    done, hidden = label(plan, placed_board(plan, places, 16, 11), f.MACHINE)
+    done, hidden, _ = label(plan, placed_board(plan, places, 16, 11), f.MACHINE)
     assert not hidden
     middle = {p.ref: (p.placement.x + 1, p.placement.y) for p in done.parts}
     for part in done.parts:
@@ -520,7 +520,7 @@ def test_labels_sit_nearer_to_their_own_part_than_to_another():
 def test_a_label_without_room_is_hidden():
     plan = pair()
     places = {"R1": Placement(x=1.1, y=1.1), "R2": Placement(x=5.2, y=1.1)}
-    done, hidden = label(plan, placed_board(plan, places, 8.4, 2.2), f.MACHINE)
+    done, hidden, _ = label(plan, placed_board(plan, places, 8.4, 2.2), f.MACHINE)
     assert hidden == ["R1", "R2"] and all(p.label.hidden for p in done.parts)
 
 
@@ -528,7 +528,7 @@ def test_labels_keep_to_the_makers_smallest_text():
     machine = f.MACHINE.model_copy(update={"min_text": 1.2, "min_text_width": 0.2})
     plan = pair()
     design = placed_board(plan, {"R1": Placement(x=4, y=5), "R2": Placement(x=12, y=5)})
-    done, _ = label(plan, design, machine)
+    done, *_ = label(plan, design, machine)
     assert all(p.label.size == 1.2 and p.label.thickness == 0.2 for p in done.parts)
 
 

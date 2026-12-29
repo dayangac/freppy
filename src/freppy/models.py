@@ -37,6 +37,12 @@ class Label(Model):
     hidden: bool = False
 
 
+class Mark(Label):
+    """A pin name printed beside its pad."""
+
+    text: str
+
+
 class Part(Model):
     """`joined`: pad groups that the footprint connects on purpose."""
 
@@ -51,6 +57,7 @@ class Part(Model):
     joined: list[list[str]] = []
     placement: Placement | None = None
     label: Label | None = None
+    marks: list[Mark] = []
     fields: dict[str, str] = {}
 
     def pin(self, number: str) -> Pin | None:

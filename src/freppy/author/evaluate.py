@@ -17,6 +17,7 @@ from .schemas import Idea
 from .score import measure, score, unpublished
 from .tabs import Tab, shares, tab_findings
 from .toolkit import Toolkit, Variant, edge_room, facing_edges, realise, with_pads
+from .wishes import measured
 
 log = logging.getLogger(__name__)
 
@@ -166,7 +167,7 @@ def _evaluate(
         )  # fmt: skip
     done.findings = [*unsure_copper(plan, design, machine, toolkit), *done.findings]
     done.score, done.step = score(plan, done.metrics), "done"
-    done.design, hidden = label(plan, design, machine, toolkit.silkscreen(design))
+    done.design, hidden, lost = label(plan, design, machine, toolkit.silkscreen(design))
     if hidden:
         done.findings.append(
             finding(
@@ -174,6 +175,16 @@ def _evaluate(
                 "The text is hidden on the board.", Severity.info,
             )
         )  # fmt: skip
+    if lost:
+        text = "; ".join(f"{ref} pin {', '.join(names)}" for ref, names in sorted(lost.items()))
+        done.findings.append(
+            finding(
+                "author.pin-names", f"No room to print the pin names of {', '.join(sorted(lost))}",
+                f"Not on the board: {text}. Look them up before you connect a wire.",
+                Severity.warning, locations=[{"ref": r} for r in sorted(lost)],
+            )
+        )  # fmt: skip
+    done.findings += measured(plan, done.design)
     return done
 
 

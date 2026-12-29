@@ -60,7 +60,8 @@ that removes the doubt.
 - pours: whether the description itself asks for ground pours or planes, or refuses them.
 - The tool draws parts, tracks, vias, one ground pour on each copper layer and a copper area on the \
 tab of a chip that needs it for heat: no other pours, slots or board text. Never assume one; if the \
-board needs it to work, choose parts that do not.
+board needs it to work, choose parts that do not. It prints the net name beside each pin of a \
+connector where there is room.
 - questions: only what a person must answer and you cannot settle with a safe assumption.
 - impossible: set it only if the description contradicts itself or physics, or asks for what this \
 machine cannot make.

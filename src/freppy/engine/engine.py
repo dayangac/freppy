@@ -75,7 +75,7 @@ class Engine(Jobs[Run]):
         except (OSError, ValueError, RuntimeError):
             raise ValueError(f"design not found: {design_path}") from None
         if confine and not path.is_relative_to(self.root):
-            raise ValueError("design_path must be inside the workspace")
+            raise ValueError("the design must lie in the folder that freppy was started in")
         if confine and ".freppy" in path.relative_to(self.root).parts:
             raise ValueError("design_path must be a design, not engine data")
         if confine:
