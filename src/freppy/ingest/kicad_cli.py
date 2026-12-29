@@ -14,7 +14,8 @@ from pathlib import Path
 from .errors import IngestError, KicadCliMissing
 from .kicad_files import project_files
 
-_MAC_APP = Path("/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli")
+_MAC_FOLDER = Path("/Applications/KiCad/KiCad.app/Contents")
+_MAC_APP = _MAC_FOLDER / "MacOS/kicad-cli"
 _CONFIG_FILES = ("kicad_common.json", "sym-lib-table", "fp-lib-table", "design-block-lib-table")
 _NOISE = "Fontconfig"
 _TEXT_OUTPUT = {".json", ".xml", ".net", ".rpt", ".txt", ".csv"}
@@ -35,6 +36,16 @@ def find_kicad_cli() -> Path:
         "kicad-cli was not found. Install KiCad 8 or newer, add kicad-cli to PATH, "
         "or set KICAD_CLI to its full path."
     )
+
+
+def app_folder() -> Path:
+    """The Mac app that kicad-cli belongs to; its Python and libraries have the same version."""
+    try:
+        cli = find_kicad_cli().resolve()
+    except KicadCliMissing:
+        return _MAC_FOLDER
+    inside = cli.parent.name == "MacOS" and cli.parents[1].name == "Contents"
+    return cli.parents[1] if inside else _MAC_FOLDER
 
 
 def _user_config(series: str) -> Path:

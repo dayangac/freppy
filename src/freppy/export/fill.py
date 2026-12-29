@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 from ..ingest import IngestError, kicad_environment
+from ..ingest.kicad_cli import app_folder
 from .patch import put_fill, read_text, write_text
 from .sexpr import ExportError, node, nodes
 from .source import NEWEST as INSTALLED
@@ -29,8 +30,7 @@ _TRIES = 3
 def _python() -> str:
     """The interpreter that ships with KiCad and can import pcbnew."""
     if sys.platform == "darwin":
-        root = Path("/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework")
-        found = root / "Versions/Current/bin/python3"
+        found = app_folder() / "Frameworks/Python.framework/Versions/Current/bin/python3"
     elif sys.platform == "win32":
         base = Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "KiCad"
         found = next(iter(sorted(base.glob("*/bin/python.exe"), reverse=True)), base)

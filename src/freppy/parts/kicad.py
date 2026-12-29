@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from ..ingest.errors import IngestError
+from ..ingest.kicad_cli import app_folder
 from ..ingest.sexpr import Sexpr, atom, atoms, child, children, numbers, parse
 from ..models import Pad, PartShape
 from . import outline as o
@@ -51,7 +52,7 @@ def library_dirs() -> list[Path]:
         system = [base / v / "share/kicad/footprints" for v in _VERSIONS]
     elif sys.platform == "darwin":
         documents = home / "Documents"
-        system = [Path("/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints")]
+        system = [app_folder() / "SharedSupport/footprints"]
     else:
         documents = home / ".local/share"
         system = [
