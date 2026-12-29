@@ -203,7 +203,7 @@ def read_part(opened: Opened, name: str | None) -> Component:
         raise ConvertError(_short(e)) from None
     except (KeyError, IndexError, TypeError, AttributeError, OverflowError, RecursionError) as e:
         raise ConvertError(f"the part is damaged ({type(e).__name__})") from None
-    part.origin = part.origin or opened.kind
+    part.origin = part.origin or ("datasheet" if part.unproven else opened.kind)
     return part
 
 

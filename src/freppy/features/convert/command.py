@@ -85,8 +85,8 @@ def add(app: typer.Typer) -> None:
                 seen = view(rows[0][1](), symbol)
                 for c in seen.checks:
                     typer.echo(f"{c.state:<5} {_plain(c.title)}")
-                    if c.detail:
-                        typer.echo(f"      {_plain(c.detail)}")
+                    if text := c.detail or ", ".join(c.pads[:20]):
+                        typer.echo(f"      {_plain(text)}")
                 raise typer.Exit(1 if any(c.state == "fault" for c in seen.checks) else 0)
             if out is None:
                 if not single:

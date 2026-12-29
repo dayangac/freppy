@@ -68,15 +68,19 @@ def _openings(part: Component) -> list[Check]:
                 continue
             if kind == "Paste" and pad.drill:
                 continue
-            # A large pad often gets its paste as several smaller openings.
+            # A large pad often gets its paste as several smaller openings, and a via in a pad
+            # lies in the opening of that pad.
             inside = [(q.x, q.y) for q in openings if q is not pad]
+            around = [q for q in openings if q.number == pad.number and q is not pad]
             if inside and covered(pad_regions(pad), np.array(inside)).any():
+                continue
+            if any(covered(pad_regions(q), np.array([(pad.x, pad.y)]))[0] for q in around):
                 continue
             missing.append(pad.number or "(no number)")
         if missing:
             out.append(Check(
                 id=kind.lower(), state="look", title=_count(len(missing), "pad", f"without {word}"),
-                detail=f"Pads {_names(missing)}.", pads=sorted(set(missing), key=natural),
+                pads=sorted(set(missing), key=natural),
             ))  # fmt: skip
         else:
             out.append(Check(id=kind.lower(), state="ok", title=f"Every pad has its {word}"))
@@ -223,7 +227,7 @@ def _same_place(part: Component) -> list[Check]:
     if not twice:
         return []
     return [Check(id="holes", state="look", title=_count(len(twice), "hole", "are drilled twice"),
-                  detail=f"Pads {_names(twice)}.", pads=twice)]  # fmt: skip
+                  pads=twice)]  # fmt: skip
 
 
 def check(part: Component, symbol: Symbol | None = None) -> list[Check]:

@@ -152,8 +152,11 @@ def test_the_command(tmp_path):
     assert many.exit_code == 0 and "2 exact" in many.output
     assert run(cli, ["convert", file, "--to", "svg"]).exit_code == 2
     assert run(cli, ["convert", "nothing_here", "--to", "svg"]).exit_code == 2
-    differs = run(cli, ["convert", file, "--part", "PLAIN", "--compare", str(FILES / "one.lbr")])
-    assert differs.exit_code == 2
+    legacy = "legacy:Hall_SOT23"
+    same = run(cli, ["convert", legacy, "--compare", legacy])
+    assert same.exit_code == 0 and "The copper is the same" in same.output
+    other = run(cli, ["convert", legacy, "--compare", "legacy:SOT23"])
+    assert other.exit_code in (1, 2) and "The copper is the same" not in other.output
 
 
 def test_the_chat_writes_a_new_file_and_says_what_was_proven(tmp_path):
@@ -213,6 +216,16 @@ def test_what_people_complain_about(part):
     assert found["paste"].pads == ["6"] and found["mask"].state == "ok"
 
 
+def test_vias_inside_a_pad_need_no_opening_of_their_own(part):
+    big = Pad(ref="", number="9", x=0, y=0, width=3, height=3, layers=["F.Cu", "F.Mask", "F.Paste"])
+    via = Pad(ref="", number="9", x=1, y=1, width=0.5, height=0.5, corner=0.25, shape="circle",
+              layers=["*.Cu"], drill=0.2)  # fmt: skip
+    part.shape.pads = [big, via]
+    assert {c.id: c.state for c in check(part)}["mask"] == "ok"
+    via.x = 4
+    assert {c.id: c.pads for c in check(part)}["mask"] == ["9"]
+
+
 def test_the_packages_of_kicad_are_not_called_mirrored(library):
     from freppy.features.convert.sources import installed
 
@@ -243,5 +256,5 @@ def test_a_datasheet_shows_its_price_first_and_stays_unconfirmed(tmp_path, kicad
     got = read.json()
     assert read.status_code == 200, got
     (view,) = ask(app, (f"{BASE}/part", {"ref": {"file": got["file"], "part": got["part"]}}))
-    assert "not confirmed" in view.json()["unproven"]
+    assert "not confirmed" in view.json()["unproven"] and view.json()["origin"] == "datasheet"
     assert len(view.json()["pads"]) == 8 and json.dumps(got["quotes"])
