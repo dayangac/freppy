@@ -6,7 +6,7 @@ from itertools import pairwise
 Point = tuple[float, float]
 Loop = list[Point]
 
-ARC_ERROR = 0.002
+ARC_ERROR = 0.0005
 
 
 def _round(x: float, y: float) -> Point:

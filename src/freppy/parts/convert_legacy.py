@@ -246,7 +246,6 @@ def split_label(text: str) -> tuple[int | None, str]:
 
 
 def convert(name: str, cls, node: ast.ClassDef, lines: list[str], source: str) -> dict:
-    warnings: list[str] = []
     try:
         item = _build(cls)
         shape = item.shape
@@ -254,6 +253,12 @@ def convert(name: str, cls, node: ast.ClassDef, lines: list[str], source: str) -
         if name != "fab":
             raise
         item, shape = None, _fab_logo()
+    return convert_item(name, item, shape, node, lines, source)
+
+
+def convert_item(name: str, item, shape, node: ast.ClassDef, lines: list[str], source: str) -> dict:
+    """`item` is one built part of the old library: its pads, labels and holes."""
+    warnings: list[str] = []
     points = [(p.x, p.y) for p in item.pad[1:]] if item else []
     labels = item.labels if item else []
     holes = [h for h, *_ in getattr(item, "holes", None) or []]

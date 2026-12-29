@@ -117,6 +117,14 @@ def test_field_tags(library, name):
         assert (tag.ref, tag.pin, tag.layer) == (name, p.number, "F.Cu")
 
 
+def _off(points, loop) -> float:
+    """How far the corners of one outline lie from another one."""
+    p, a = np.array(points)[:, None], np.array(loop)
+    b = np.roll(a, -1, 0) - a
+    t = np.clip(((p - a) * b).sum(2) / np.maximum((b * b).sum(1), 1e-18), 0, 1)
+    return float(np.hypot(*(p - a - t[..., None] * b).transpose(2, 0, 1)).min(1).max())
+
+
 def test_board_and_library_readers_agree(library):
     """Boards and libraries have a pad reader each; they must give the same copper."""
     count, outlines = 0, 0
@@ -134,9 +142,7 @@ def test_board_and_library_readers_agree(library):
                 assert np.allclose(*numbers, atol=1e-5), where
                 assert len(a.polygons) == len(b.polygons), where
                 for one, two in zip(a.polygons, b.polygons, strict=True):
-                    one, two = np.array(one), np.array(two)
-                    apart = np.hypot(*(one[:, None] - two[None]).transpose(2, 0, 1))
-                    assert max(apart.min(0).max(), apart.min(1).max()) < 0.006, where
+                    assert max(_off(one, two), _off(two, one)) < 0.003, where
                     outlines += 1
                 count += 1
     assert count > 5000 and outlines > 100

@@ -13,12 +13,13 @@ from ..ingest import IngestError, load
 from ..models import Model, PartShape
 from ..review.fetch import write_atomic
 from .errors import PartError
-from .kicad import find_footprint, library_dirs, load_file
+from .kicad import PROJECT, find_footprint, library_dirs, load_file, project_files
 from .legacy import load_legacy, table
 from .placed import shape_of
 
 _HEAD = 4096
 _FORMAT = 1
+MAX_OWN = 5000
 _DESCR = re.compile(r'\((descr|tags)\s+"((?:[^"\\]|\\.)*)"')
 _WORD = re.compile(r"[a-z0-9.]+")
 _DESIGNS = (".json", ".kicad_pcb")
@@ -133,6 +134,16 @@ def _stamp(root: Path) -> int:
     return root.stat().st_mtime_ns
 
 
+def _own_parts() -> list[tuple[PartHit, str, str]]:
+    """Read anew every time, so a part is found as soon as it is saved."""
+    hits = [
+        PartHit(source=f"{PROJECT}:{p.stem}", name=p.stem, description=_read_head(p)[:300],
+                kind=PROJECT)
+        for p in project_files()[:MAX_OWN]
+    ]  # fmt: skip
+    return [(h, h.source.lower(), h.description.lower()) for h in hits]
+
+
 def _score(words: list[str], name: str, text: str) -> float:
     total = 0.0
     parts = set(_WORD.findall(name.replace("_", " ")))
@@ -153,12 +164,12 @@ def _score(words: list[str], name: str, text: str) -> float:
 
 
 def search_parts(query: str, limit: int = 20) -> list[PartHit]:
-    """Best matches first over the installed KiCad libraries and the legacy parts."""
+    """Best matches first over the installed KiCad libraries, the legacy parts and the saved ones."""
     words = list(dict.fromkeys(w.strip(".") for w in _WORD.findall(query.lower()[:200])))
     words = [w for w in words if w][:12]
     if not words or limit <= 0:
         return []
-    index = _index(tuple((root, _stamp(root)) for root in library_dirs()))
+    index = _index(tuple((root, _stamp(root)) for root in library_dirs())) + _own_parts()
     ranked = []
     for hit, name, text in index:
         score = _score(words, name, text)

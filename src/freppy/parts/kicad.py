@@ -20,6 +20,24 @@ COURTYARD_MARGIN = 0.25
 _NAME = re.compile(r"[^/\\:\x00]+")
 _GRAPHICS = ("fp_line", "fp_rect", "fp_circle", "fp_arc", "fp_poly", "fp_curve")
 _VERSIONS = ("10.0", "9.0", "8.0", "7.0", "6.0")
+PROJECT = "project"
+_project: Path | None = None
+
+
+def use_project(workspace: Path | None) -> None:
+    """Also find the parts that were saved in this workspace, as `project:Name`."""
+    global _project
+    _project = project_folder(workspace) if workspace else None
+
+
+def project_folder(workspace: Path) -> Path:
+    return Path(workspace).absolute() / ".freppy" / "parts" / f"{PROJECT}.pretty"
+
+
+def project_files() -> list[Path]:
+    if _project is None or not _project.is_dir():
+        return []
+    return sorted(p for p in _project.glob("*.kicad_mod") if p.is_file() and not p.is_symlink())
 
 
 def library_dirs() -> list[Path]:
@@ -55,6 +73,8 @@ def find_footprint(library: str, name: str) -> Path | None:
         path = root / f"{library}.pretty" / f"{name}.kicad_mod"
         if path.is_file():
             return path
+    if library == PROJECT:
+        return next((p for p in project_files() if p.stem == name), None)
     return None
 
 
@@ -185,13 +205,27 @@ class _Reader:
     def read(self) -> PartShape:
         pads = [p for n in children(self.root, "pad") if (p := self._pad(n))]
         self._notes(pads)
+        named = [n for n in children(self.root, "property") if len(atoms(n)) > 1]
+        extra = {atoms(n)[0]: atoms(n)[1] for n in named}
+        if status := extra.get("Status"):
+            self.warn(status[:300])
         return PartShape(
             name=self.name,
             pads=pads,
+            pin_names=self._pin_names(),
+            mpn=extra.get("MPN") or None,
             courtyard=self._courtyard(pads),
             source=self.source,
             warnings=self.warnings,
         )
+
+    def _pin_names(self) -> dict[str, str]:
+        names = {}
+        for node in children(self.root, "pad"):
+            number, name = (atoms(node) + [""])[0], atom(node, "pinfunction")
+            if number and name:
+                names.setdefault(number, name)
+        return names
 
     def _pad(self, node: Sexpr) -> Pad | None:
         number, kind, shape = (atoms(node) + ["", "", ""])[:3]
