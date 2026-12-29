@@ -1,4 +1,9 @@
-.venv/
+.venv
 __pycache__/
 *.pyc
 .DS_Store
+node_modules/
+dist/
+.freppy/
+bench/corpus/cache/
+bench/results/raw/
