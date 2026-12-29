@@ -158,13 +158,11 @@ def spoken(c: Circuit, part: Part) -> tuple[str, ...]:
 
 def transceiver_side(c: Circuit, conn: Conn) -> str | None:
     """Direction of a bus transceiver's logic pin, from its name. Symbols often type it wrongly."""
-    part, pin = conn
-    if not _bus(c, part):
+    found = c.pin_tokens(*conn)
+    into, out = (any(p.fullmatch(t) for t in found) for p in (_INTO, _OUT_OF))
+    if not (into or out) or not _bus(c, conn[0]):
         return None
-    found = c.pin_tokens(part, pin)
-    if any(_INTO.fullmatch(t) for t in found):
-        return "input"
-    return "output" if any(_OUT_OF.fullmatch(t) for t in found) else None
+    return "input" if into else "output"
 
 
 def is_transceiver(c: Circuit, part: Part) -> bool:

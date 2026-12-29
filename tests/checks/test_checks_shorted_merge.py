@@ -22,9 +22,9 @@ def test_shorted_part(ref, value):
     assert found.fix is None
 
 
-def test_resistor_without_a_value_is_only_a_warning():
+def test_resistor_without_a_value_is_only_information():
     (found,) = shorted("R1", "R_1206")
-    assert found.severity == "warning"
+    assert found.severity == "info"
     assert "set its value to 0R" in found.detail
 
 

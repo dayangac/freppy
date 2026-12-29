@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 from ..models import Cite, Design, Finding, Fix, Location, PartFacts, Severity
 from .circuit import Circuit
+from .coverage import gaps
 
 log = logging.getLogger(__name__)
 
@@ -89,6 +90,7 @@ def run_checks(design: Design, facts: dict[str, PartFacts]) -> list[Finding]:
                     fix=hit.fix,
                 ),
             )
+    found |= {gap.id: gap for gap in gaps(circuit)}
     order = list(Severity)
     return sorted(found.values(), key=lambda f: (order.index(f.severity), -f.confidence, f.id))
 

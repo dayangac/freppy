@@ -14,6 +14,8 @@ _MCU = re.compile(
     r"STM32|ATMEGA|ATTINY|ATSAM|SAMD|RP2040|RP235|ESP32|ESP8266|NRF5|PIC\d|MSP430|CH32|GD32|LPC\d",
     re.IGNORECASE,
 )
+# Below this a visible LED carries almost no current even without a resistor.
+_LED_VOLTS = 2.0
 _BUILT_IN_RESISTOR = re.compile(r"resistor|\b(?:5|12|24)\s?V\b", re.IGNORECASE)
 
 
@@ -86,6 +88,8 @@ def crystal_load(c: Circuit):
                 locations=[at(part, pin, net)] if one else where,
                 evidence=evidence,
                 confidence=0.85 if one else 0.55,
+                # Many chips have the capacitors inside, so two missing ones prove little.
+                severity="warning" if one else "info",
                 fix=_match_other_side(c, part, net, loads[1 - empty[0]]) if one else None,
             )
             continue
@@ -278,10 +282,10 @@ def led_no_resistor(c: Circuit):
         a, k = (c.net(part, p) for p in pins)
         where = [at(part, p, c.net(part, p)) for p in pins]
         # Only a rail of known voltage counts: "VLED" may be a constant-current output.
-        if a and k and (c.volts(a) or 0) >= 1.8 and names.is_ground(k):
+        if a and k and (c.volts(a) or 0) > _LED_VOLTS and names.is_ground(k):
             sink, confidence = f"{k}", 0.95
         else:
-            rail, drive = (a, k) if (c.volts(a) or 0) >= 1.8 else (k, a)
+            rail, drive = (a, k) if (c.volts(a) or 0) > _LED_VOLTS else (k, a)
             if not rail or not drive or not (names.is_ground(rail) or c.volts(rail)):
                 continue
             others = [(p, q) for p, q in c.on(drive) if p.ref != part.ref and c.kind(p) != "TP"]

@@ -7,40 +7,10 @@ from functools import cached_property
 
 from ..models import Cite, Design, EditOp, Location, Pad, Part, PartFacts, Pin, PinFact
 from . import names, values
+from .functions import Functions, drawn_functions
+from .kinds import kind_of
 
 Conn = tuple[Part, Pin]
-
-_KIND_BY_REF = {
-    "R": "R", "C": "C", "L": "L", "FB": "FB", "D": "D", "LED": "D", "Q": "Q", "U": "U", "IC": "U",
-    "J": "J", "P": "J", "CN": "J", "CON": "J", "X": "X", "Y": "X", "F": "F", "RN": "RN", "TP": "TP",
-    "H": "H", "JP": "JP", "SW": "SW", "BT": "BT",
-}  # fmt: skip
-_KIND_BY_LIB = [
-    (re.compile(r"Device:R(?:_Small|_US|_Small_US)?$|resistor$", re.IGNORECASE), "R"),
-    (re.compile(r"Device:C(?:_|$)|capacitor$", re.IGNORECASE), "C"),
-    (re.compile(r"Device:(?:L_)?Ferrite", re.IGNORECASE), "FB"),
-    (re.compile(r"Device:L(?:_|$)|inductor$", re.IGNORECASE), "L"),
-    (
-        re.compile(r"Device:(?:LED|D)(?:_|$)|^Diode:|^LED:|(?:_|^)(?:led|diode)$", re.IGNORECASE),
-        "D",
-    ),
-    (re.compile(r"Device:(?:Poly)?fuse|fuse$", re.IGNORECASE), "F"),
-    (re.compile(r"Device:(?:Crystal|Resonator)|crystal$", re.IGNORECASE), "X"),
-    (re.compile(r"TestPoint", re.IGNORECASE), "TP"),
-    (re.compile(r"^simple_(?:mosfet|transistor)$"), "Q"),
-    (re.compile(r"^simple_(?:pin_header|connector)$"), "J"),
-    (re.compile(r"^Connector", re.IGNORECASE), "J"),
-    (re.compile(r"(?:^|:|_)Module(?:_|:)", re.IGNORECASE), "U"),
-    (re.compile(r"^Oscillator:", re.IGNORECASE), "U"),
-    (re.compile(r"R_(?:Pack|Network)", re.IGNORECASE), "RN"),
-    (re.compile(r"^Transistor_|Device:Q_", re.IGNORECASE), "Q"),
-    (
-        re.compile(
-            r"^(?:MCU|Sensor|Interface|Regulator|Amplifier|Memory|Driver|RF)_", re.IGNORECASE
-        ),
-        "U",
-    ),
-]
 
 
 def extent(pad: Pad) -> tuple[list[tuple[float, float]], float]:
@@ -70,6 +40,8 @@ class Circuit:
         self._net_of: dict[tuple[str, str], str] = {}
         self._taken = {n.name for n in design.nets}
         self._taken |= {pin.net for p in design.parts for pin in p.pins if pin.net}
+        self._kinds: dict[str, str] = {}
+        self._functions: dict[tuple, Functions] = {}
         by_ref = {p.ref: p for p in self.all_parts}
         links = [(n.name, node.ref, node.pin) for n in design.nets for node in n.nodes]
         links += [(pin.net, p.ref, pin.number) for p in self.all_parts for pin in p.pins if pin.net]
@@ -119,12 +91,9 @@ class Circuit:
         return None if names.is_unconnected(net) else net
 
     def kind(self, part: Part) -> str:
-        for pattern, kind in _KIND_BY_LIB:
-            if part.lib_id and pattern.search(part.lib_id):
-                return kind
-        match = re.match(r"([A-Za-z]+)\d", part.ref)
-        kind = _KIND_BY_REF.get(match[1].upper(), "?") if match else "?"
-        return "U" if kind == "?" and part.lib_id == "simple_chip" else kind
+        if part.ref not in self._kinds:
+            self._kinds[part.ref] = kind_of(part)
+        return self._kinds[part.ref]
 
     def of_kind(self, *kinds: str) -> list[Part]:
         return [p for p in self.parts if self.kind(p) in kinds]
@@ -196,7 +165,7 @@ class Circuit:
 
     def _named_volts(self, net: str) -> float | None:
         # VBUS also names motor and DC-link buses, so it means 5 V only next to a USB connector.
-        if names.leaf(net).upper().lstrip("+") in {"VBUS", "USB_VBUS", "VUSB"}:
+        if names.unnumbered(names.leaf(net)).upper().lstrip("+") in {"VBUS", "USB_VBUS", "VUSB"}:
             return 5.0 if self.has_usb else None
         return names.supply(net)[1]
 
@@ -235,6 +204,14 @@ class Circuit:
             return ""
         verb = "is" if len(marked) == 1 else "are"
         return f" {', '.join(marked)} {verb} marked no-connect in the schematic."
+
+    def functions(self, part: Part) -> Functions:
+        # The same part is often used many times, and a library search is slow.
+        pins = tuple((p.number, p.name, p.etype, *p.alternates) for p in part.pins)
+        key = (part.lib_id, part.mpn, part.value, pins)
+        if key not in self._functions:
+            self._functions[key] = drawn_functions(part)
+        return self._functions[key]
 
     def pin_name(self, part: Part, pin: Pin) -> str:
         """Datasheet name when known, otherwise the symbol's name."""

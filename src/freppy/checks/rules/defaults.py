@@ -102,35 +102,49 @@ def transceiver_in_standby(c: Circuit):
 # VCCD is left out: on Cypress parts it is the output of the core regulator.
 _CORE_SUPPLY = re.compile(r"(?!VCCD)[AD]?V(?:DD|CC)(?:A|D|IO)?(?:_?\d)?")
 _MAY_STAY_OPEN = re.compile(r"module|protection|connector", re.IGNORECASE)
+_MAIN_SUPPLY = re.compile(r"VMOT|VM[AB]?\d?|P?VIN\d?|PVDD\d?|PVCC\d?|VBAT|VSYS|VS|VBB")
 
 
-@rule("supply-marked-unused", "Supply pin is marked no-connect", "error")
+def _makes_its_own(c: Circuit, part: Part, found: set[str]) -> bool:
+    """Motor drivers and converters often make AVDD or DVDD inside from the main supply."""
+    if not all(re.match("[AD]V", t) for t in found):
+        return False
+    return any(
+        c.net(part, p) and any(map(_MAIN_SUPPLY.fullmatch, names.tokens(p.name))) for p in part.pins
+    )
+
+
+# A cited datasheet row makes it an error in `required-level-floating`.
+@rule("supply-marked-unused", "Supply pin is marked no-connect", "warning")
 def supply_marked_unused(c: Circuit):
     """ERC accepts any pin that carries a no-connect mark, even a supply input."""
     for part in c.of_kind("U"):
         if _MAY_STAY_OPEN.search(f"{part.lib_id} {part.value} {part.footprint}"):
             continue
         for pin in part.pins:
-            found = names.tokens(pin.name)
+            found, fact = names.tokens(pin.name), c.pin_fact(part, pin)
             if (
                 not pin.no_connect
                 or pin.etype != "power_in"
-                or c.pin_fact(part, pin)
+                or (fact and fact.cite)
                 or not found
                 or not all(_CORE_SUPPLY.fullmatch(t) for t in found)
                 or len(c.on_with_dnp(c.net(part, pin))) > 1
             ):
                 continue
-            same = [p for p in part.pins if p.name == pin.name and c.is_positive(c.net(part, p))]
+            # Pins of one name are usually joined inside the part.
+            if any(p.name == pin.name and len(c.on(c.net(part, p))) > 1 for p in part.pins):
+                continue
+            if _makes_its_own(c, part, found):
+                continue
             yield Hit(
                 title=f"{part.ref} supply pin {pin.number} ({pin.name}) is marked no-connect",
                 detail=(
                     f"The symbol says {pin.name} is a supply input, but nothing powers it. ERC "
-                    "stays quiet because of the no-connect mark. The part, or the block behind "
-                    "this pin, will not work."
+                    "stays quiet because of the no-connect mark. If the symbol is right, the part "
+                    "or the block behind this pin will not work. Check the datasheet."
                 ),
                 locations=[at(part, pin)],
                 evidence=[c.cite_part(part)],
-                confidence=0.6 if same else 0.85,
-                severity="warning" if same else "error",
+                confidence=0.75,
             )

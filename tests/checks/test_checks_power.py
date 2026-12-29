@@ -1,5 +1,5 @@
 import pytest
-from checks_helpers import Builder, facts, limit, repair
+from checks_helpers import Builder, facts, limit, pin, repair, table
 
 ABS = limit("Supply voltage VDD", "absolute", pin="VDD", max=3.6)
 REC = limit("Supply voltage VDD", "recommended", pin="VDD", min=2.7, max=3.6)
@@ -90,8 +90,53 @@ def placed(distance, **kw):
 
 def test_decoupling_far():
     (found,) = placed(30).run("decoupling-far")
-    assert "29 mm" in found.title
+    assert found.severity == "info"
+    assert "29 mm" in found.detail
     assert placed(4).run("decoupling-far") == []
+
+
+def test_far_capacitors_give_one_finding_for_the_board():
+    b = placed(30).part("U2", "X", {"1 VDD power_in": "+3V3", "2 GND": "GND", "3 IO": "S"})
+    (found,) = b.pad("U2", "1", 70).run("decoupling-far")
+    assert "2 supply inputs" in found.title
+    assert {x.ref for x in found.locations} == {"U1", "U2"}
+
+
+def far_warning(b, sheet=None):
+    (found,) = b.run("decoupling-far", sheet)
+    return found.severity == "warning" and found.detail
+
+
+def test_distance_matters_for_a_reason():
+    ask = "Bypass with 100nF placed close to the pin."
+    sheet = {"U1": table(pin("1", "VDD", "power", requirement=ask))}
+    assert ask in far_warning(placed(30), sheet)
+    assert not far_warning(placed(30), {"U1": table(pin("1", "VDD", "power"))})
+
+    buck = {"1 VIN power_in": "+5V", "2 GND": "GND", "3 SW": "LX"}
+    b = (
+        Builder()
+        .part("U1", "BUCK", buck)
+        .two("L1", "10uH", "LX", "+3V3")
+        .two("C1", "10u", "+5V", "GND")
+    )
+    assert "switching regulator" in far_warning(b.pad("U1", "1", 0).pad("C1", "1", 30))
+
+    assert "radio" in far_warning(placed(30, lib_id="RF_Transceiver:SX1276"))
+    for value, fast in (("48MHz", True), ("8MHz", False)):
+        clocked = placed(30).two("Y1", value, "SIG", "XOUT")
+        assert bool(far_warning(clocked)) is fast
+
+
+def test_rarely_switching_parts_need_no_capacitor_badly():
+    pins = {"1 IN": "BTN", "2 GND": "GND", "4 ~{OUT}": "ON", "6 VCC power_in": "+5V"}
+    b = Builder().part("U1", "MAX", pins)
+    (found,) = b.run("decoupling-missing")
+    assert found.severity == "info"
+    ask = {"U1": table(pin("6", "VCC", "power", requirement="Bypass with a 100nF capacitor."))}
+    assert b.run("decoupling-missing", ask)[0].severity == "warning"
+    b.part("U2", "X", {"1 VDD power_in": "+5V", "2 GND": "GND", "3 SCL": "S"})
+    assert b.run("decoupling-missing")[0].severity == "warning"
 
 
 def test_decoupling_far_uses_nearest_and_skips_unplaced():

@@ -34,11 +34,14 @@ def test_unconnected_pin_and_foreign_numbering_are_quiet():
     assert board(["pin1", "pin2"], format="tscircuit").run("pin-pad-mismatch") == []
 
 
-def test_exposed_pad_without_pin_is_only_a_warning():
+def test_thermal_pad_without_pin_is_only_information():
     b = board(["1", "2", "3", "4"])
     b.pads[-1].width = b.pads[-1].height = 3
+    # A mounting or shield pad: nothing says that it matters.
+    assert b.run("pin-pad-mismatch") == []
+    b.parts[0].footprint = "Package_DFN_QFN:QFN-3-1EP"
     (found,) = b.run("pin-pad-mismatch")
-    assert found.severity == "warning"
+    assert found.severity == "info"
     assert found.confidence < 0.7
 
 
@@ -198,15 +201,20 @@ def test_one_small_pad_past_the_last_pin_is_an_omitted_pin():
     assert chip_on({n: 1 for n in range(1, 10)}).run("pin-pad-mismatch") == []
 
 
-def test_footprint_with_more_pins_than_the_symbol():
-    (found,) = chip_on({n: 1 for n in range(1, 13)}).run("pin-pad-mismatch")
-    assert "9, 10, 11, 12" in found.title
-    assert "package" in found.detail
+def test_extra_pads_count_only_with_a_reason():
+    b = chip_on({n: 1 for n in range(1, 13)})
+    assert b.run("pin-pad-mismatch") == []
+    sheet = {"U1": table(pin("9", "GND", "power"), pin("10", "NC", "nc"))}
+    (found,) = b.run("pin-pad-mismatch", sheet)
     assert found.severity == "warning"
+    assert "GND" in found.detail and found.locations[1].pin == "9"
+    # Copper of a net ends on pad 12.
+    (found,) = b.track("N1", 0.2, 0, 12).run("pin-pad-mismatch")
+    assert "N1" in found.detail and found.locations[1].pin == "12"
 
 
 def test_exposed_pad_wired_on_the_board_only():
-    b = chip_on({n: 1 for n in range(1, 9)} | {9: 3})
+    b = chip_on({n: 1 for n in range(1, 9)} | {9: 3}, footprint="QFN")
     assert len(b.run("pin-pad-mismatch")) == 1
     b.pads[-1].net = "GND"
     assert b.run("pin-pad-mismatch") == []

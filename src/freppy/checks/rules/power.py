@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from collections.abc import Iterator
 
-from ...models import EditOp, Fix, Limit, Part, PartFacts, Pin
+from ...models import Cite, EditOp, Fix, Limit, Part, PartFacts, Pin
 from .. import names, values
 from ..circuit import Circuit, at, extent
 from ..registry import Hit, rule
@@ -197,6 +198,38 @@ def decouplers(c: Circuit, net: str) -> list[tuple[Part, str]]:
     ]
 
 
+# Reset chips, supervisors and push-button controllers have only such signals. Their output changes
+# once in a while, so there is no switching current for a capacitor to supply.
+_RARE_SIGNAL = re.compile(
+    r"IN\d?|OUT\d?|N?RE?SE?T|N?MR|PB|PBRST|CLEAR|CLR|SET|SENSE|N?INT|KILL|CT|CD|DLY|TOL",
+    re.IGNORECASE,
+)
+_CAPACITOR_ASKED = re.compile(r"bypass|decoupl|capacitor|[uµμn]F\b", re.IGNORECASE)
+
+
+def _is_slow(c: Circuit, part: Part) -> bool:
+    if len(part.pins) > 8 or _asks_for_capacitor(c, part):
+        return False
+    signals = [
+        c.pin_tokens(part, p)
+        for p in part.pins
+        if not names.is_power_pin(n := c.pin_name(part, p)) and not names.is_ground_pin(n)
+    ]
+    return bool(signals) and all(
+        found and all(map(_RARE_SIGNAL.fullmatch, found)) for found in signals
+    )
+
+
+def _asks_for_capacitor(c: Circuit, part: Part) -> bool:
+    sheet = c.facts.get(part.ref)
+    return any(
+        f.cite
+        and names.is_power_pin(f.name)
+        and _CAPACITOR_ASKED.search(f"{f.function} {f.requirement}")
+        for f in ([*sheet.pins, *sheet.requirements] if sheet else [])
+    )
+
+
 @rule("decoupling-missing", "Supply pin has no decoupling capacitor", "warning")
 def decoupling_missing(c: Circuit):
     by_net: dict[str, list[tuple[Part, Pin]]] = defaultdict(list)
@@ -208,16 +241,21 @@ def decoupling_missing(c: Circuit):
         absent = sorted({p.ref for p, _ in c.on_with_dnp(net) if p.dnp and c.kind(p) == "C"})
         note = f" {', '.join(absent)} would do it but is marked DNP." if absent else ""
         note += c.mark_note(*conns)
+        slow = all(_is_slow(c, p) for p, _ in conns)
+        effect = (
+            "The parts on it switch rarely and draw little, so this seldom matters."
+            if slow
+            else "Switching current then comes through the full supply path, which causes resets "
+            "and noise."
+        )
         users = ", ".join(sorted({p.ref for p, _ in conns}))
         yield Hit(
             title=f"No decoupling capacitor on {net}, which supplies {users}",
-            detail=(
-                f"No fitted capacitor connects to {net}. Switching current then comes through the "
-                f"full supply path, which causes resets and noise.{note}"
-            ),
+            detail=f"No fitted capacitor connects to {net}. {effect}{note}",
             locations=[at(part, pin, net) for part, pin in conns],
             evidence=[c.cite_net(net)],
             confidence=0.85 if c.is_positive(net) else 0.7,
+            severity="info" if slow else "warning",
             fix=None if absent else _decoupling_fix(c, net, [p for p, _ in conns]),
         )
 
@@ -234,12 +272,96 @@ def _decoupling_fix(c: Circuit, net: str, parts: list[Part]) -> Fix | None:
 
 
 _FAR_MM = 10.0
+# The leads of a through-hole chip already add more inductance than a few centimetres of track.
+_FAR_THROUGH_HOLE_MM = 25.0
+_MEMORY_MODULE = re.compile(r"(?:SO-?)?DIMM|SIMM|SIM_?(?:30|72)", re.IGNORECASE)
 
 
-@rule("decoupling-far", "Nearest decoupling capacitor is far away", "warning", ["board"])
+_NEARBY = re.compile(
+    r"\b(?:close|near|adjacent|next to|within \d+(?:\.\d+)? ?mm|directly (?:at|across))",
+    re.IGNORECASE,
+)
+_RADIO = re.compile(r"^RF_|\b(?:SX12\d\d|CC1[12]\d\d|NRF24|SI44\d\d|RFM\d\d)", re.IGNORECASE)
+_AERIAL = re.compile(r"ANT\d?|RF_?(?:IN|OUT|IO|[PN])?\d?|RFIO_?\w*", re.IGNORECASE)
+_FAST_MHZ = 30
+
+
+def _why_near(c: Circuit, part: Part, pins: list[Pin]) -> tuple[str, list[Cite]] | None:
+    """What makes the distance matter for this part, if anything is known to."""
+    sheet, numbers = c.facts.get(part.ref), {p.number for p in pins}
+    for fact in [*sheet.pins, *sheet.requirements] if sheet else []:
+        text = f"{fact.function} {fact.requirement}"
+        if (
+            fact.cite
+            and fact.number in numbers
+            and _CAPACITOR_ASKED.search(text)
+            and _NEARBY.search(text)
+        ):
+            return f'The datasheet asks for it: "{fact.requirement[:200]}".', [fact.cite]
+    tokens = {t for p in part.pins for t in c.pin_tokens(part, p)}
+    inputs = {"VIN", "PVIN", "AVIN", "IN"} & {t for p in pins for t in c.pin_tokens(part, p)}
+    switched = [p for p in part.pins if c.pin_tokens(part, p) & {"SW", "LX", "PH"}]
+    if inputs and any((n := c.net(part, p)) and c.neighbours(n, "L") for p in switched):
+        why = (
+            "It is a switching regulator, whose input current is chopped at every cycle, so the "
+            "loop through this capacitor radiates and overshoots."
+        )
+        return why, []
+    if _RADIO.search(part.lib_id or part.value) or any(map(_AERIAL.fullmatch, tokens)):
+        return "It is a radio part, and supply noise reaches its signal.", []
+    clocks = {
+        float(match[1])
+        for pin in part.pins
+        for other, _ in c.on(c.net(part, pin))
+        if c.kind(other) == "X" or re.search(r"oscillator", other.lib_id or "", re.IGNORECASE)
+        if (match := re.search(r"(\d+(?:\.\d+)?)\s?MHz", other.value, re.IGNORECASE))
+    }
+    if clocks and max(clocks) >= _FAST_MHZ:
+        return f"It runs from a {max(clocks):g} MHz clock.", []
+    return None
+
+
+@rule("decoupling-far", "Nearest decoupling capacitor is far away", "info", ["board"])
 def decoupling_far(c: Circuit):
+    plain = []
+    for part, net, pins, gap, nearest in _far(c):
+        if not (why := _why_near(c, part, pins)):
+            plain.append((part, net, pins, gap, nearest))
+            continue
+        yield Hit(
+            title=f"{part.ref} nearest decoupling capacitor on {net} is {gap:.0f} mm away",
+            detail=f"{nearest} is the closest capacitor to {part.ref} "
+            f"{c.pin_name(part, pins[0])} at {gap:.1f} mm. {why[0]} Place one within a few "
+            "millimetres.",
+            locations=[*(at(part, pin, net) for pin in pins), at(c.design.part(nearest))],
+            evidence=[c.cite_net(net), *why[1]],
+            confidence=0.75,
+            severity="warning",
+        )
+    if plain:
+        plain.sort(key=lambda x: -x[3])
+        listed = "; ".join(
+            f"{part.ref} on {net}: {gap:.0f} mm to {nearest}"
+            for part, net, _, gap, nearest in plain[:12]
+        )
+        more = f"; and {len(plain) - 12} more" if len(plain) > 12 else ""
+        yield Hit(
+            title=f"Nearest decoupling capacitor is over {_FAR_MM:.0f} mm away at "
+            f"{len(plain)} supply {'input' if len(plain) == 1 else 'inputs'}",
+            detail=f"{listed}{more}. Shorter is better, but nothing known about these parts makes "
+            "the distance a fault.",
+            locations=[at(part, pin, net) for part, net, pins, *_ in plain for pin in pins],
+            evidence=[c.cite_net(net) for net in sorted({x[1] for x in plain})[:5]],
+            confidence=0.75,
+        )
+
+
+def _far(c: Circuit) -> Iterator[tuple[Part, str, list[Pin], float, str]]:
+    """Supply inputs with a distant capacitor: (chip, net, pins, distance in mm, capacitor)."""
     for (ref, net), pins in _supply_pins(c).items():
         part = c.design.part(ref)
+        if _MEMORY_MODULE.search(f"{part.footprint} {part.value}"):
+            continue
         targets = [pad for pin in pins for pad in c.pads_of(part, pin.number)]
         capacitors = [(p, near) for p, near in decouplers(c, net) if c.kind(p) == "C"]
         gaps = [
@@ -254,22 +376,9 @@ def decoupling_far(c: Circuit):
         if not gaps or any(p.ref not in c.pads for p, _ in capacitors):
             continue
         gap, nearest = min(gaps)
-        if gap <= _FAR_MM:
-            continue
-        yield Hit(
-            title=f"{ref} nearest decoupling capacitor on {net} is {gap:.0f} mm away",
-            detail=(
-                f"{nearest} is the closest capacitor to {ref} "
-                f"{c.pin_name(part, pins[0])} at {gap:.1f} mm. Track inductance over that distance "
-                "defeats a decoupling capacitor; place one within a few millimetres."
-            ),
-            locations=[
-                *(at(part, pin, net) for pin in pins),
-                at(c.design.part(nearest)),
-            ],
-            evidence=[c.cite_net(net)],
-            confidence=0.75,
-        )
+        drilled = any(pad.drill for pad in targets)
+        if gap > (_FAR_THROUGH_HOLE_MM if drilled else _FAR_MM):
+            yield part, net, pins, gap, nearest
 
 
 def reference(facts: PartFacts) -> tuple[float, Limit] | None:

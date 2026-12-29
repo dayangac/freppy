@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import math
 import re
+from collections import defaultdict
+from collections.abc import Iterator
+from statistics import median
 
-from ...models import EditOp, Fix, Part, Pin, PinFact
+from ...models import EditOp, Fix, Pad, Part, Pin, PinFact
 from .. import names
 from ..circuit import Circuit, at
 from ..registry import Hit, rule
@@ -37,11 +41,16 @@ _PINS_IN_NAME = re.compile(
     r"(?:SOIC|T?SSOP|HTSSOP|MSOP|VSSOP|V?QFN|DFN|WSON|[LT]QFP|SOT-23|SOT-353|SOT-363|DIP)"
     r"-(\d+)(?:-(\d+)(?!EP))?(?:-(\d+)EP)?(?![\d])"
 )
+_ALL_NEEDED = re.compile(
+    r"\b(?:all|every|each|both)\b[^.;]{0,60}\b(?:must|shall|should|needs? to|required)\b",
+    re.IGNORECASE,
+)
 _CAPACITOR = re.compile(r"capacitor|bypass|decoupl|\b\d+(?:\.\d+)?\s*[pnuµμ]F\b", re.IGNORECASE)
 
 
 @rule("pin-pad-mismatch", "Symbol pin has no matching footprint pad", "error")
 def pin_pad_mismatch(c: Circuit):
+    unused: dict[tuple, list[Part]] = defaultdict(list)
     for part in c.all_parts:
         pads = {p.number for p in c.pads.get(part.ref, []) if p.number}
         numbers = {p.number for p in part.pins}
@@ -53,6 +62,10 @@ def pin_pad_mismatch(c: Circuit):
             continue
         lost = [p for p in part.pins if p.number not in pads and c.net(part, p)]
         lost = [p for p in lost if len(c.on_with_dnp(c.net(part, p))) > 1]
+        if c.kind(part) not in {"U", "Q"}:
+            # A shell or cage is one piece of metal, whichever of its pads the net reaches.
+            met = {(p.name, c.net(part, p)) for p in part.pins if p.number in pads and p.name}
+            lost = [p for p in lost if (p.name, c.net(part, p)) not in met]
         if lost:
             listed = ", ".join(
                 f"{p.number} ({name})" if (name := p.name.strip("~")) else p.number for p in lost
@@ -69,19 +82,91 @@ def pin_pad_mismatch(c: Circuit):
                 evidence=[c.cite_part(part)],
                 confidence=0.95,
             )
-        extra = sorted(n for n in pads - numbers if n.isdigit())
-        if extra and numbers and not lost and c.kind(part) in {"U", "Q"}:
-            yield Hit(
-                title=f"{part.ref} footprint pad {', '.join(extra)} has no symbol pin",
-                detail=(
-                    "The pad has no net, so nothing connects it. An exposed or ground pad left "
-                    "open costs heat sinking or a ground return."
-                ),
-                locations=[at(part), *(at(part).model_copy(update={"pin": n}) for n in extra)],
-                evidence=[c.cite_part(part)],
-                confidence=0.6,
-                severity="warning",
-            )
+        if numbers and not lost and c.kind(part) in {"U", "Q"}:
+            yield from _asked_pads(c, part, numbers)
+            if thermal := _thermal_pad(c, part, numbers):
+                unused[part.value, part.lib_id, part.footprint, thermal].append(part)
+    for (*_, number), parts in unused.items():
+        refs = ", ".join(p.ref for p in parts[:8])
+        refs += f" and {len(parts) - 8} more" if len(parts) > 8 else ""
+        yield Hit(
+            title=f"{refs} footprint pad {number} has no symbol pin",
+            detail="This is the large pad under the package, and it has no net. Most such parts "
+            "want it on ground for heat, but not all; the datasheet says.",
+            locations=[
+                place for p in parts for place in (at(p), at(p).model_copy(update={"pin": number}))
+            ],
+            evidence=[c.cite_part(parts[0])],
+            confidence=0.6,
+            severity="info",
+        )
+
+
+def _asked_pads(c: Circuit, part: Part, numbers: set[str]) -> Iterator[Hit]:
+    """Pads without symbol pin or net that the datasheet uses or that copper of a net touches.
+
+    Any other extra pad is normal: mounting and shield pads, empty socket contacts, hidden pins.
+    """
+    sheet = c.facts.get(part.ref)
+    listed = {f.number: f for f in sheet.pins if f.cite} if sheet else {}
+    for pad in c.pads[part.ref]:
+        if pad.net or not pad.number or pad.number in numbers:
+            continue
+        fact, touching = listed.get(pad.number), _touching(c, pad)
+        used = fact and (names.is_power_pin(fact.name) or names.is_ground_pin(fact.name))
+        if not used and not touching:
+            continue
+        yield Hit(
+            title=f"{part.ref} footprint pad {pad.number} has no symbol pin",
+            detail=f"The datasheet calls pin {pad.number} {fact.name}, but the symbol leaves it "
+            "out, so nothing connects it."
+            if used
+            else f"The pad has no net, yet copper of {touching} ends on it. The symbol leaves this "
+            "pin out, so nothing shows whether that connection is right.",
+            locations=[at(part), at(part, net=touching).model_copy(update={"pin": pad.number})],
+            evidence=[c.cite_part(part), *([fact.cite] if used else [])],
+            confidence=0.8,
+            severity="warning",
+        )
+
+
+def _touching(c: Circuit, pad: Pad) -> str | None:
+    """The net of a track that ends inside the pad."""
+    # The inner circle holds for any rotation.
+    radius = min(pad.width, pad.height) / 2
+    return next(
+        (
+            t.net
+            for t in c.design.board.tracks
+            if t.net and (t.layer in pad.layers or "*.Cu" in pad.layers)
+            for x, y in ((t.x1, t.y1), (t.x2, t.y2))
+            if math.hypot(x - pad.x, y - pad.y) <= radius
+        ),
+        None,
+    )
+
+
+_LEADLESS = re.compile(
+    r"QFP?N|DFN|SON\b|SON-|\dEP|_EP|PowerPAD|MLF|LFCSP|HT?SSOP|HSOIC", re.IGNORECASE
+)
+
+
+def _thermal_pad(c: Circuit, part: Part, numbers: set[str]) -> str | None:
+    """The unconnected pad under a package that usually has one."""
+    if not _LEADLESS.search(part.footprint or ""):
+        return None
+    usual = [p.width * p.height for p in c.pads[part.ref] if p.number in numbers]
+    sheet = c.facts.get(part.ref)
+    known = {f.number for f in sheet.pins if f.cite} if sheet else set()
+    return next(
+        (
+            p.number
+            for p in c.pads[part.ref]
+            if p.number.isdigit() and p.number not in numbers | known and not p.net
+            if usual and p.width * p.height >= 2 * median(usual)
+        ),
+        None,
+    )
 
 
 def _beyond_package(c: Circuit, part: Part):
@@ -261,6 +346,7 @@ def _open_supply(c: Circuit, part: Part, pin: Pin, entries: list[PinFact]) -> Hi
         for p in part.pins
         if p.number != pin.number
     )
+    twin = twin and not _ALL_NEEDED.search(text)
     return Hit(
         title=f"{part.ref} pin {pin.number} ({fact.name}) is not connected",
         detail=(

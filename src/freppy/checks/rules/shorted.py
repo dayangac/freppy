@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from ...models import Part
 from .. import names, values
 from ..circuit import Circuit, at
+from ..kinds import has_prefix
 from ..registry import Hit, rule
 
 _LINK = re.compile(
@@ -44,7 +45,7 @@ class _Bypassed:
 
 def _bypassed(c: Circuit, part: Part, net: str) -> _Bypassed | None:
     text = f"{part.lib_id} {part.value} {part.footprint}"
-    if part.ref.startswith("NT") or _LINK.search(text):
+    if has_prefix(part.ref, "NT") or _LINK.search(text):
         return None
     kind = c.kind(part)
     if kind == "SW":
@@ -96,5 +97,10 @@ def shorted_part(c: Circuit):
             locations=[at(b.part, p, net) for b in group for p in b.part.pins if c.net(b.part, p)],
             evidence=[c.cite_part(b.part) for b in group],
             confidence=max(b.confidence for b in sure or group),
-            severity="error" if sure else "warning",
+            # A resistor of unknown value may be a link; a switch is not.
+            severity="error"
+            if sure
+            else "warning"
+            if any(c.kind(b.part) == "SW" for b in group)
+            else "info",
         )

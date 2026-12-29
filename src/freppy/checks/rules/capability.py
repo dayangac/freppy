@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from ...models import Part, Pin, PinFact
 from .. import names, values
 from ..circuit import Circuit, at
+from ..kinds import has_prefix
 from ..registry import Hit, rule
 from .buses import ROUTABLE, identity, usb_side
 
@@ -44,7 +45,10 @@ def _analog(c: Circuit, net: str) -> Need | None:
             text = f"{part.lib_id} {part.value}"
             ends = [c.net(part, p) for p in part.pins if p.number != pin.number]
             if (
-                (re.search(r"potentiometer|trimmer", text, re.IGNORECASE) or part.ref[:2] == "RV")
+                (
+                    re.search(r"potentiometer|trimmer", text, re.IGNORECASE)
+                    or has_prefix(part.ref, "RV")
+                )
                 and len(part.pins) == 3
                 and pin.number == "2"
                 and sum(map(names.is_ground, ends)) == 1
@@ -60,7 +64,11 @@ def _analog(c: Circuit, net: str) -> Need | None:
                 source = f"the analog output of {part.ref}"
                 return Need("analog input", _ANALOG, source, 0.85)
         low = [p for p, far in legs if names.is_ground(far)]
-        high = [(p, far) for p, far in legs if _BATTERY.fullmatch(names.leaf(far).upper())]
+        high = [
+            (p, far)
+            for p, far in legs
+            if _BATTERY.fullmatch(names.unnumbered(names.leaf(far)).upper())
+        ]
         if len(low) == 1 and len(high) == 1:
             ohms = [values.resistance(p.value) for p in (low[0], high[0][0])]
             if all(o and o >= 1000 for o in ohms):
@@ -95,28 +103,39 @@ def _digital(c: Circuit, part: Part, net: str) -> Iterator[Need]:
                 yield Need("timer or SPI output", _PULSES, f"the data input of {other.ref}", 0.6)
 
 
-def _symbol_table(part: Part) -> dict[str, PinFact]:
-    """Alternates drawn in the symbol, unless it lists them for only a few of its pins."""
-    signals = [p for p in part.pins if p.etype == "bidirectional" or p.alternates]
-    listed = [p for p in signals if p.alternates]
+def _symbol_table(c: Circuit, part: Part) -> dict[str, PinFact]:
+    """Alternates drawn in a symbol, unless it lists them for only a few of its pins."""
     # The routable parts leave out functions that any pin can have.
-    if len(listed) < 4 or 2 * len(listed) < len(signals) or ROUTABLE.search(identity(part)):
+    if ROUTABLE.search(identity(part)):
+        return {}
+    drawn = c.functions(part).pins
+    signals = [p for p in part.pins if p.etype == "bidirectional" or p.number in drawn]
+    if len(drawn) < 4 or 2 * len(drawn) < len(signals):
         return {}
     return {
-        p.number: PinFact(number=p.number, name=p.name, alternates=p.alternates) for p in listed
+        p.number: PinFact(number=p.number, name=p.name, alternates=drawn[p.number])
+        for p in signals
+        if p.number in drawn
     }
+
+
+def function_table(c: Circuit, part: Part) -> tuple[dict[str, PinFact], str]:
+    """Pins with a complete function list, and where it comes from: "datasheet" or a symbol."""
+    facts = c.facts.get(part.ref)
+    table = {f.number: f for f in facts.pins if f.cite and f.alternates} if facts else {}
+    if table:
+        return table, "datasheet"
+    table = _symbol_table(c, part)
+    return table, c.functions(part).origin if table else ""
 
 
 @rule("pin-lacks-function", "Controller pin lacks the needed function", "error")
 def pin_lacks_function(c: Circuit):
     for part in c.of_kind("U"):
         facts = c.facts.get(part.ref)
-        table = {f.number: f for f in facts.pins if f.cite and f.alternates} if facts else {}
-        from_symbol = not table
-        if from_symbol:
-            table = _symbol_table(part)
+        table, origin = function_table(c, part)
+        from_symbol = origin != "datasheet"
         weak = from_symbol or facts.partly_verified
-        origin = "symbol" if from_symbol else "datasheet"
         for pin in part.pins:
             net, fact = c.net(part, pin), table.get(pin.number)
             if not fact or not net or c.is_rail(net):

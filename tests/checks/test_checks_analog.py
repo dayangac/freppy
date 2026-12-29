@@ -17,7 +17,7 @@ CL = {"Y1": facts(limits=[limit("Load capacitance", "typical", unit="pF", typ=18
 
 def test_crystal_faults():
     assert "only one side" in crystal(c2=None).run("crystal-load")[0].title
-    assert crystal(None, None).run("crystal-load")[0].confidence < 0.6
+    assert crystal(None, None).run("crystal-load")[0].severity == "info"
     assert crystal("100nF", "100nF").run("crystal-load")[0].severity == "error"
     assert "differ" in crystal("10pF", "22pF").run("crystal-load")[0].title
     (found,) = crystal("8pF", "8pF").run("crystal-load", CL)

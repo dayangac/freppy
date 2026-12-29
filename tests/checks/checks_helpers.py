@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from renaming import assert_names_do_not_matter
+
 from freppy.checks import run_checks
 from freppy.ingest import apply_edits
 from freppy.models import (
@@ -80,6 +82,7 @@ class Builder:
 
     def run(self, rule: str, facts: dict[str, PartFacts] | None = None) -> list[Finding]:
         findings = run_checks(self.design(), facts or {})
+        assert_names_do_not_matter(self.design(), facts)
         assert not [f for f in findings if f.rule == "check-failed"]
         return [f for f in findings if f.rule == rule]
 

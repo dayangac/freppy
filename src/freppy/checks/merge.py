@@ -9,6 +9,7 @@ from . import names
 
 # Kinds are the review topics, plus a few that only rules report.
 _KINDS = {
+    "control-pin-inactive": "enable strap_or_reset pull_resistor",
     "crystal-load": "clock value missing_part",
     "decoupling-far": "decoupling layout",
     "decoupling-missing": "decoupling missing_part",
@@ -17,10 +18,12 @@ _KINDS = {
     "i2c-pullup-missing": "pull_resistor missing_part",
     "input-undriven": "swapped_signal undriven",
     "led-no-resistor": "current missing_part",
+    "net-function-mismatch": "function pinout swapped_signal",
     "net-name-typo": "unconnected",
     "output-capacitor-missing": "decoupling missing_part",
     "output-contention": "swapped_signal contention",
     "package-mismatch": "footprint",
+    "pair-crossed": "swapped_signal pinout",
     "pin-lacks-function": "function pinout",
     "pin-pad-mismatch": "footprint pinout",
     "pinout-mismatch": "pinout footprint",

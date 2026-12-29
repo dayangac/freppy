@@ -108,8 +108,10 @@ def _serial_functions(c: Circuit, conn: Conn) -> set[tuple[str, str, str]]:
     fact = c.pin_fact(part, pin)
     if fact and fact.cite:
         listed = [pin.name, fact.name, *fact.alternates]
-    elif pin.alternates and not ROUTABLE.search(identity(part)):
-        listed = [pin.name, *pin.alternates]
+    elif ROUTABLE.search(identity(part)):
+        return set()
+    elif drawn := c.functions(part).pins.get(pin.number):
+        listed = [pin.name, *drawn]
     else:
         return set()
     found = set()
@@ -211,7 +213,8 @@ def _reversed_hit(c: Circuit, kind: str, channels: list[tuple[Conn, Conn, Conn, 
         ]
     conns = [conn for ends in channels for conn in ends]
     drawn = any(_from_symbol(c, send, receive) for send, _, receive, _ in channels)
-    note = " The pin functions come from the schematic symbol, not a datasheet." if drawn else ""
+    origin = c.functions(chip).origin if c.functions(chip).library else "schematic symbol"
+    note = f" The pin functions come from the {origin}, not a datasheet." if drawn else ""
     if kind != "CAN":
         note += " Some controllers can swap the two pins in firmware; check before changing it."
     # "Offers no RX" is only as good as the controller's table.

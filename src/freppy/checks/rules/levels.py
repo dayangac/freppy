@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from ...models import Location, Part
 from .. import names, values
 from ..circuit import Circuit, Conn, at
+from ..kinds import has_prefix
 from ..registry import Hit, rule
 
 _IO_SUPPLY = re.compile(
@@ -65,7 +66,9 @@ def _text(part: Part) -> str:
 
 
 def _is_pot(part: Part) -> bool:
-    named = part.ref[:2] == "RV" or re.search(r"potentiometer|trimmer", _text(part), re.IGNORECASE)
+    named = has_prefix(part.ref, "RV") or re.search(
+        r"potentiometer|trimmer", _text(part), re.IGNORECASE
+    )
     return len(part.pins) == 3 and bool(named)
 
 

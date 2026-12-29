@@ -50,7 +50,8 @@ def net_name_typo(c: Circuit):
             continue
         path = net.rpartition("/")[0]
         near = [n for n in shared if n.rpartition("/")[0] in {path, ""} or not path]
-        same = [n for n in near if _normal(n) == _normal(net) and names.leaf(n) != names.leaf(net)]
+        tail = net.rpartition("/")[2]
+        same = [n for n in near if _normal(n) == _normal(net) and n.rpartition("/")[2] != tail]
         close = same or [n for n in near if _slipped(net, n)]
         if len(close) != 1:
             continue
