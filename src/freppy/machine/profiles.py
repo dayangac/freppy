@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -76,3 +77,24 @@ def get_machine(name: str) -> Machine:
     if name not in profiles:
         raise UnknownMachineError(f"unknown machine {name!r}; known: {', '.join(sorted(profiles))}")
     return profiles[name]
+
+
+def with_layers(machine: Machine, layers: int) -> Machine:
+    """The rules of the same maker for this many copper layers. ValueError if it has none."""
+    if layers == machine.max_layers:
+        return machine
+    if layers not in (1, 2, 4):
+        raise ValueError(f"{layers} copper layers are not supported; choose 1, 2 or 4")
+    if layers == 1:
+        two = with_layers(machine, 2) if machine.max_layers > 2 else machine
+        # One-layer boards come without plated holes.
+        return two.model_copy(update={"max_layers": 1, "plated_holes": False})
+    base = re.sub(r"-\d+layer$", "", machine.name)
+    profiles = _profiles()
+    for name in (f"{base}-{layers}layer", base):
+        found = profiles.get(name)
+        if found and found.kind == machine.kind and found.max_layers == layers:
+            return found
+    if machine.max_layers > layers:
+        return machine.model_copy(update={"max_layers": layers})
+    raise ValueError(f"{machine.name} offers no board with {layers} copper layers")

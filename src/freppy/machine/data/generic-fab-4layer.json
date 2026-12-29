@@ -1,0 +1,22 @@
+{
+  "name": "generic-fab-4layer",
+  "kind": "fab",
+  "max_layers": 4,
+  "min_track": 0.127,
+  "min_gap": 0.127,
+  "min_drill": 0.254,
+  "min_annular": 0.15,
+  "min_via_annular": 0.15,
+  "edge_clearance": 0.381,
+  "min_hole_gap": 0.254,
+  "min_text": 1.0,
+  "min_text_width": 0.15,
+  "max_size": [
+    406.4,
+    558.8
+  ],
+  "source": {
+    "source": "https://jlcpcb.com/capabilities/pcb-capabilities ; https://www.pcbway.com/capabilities.html ; https://docs.oshpark.com/services/four-layer/",
+    "quote": "read 2026-12-29. The strictest value of each limit across the JLCPCB, PCBWay and OSH Park four-layer profiles shipped here, so a board that passes this passes all of them. Track, gap, drill, edge, hole to copper and size come from OSH Park, rings from JLCPCB and PCBWay, text height and stroke from JLCPCB."
+  }
+}
