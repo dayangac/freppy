@@ -21,7 +21,7 @@ from freppy.features.edit.perform import Refused
 from freppy.features.edit.session import Session
 from freppy.features.edit.state import apply
 from freppy.machine import get_machine
-from freppy.models import Outline
+from freppy.models import Outline, Track
 
 from .boards import small_board, small_session
 
@@ -152,3 +152,18 @@ def test_a_folder_that_was_removed_is_written_again(tmp_path):
     again = small_session(tmp_path / "one")
     again.resume()
     assert text(again) == text(s)
+
+
+@pytest.mark.parametrize("over, open_nets", [(0.0, ["B"]), (0.05, [])])
+def test_copper_that_only_touches_a_pad_does_not_join_it(over, open_nets):
+    design = small_board()
+    # From the right pad of R1 along the upper side of the left pad of R2.
+    side = 5.3 - 0.125 + over
+    design.board.tracks = [
+        Track(x1=8.95, y1=6, x2=8.95, y2=side, width=0.25, layer="F.Cu", net="B"),
+        Track(x1=8.95, y1=side, x2=19.05, y2=side, width=0.25, layer="F.Cu", net="B"),
+    ]
+    s = Session(design, Context(get_machine("jlcpcb-2layer"), "build"))
+    assert [m[0] for m in s.verdict.missing if m[0] == "B"] == open_nets
+    s.do(Route())
+    assert s.verdict.finished

@@ -100,6 +100,7 @@ export function verdictOf(p: Picture): { good: boolean; text: string } {
   const broken = p.findings.filter((f) => f.severity === 'error' && f.rule !== 'edit.open').length
   const said = [p.links.length && `${p.links.length} open`, broken && `${broken} ${broken === 1 ? 'rule' : 'rules'} broken`].filter(Boolean)
   if (said.length) return { good: false, text: `Not finished: ${said.join(', ')}` }
+  if (p.checking) return { good: false, text: 'Checking the copper' }
   return p.stale ? { good: false, text: 'KiCad fills the copper areas' } : { good: p.finished, text: p.finished ? 'Finished' : 'Not finished' }
 }
 
@@ -112,3 +113,13 @@ const METRICS: [string, string, (v: number) => string][] = [
 ]
 export const compared = (before: Record<string, number>, after: Record<string, number>) =>
   METRICS.filter(([k]) => k in before && k in after).map(([key, label, text]) => ({ key, label, before: text(before[key]!), after: text(after[key]!) }))
+
+export interface Wire { ref: string; a: [number, number]; b: [number, number] }
+
+// Wires that join two pads above the board, as one-sided boards need them.
+export function wiresOf(design: Pick<Design, 'parts' | 'board'>): Wire[] {
+  return design.parts.filter((p) => p.value === 'wire link').flatMap((p) => {
+    const [a, b] = (design.board?.pads ?? []).filter((q) => q.ref === p.ref)
+    return a && b ? [{ ref: p.ref, a: [a.x, a.y] as [number, number], b: [b.x, b.y] as [number, number] }] : []
+  })
+}

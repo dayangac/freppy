@@ -126,6 +126,7 @@ class Change(BaseModel):
     open: list[str] | None = None
     poured: bool | None = None
     stale: bool | None = None
+    kicad: list[dict] | None = None
 
 
 class Entry(BaseModel):

@@ -202,7 +202,7 @@ function Editing({ source, build }: Pick<TabProps, 'source' | 'build'>) {
             {chosen.length > 0 && (
               <>
                 <button type="button" disabled={!free.length} title="R" onClick={() => turn(90)}>Turn</button>
-                <button type="button" disabled={!free.length} title="F" onClick={flip}>Flip</button>
+                <button type="button" disabled={!free.length || pic.one_sided} title={pic.one_sided ? 'This board has copper on one side only' : 'F'} onClick={flip}>Flip</button>
                 <button type="button" title="L" aria-pressed={allLocked} onClick={lock}>{allLocked ? 'Unlock' : 'Lock'}</button>
                 {hole && <button type="button" onClick={remove}>Delete hole</button>}
               </>
@@ -293,7 +293,8 @@ function Saving({ save, onSave, onWrite }: { save: Exclude<Save, { state: 'busy'
   if (save.state === 'version') {
     const b = save.build
     if (waiting) return <div className="edit-note"><Notice title="Saved as a new version">KiCad checks it now</Notice></div>
-    return <div className="edit-note"><Notice kind={b!.status === 'passed' ? 'info' : 'fault'} title={b!.status === 'passed' ? 'Saved as a new version' : 'Saved, but KiCad does not accept it'} action={close}>{b!.status === 'passed' ? 'KiCad DRC accepted it. The original stays as it was.' : b!.reasons.join('. ')}</Notice></div>
+    const open = <><a className="button" href={`#/build/${encodeURIComponent(save.id)}`}>Open it</a>{close}</>
+    return <div className="edit-note"><Notice kind={b!.status === 'passed' ? 'info' : 'fault'} title={b!.status === 'passed' ? 'Saved as a new version' : 'Saved, but KiCad does not accept it'} action={open}>{b!.status === 'passed' ? 'KiCad DRC accepted it. The original stays as it was.' : b!.reasons.join('. ')}</Notice></div>
   }
   if (save.state === 'copy') {
     const { done } = save

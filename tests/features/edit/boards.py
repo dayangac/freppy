@@ -6,7 +6,7 @@ from freppy.features.edit.context import Context
 from freppy.features.edit.ops import Route
 from freppy.features.edit.session import Session
 from freppy.machine import get_machine
-from freppy.models import Board, Design, Net, Node, Pad, Part, Placement
+from freppy.models import Board, Design, Net, Node, Pad, Part, Pin, Placement, Track
 
 
 def resistor(ref: str, x: float, y: float, nets: tuple[str, str]) -> tuple[Part, list[Pad]]:
@@ -40,6 +40,26 @@ def small_board() -> Design:
 
 def small_session(folder=None) -> Session:
     return Session(small_board(), Context(get_machine("jlcpcb-2layer"), "build"), folder)
+
+
+def one_sided(folder=None) -> Session:
+    """The ring on a board with copper on the front only, where a wire link joins net B."""
+    s = Session(small_board(), Context(get_machine("mill-1-64"), "build"), folder)
+    s.do(Route())
+    design = s.state().design.model_copy(deep=True)
+    board = design.board
+    board.tracks = [t for t in board.tracks if t.net != "B"]
+    ends = [(8.95, 3.5), (19.05, 3.5)]
+    for (x, y), n in zip(ends, "12", strict=True):
+        board.pads.append(Pad(ref="W1", number=n, net="B", x=x, y=y, width=1.8, height=1.8,
+                              shape="circle", layers=["F.Cu"], drill=0.8))  # fmt: skip
+        board.tracks.append(Track(x1=x, y1=y, x2=x, y2=6, width=0.4, layer="F.Cu", net="B"))
+    design.parts.append(Part(
+        ref="W1", value="wire link", pins=[Pin(number=n, net="B") for n in "12"],
+        joined=[["1", "2"]], placement=Placement(x=14, y=3.5),
+    ))  # fmt: skip
+    next(n for n in design.nets if n.name == "B").nodes += [Node(ref="W1", pin=n) for n in "12"]
+    return Session(design, s.ctx, folder)
 
 
 def poured_session(folder=None) -> Session:

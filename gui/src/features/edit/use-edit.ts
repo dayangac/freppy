@@ -86,8 +86,17 @@ export function useEdit(source: FieldSource) {
     probe(op)
   }, [probe])
 
+  useEffect(() => {
+    if (!pic?.checking || waiting) return
+    let live = true
+    void featureJson<Picture>(url(`/${pic.id}`)).then((p) => {
+      if (live && now.current === pic) show({ ...p, did: pic.did })
+    }, () => {})
+    return () => { live = false }
+  }, [pic, waiting, show])
+
   const at = pic?.at
-  const stale = !!pic?.stale && !pic.links.length
+  const stale = !!pic?.stale && !pic.checking && !pic.links.length
   const idle = waiting === 0
   const refused = useRef<string | null>(null)
   useEffect(() => {

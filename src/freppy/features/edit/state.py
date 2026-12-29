@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
-from ...models import Copper, Design, Net, Pad, Part, Placement, Track, Via, Zone
+from ...models import Copper, Design, Finding, Net, Pad, Part, Placement, Track, Via, Zone
 from .frames import Frame, Yard, frames_of
 from .ops import Change
 
@@ -18,7 +18,8 @@ class State:
 
     `open` holds nets that the user wants without tracks. `poured` says that the board should
     have copper areas, even if none fits right now. `stale` says that the saved fills of the
-    areas are older than the copper around them.
+    areas are older than the copper around them. `kicad` holds the new errors that KiCad's DRC
+    found when it filled them last.
     """
 
     design: Design
@@ -27,6 +28,7 @@ class State:
     open: frozenset[str] = frozenset()
     poured: bool = False
     stale: bool = False
+    kicad: tuple[Finding, ...] = ()
 
     @property
     def board(self):
@@ -107,6 +109,8 @@ def difference(old: State, new: State) -> Change:
     for name in ("poured", "stale"):
         if getattr(new, name) != getattr(old, name):
             found[name] = getattr(new, name)
+    if new.kicad != old.kicad:
+        found["kicad"] = [f.model_dump(mode="json") for f in new.kicad]
     return Change.model_validate({k: v for k, v in found.items() if v is not None})
 
 
@@ -143,6 +147,9 @@ def apply(old: State, change: Change, yard: Yard) -> State:
     if change.poured is not None:
         new = replace(new, poured=change.poured)
     if change.stale is not None:
-        new = replace(new, stale=change.stale)
+        # A later step may have been marked as stale after KiCad judged the one before it.
+        new = replace(new, stale=change.stale, kicad=() if change.stale else new.kicad)
+    if change.kicad is not None:
+        new = replace(new, kicad=tuple(Finding.model_validate(f) for f in change.kicad))
     return new.extended(yard)
 

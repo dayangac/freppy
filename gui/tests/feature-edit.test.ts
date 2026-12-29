@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Design, Pad } from '../src/api/types'
-import { boxAround, compared, partAt, partsIn, ratsnest, snap, sourceBody, verdictOf, worst } from '../src/features/edit/logic'
+import { boxAround, compared, partAt, partsIn, ratsnest, snap, sourceBody, verdictOf, worst, wiresOf } from '../src/features/edit/logic'
 import type { Fault, Picture } from '../src/features/edit/types'
 
 const box = (x0: number, y0: number, x1: number, y1: number) => ({ x0, y0, x1, y1 })
@@ -42,6 +42,7 @@ it('finds the small part in front of a large one, and parts in a box by their mi
 it('calls a board finished only if nothing is open, broken or waiting for a fill', () => {
   expect(verdictOf(picture({}))).toEqual({ good: true, text: 'Finished' })
   expect(verdictOf(picture({ stale: true, finished: false })).good).toBe(false)
+  expect(verdictOf(picture({ checking: true, finished: false }))).toEqual({ good: false, text: 'Checking the copper' })
   const p = picture({ finished: false, links: [{}, {}] as Picture['links'], findings: [fault('edit.open', 'error'), fault('edit.overlap', 'error')] })
   expect(verdictOf(p)).toEqual({ good: false, text: 'Not finished: 2 open, 1 rule broken' })
 })
@@ -53,4 +54,10 @@ it('lists new errors first and old ones last', () => {
 it('names the design for the server and compares only what both boards have', () => {
   expect(sourceBody({ kind: 'build', id: 'b', candidate: 'c' })).toEqual({ build_id: 'b', candidate_id: 'c' })
   expect(compared({ wire_mm: 10, vias: 2 }, { wire_mm: 8 }).map((m) => [m.before, m.after])).toEqual([['10.0 mm', '8.0 mm']])
+})
+
+it('finds both ends of a wire link and leaves other parts alone', () => {
+  const pad = (ref: string, x: number) => ({ ref, x, y: 1 })
+  const design = { parts: [{ ref: 'W1', value: 'wire link' }, { ref: 'R1', value: '1k' }], board: { pads: [pad('W1', 0), pad('R1', 2), pad('R1', 3), pad('W1', 9)] } }
+  expect(wiresOf(design as unknown as Parameters<typeof wiresOf>[0])).toEqual([{ ref: 'W1', a: [0, 1], b: [9, 1] }])
 })

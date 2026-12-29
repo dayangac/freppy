@@ -5,7 +5,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from ...author.ampacity import thin_copper
-from ...author.copper import INNER, compare
+from ...author.copper import INNER, WIRE_LINK, compare, wrong_layers
 from ...author.labels import under_parts
 from ...author.planes import split_planes
 from ...author.pour import Ground, inset
@@ -32,6 +32,8 @@ class Verdict:
     missing: list[tuple[str, Node, Node]] = field(default_factory=list)
     ms: float = 0
     stale: bool = False
+    # False while the slow checks of widths and copper areas are still to come.
+    whole: bool = True
 
     @property
     def errors(self) -> list[Finding]:
@@ -39,7 +41,7 @@ class Verdict:
 
     @property
     def finished(self) -> bool:
-        return not self.missing and not self.errors and not self.stale
+        return not self.missing and not self.errors and not self.stale and self.whole
 
 
 def found(rule: str, title: str, detail: str = "", key: str = "", refs=(), severity=Severity.error,
@@ -79,7 +81,19 @@ def shape_check(state: State, ctx: Context, wishes: list[Wish]) -> list[Finding]
     for f in ctx.toolkit.field_check(design, ctx.machine):
         if (SAME.get(f.rule, f.rule), _spots(f)) not in seen:
             every.append(f)
+    if ctx.machine.max_layers == 1:
+        every = [f for f in every if not _joined_by_wire(f, design)]
+        if wrong_layers(design, ctx.machine):
+            every.append(found("edit.sides", "This board has copper on one side only",
+                               "It has tracks, vias or pads on the other side.", "sides", ()))  # fmt: skip
     return [*edge_faults(design), *overlaps(state), *broken(state, wishes), *every]
+
+
+def _joined_by_wire(f: Finding, design: Design) -> bool:
+    """The field sees no wires; the list of open links does."""
+    linked = {p.pins[0].net for p in design.parts if p.value == WIRE_LINK and p.pins}
+    nets = {s.net for s in f.locations if s.net}
+    return f.rule in OPEN and bool(nets) and nets <= linked
 
 
 def _spots(f: Finding) -> frozenset:
@@ -95,6 +109,7 @@ def judge(state: State, ctx: Context, wishes: list[Wish], *, slow: bool = True) 
     if ctx.plan:
         every += compare(ctx.plan, design, ctx.toolkit.pairs)
         every += under_parts(ctx.plan, design)
+    every += state.kicad
     open_nets = {m[0] for m in missing}
     kept = []
     for f in every:
@@ -122,11 +137,21 @@ def judge(state: State, ctx: Context, wishes: list[Wish], *, slow: bool = True) 
     unique = list({f.id: f for f in kept}.values())
     order = {Severity.error: 0, Severity.warning: 1, Severity.info: 2}
     unique.sort(key=lambda f: order[f.severity])
-    return Verdict(unique, missing, ms(time.perf_counter() - began), state.stale)
+    return Verdict(unique, missing, ms(time.perf_counter() - began), state.stale, slow or not has_slow(state, ctx))
+
+
+def has_slow(state: State, ctx: Context) -> bool:
+    return bool(ctx.widths) or len(state.board.layers) > 2 or any(z.net for z in state.board.zones)
 
 
 def pour_faults(state: State, ctx: Context) -> list[Finding]:
     """Copper areas that would leave a pad on a single thermal spoke, or on nothing."""
+    if ctx.areas_seen[0] is not state.design:
+        ctx.areas_seen = state.design, tuple(_pour_faults(state, ctx))
+    return list(ctx.areas_seen[1])
+
+
+def _pour_faults(state: State, ctx: Context) -> list[Finding]:
     board = state.board
     zones = [
         z for z in board.zones

@@ -25,7 +25,11 @@ export interface Picture {
   bodies: Record<string, [number, number, number, number]>
   finished: boolean
   stale: boolean
+  // The slow checks of widths and copper areas are still to come.
+  checking: boolean
   rules: boolean
+  // Copper on one side only, so no part can go to the other side.
+  one_sided: boolean
   findings: Fault[]
   links: Link[]
   did?: { says?: string; ms?: number; changed?: boolean }

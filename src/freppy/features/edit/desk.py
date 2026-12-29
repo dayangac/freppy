@@ -87,7 +87,7 @@ class Desk:
             return Context(self._layered(modules.get_machine(MACHINE), design), "design")
         builds = self.engine.builds
         run = builds.get(source.build_id)
-        machine = self._layered(builds.check_shape(run.config), design)
+        machine = builds.machine_of(source.build_id, design)
         plan = idea = None
         if saved := builds._store(source.build_id).load_plan():
             read = read_plan(saved, machine)
@@ -109,13 +109,15 @@ class Desk:
 def picture(sid: str, session: Session) -> dict[str, Any]:
     """Everything the page draws."""
     with session.lock:
-        state, verdict = session.state(), session.verdict
+        state, verdict = session.state(), session.quick
         return {
             "id": sid, "at": session.at, "steps": [e.says for e in session.entries],
             "design": state.design, "locked": sorted(state.locked), "open": sorted(state.open),
             "holes": [r for r in state.frames if is_hole(state, r)],
             "bodies": {r: f.box_at(state.place(r)) for r, f in state.frames.items()},
-            "finished": verdict.finished, "stale": verdict.stale, "judged_ms": verdict.ms, "rules": bool(session.wishes),
+            "finished": verdict.finished, "stale": verdict.stale,
+            "checking": not verdict.whole, "judged_ms": verdict.ms, "rules": bool(session.wishes),
+            "one_sided": session.ctx.machine.max_layers == 1,
             "findings": [f.model_dump() | {"known": session.is_known(f)} for f in verdict.findings],
             "links": [{"net": n, "a": a, "b": b} for n, a, b in verdict.missing],
         }  # fmt: skip

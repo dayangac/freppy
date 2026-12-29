@@ -21,6 +21,7 @@ LIMIT = 2.0
 # How far around an open link other nets may be taken out to make room.
 AROUND_MM = 2.0
 MOST_IN_WAY = 3
+HAIR_MM = 0.002
 
 
 @dataclass
@@ -32,7 +33,9 @@ class Routed:
 
 
 def missing_links(state: State) -> list[Link]:
-    return unrouted(with_planes(state.design))
+    # Thinner by a hair, because KiCad does not join a track that only touches.
+    thin = [t.model_copy(update={"width": t.width - HAIR_MM}) for t in state.board.tracks]
+    return unrouted(with_planes(state.with_board(tracks=thin).design))
 
 
 def reroute(

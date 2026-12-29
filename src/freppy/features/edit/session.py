@@ -44,6 +44,7 @@ class Session:
                        for z in base.board.zones),
         )  # fmt: skip
         self.entries: list[Entry] = []
+        self.before: set[tuple] | None = None
         self.at = 0
         self._states: OrderedDict[int, State] = OrderedDict({0: first})
         self._verdicts: dict[int, Verdict] = {}
@@ -83,6 +84,27 @@ class Session:
             self._verdicts[self.at] = judge(self.state(), self.ctx, self.wishes)
         return self._verdicts[self.at]
 
+    @property
+    def quick(self) -> Verdict:
+        """The verdict if it is known, else the part of it that is fast."""
+        if self.at in self._verdicts:
+            return self._verdicts[self.at]
+        found = judge(self.state(), self.ctx, self.wishes, slow=False)
+        if found.whole:
+            self._verdicts[self.at] = found
+        return found
+
+    def settle(self) -> None:
+        """Run the slow checks without holding up the next change."""
+        with self.lock:
+            at, state = self.at, self.state()
+            if at in self._verdicts:
+                return
+        found = judge(state, self.ctx, self.wishes)
+        with self.lock:
+            if self.at == at and self.state() is state:
+                self._verdicts[at] = found
+
     def is_known(self, f: Finding) -> bool:
         """Whether the first board already had this."""
         return f.id in self.known
@@ -95,7 +117,7 @@ class Session:
             old = self.state()
             done = perform(old, op, self.ctx)
             if done.state.design is not old.design and any(z.filled for z in old.board.zones):
-                done.state = replace(done.state, stale=True)
+                done.state = replace(done.state, stale=True, kicad=())
             return self._record(op, old, done, began)
 
     def _record(self, op, old: State, done: Done, began: float) -> dict:
@@ -127,10 +149,10 @@ class Session:
             _, old, found = self._offer
             self._offer = None
             if any(z.filled for z in old.board.zones):
-                found.done.state = replace(found.done.state, stale=True)
+                found.done.state = replace(found.done.state, stale=True, kicad=())
             return self._record(found.op, old, found.done, began)
 
-    def refill(self, fill: Callable[[Design], Design]) -> bool:
+    def refill(self, fill: Callable[[Design], tuple[Design, list[Finding]]]) -> bool:
         """Let KiCad fill the areas again and make that part of the last step.
 
         Areas that new copper has cut may no longer join a pad; that pad then gets tracks, unless
@@ -143,14 +165,15 @@ class Session:
                 return True
             entry, last = self.entries[at - 1], at == len(self.entries)
         for _ in range(2):
-            state = replace(state, design=fill(state.design), stale=False)
+            design, errors = fill(state.design)
+            state = replace(state, design=design, stale=False, kicad=tuple(errors))
             lost = {m[0] for m in missing_links(state)} - state.open
             if not lost or not last:
                 break
             routed = reroute(state, lost, self.ctx, others=False).state
             if routed.design is state.design:
                 break
-            state = replace(routed, stale=True)
+            state = replace(routed, stale=True, kicad=())
         with self.lock:
             if self.at != at or self.entries[at - 1] is not entry:
                 return False
@@ -201,7 +224,7 @@ class Session:
         state = self.state()
         to = places_for(state, op)
         trial, nets = placed(state, to, self.ctx)
-        trial = replace(trial, stale=True)
+        trial = replace(trial, stale=True, kicad=())
         refs = set(to)
         faults = [
             f for f in shape_check(trial, self.ctx, self.wishes)

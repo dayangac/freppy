@@ -24,6 +24,10 @@ def library_yard(footprint: str | None) -> list | None:
         return None
 
 
+# What KiCad asks for when a board states no distance to the edge.
+KICAD_EDGE_MM = 0.5
+
+
 @dataclass
 class Context:
     """What stays the same while a board is edited."""
@@ -32,8 +36,14 @@ class Context:
     kind: str
     plan: Plan | None = None
     idea: Idea | None = None
+    # The last board whose areas were checked, and what was found.
+    areas_seen: tuple = (None, ())
     drawn_yards: dict[str, list] = field(default_factory=dict)
     toolkit: Toolkit = field(default_factory=Toolkit)
+
+    def __post_init__(self) -> None:
+        if self.machine.edge_clearance is None:
+            self.machine = self.machine.model_copy(update={"edge_clearance": KICAD_EDGE_MM})
 
     def yard(self, part: Part) -> list | None:
         """The courtyard of a part in its own frame, or None if nobody knows it."""

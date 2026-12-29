@@ -4,7 +4,7 @@ import { boardColors, build, EVERYTHING, outlinePath, paintGeo, paintMask } from
 import { boardBounds, boundsOf, fit, focusBounds, hitTest, toScreen, toWorld, union } from '../../lib/geometry'
 import { useViewport } from '../../lib/use-viewport'
 import { EdgeLayer, type EdgeTool } from '../../ui/EdgeLayer'
-import { boxAround, boxOf, partAt, partsIn, ratsnest, snap, type Guide } from './logic'
+import { boxAround, boxOf, partAt, partsIn, ratsnest, snap, wiresOf, type Guide } from './logic'
 import type { Attempt, Link, Picture } from './types'
 
 export interface Shift { dx: number; dy: number }
@@ -71,6 +71,7 @@ export function Canvas(p: Props) {
       return a && b && !refs?.has(l.a.ref) && !refs?.has(l.b.ref) ? [[a, b] as const] : []
     })
   }, [board, p.links, refs])
+  const wires = useMemo(() => wiresOf(design), [design])
   const nest = useMemo(() => (lifted ? ratsnest(design, lifted.refs, lifted.by.dx, lifted.by.dy) : []), [design, lifted])
   const bad = useMemo(() => new Set(drag ? attempt?.findings.filter((f) => f.severity === 'error').flatMap((f) => f.locations.map((l) => l.ref)) : []), [drag, attempt])
 
@@ -102,6 +103,14 @@ export function Canvas(p: Props) {
       ctx.moveTo(...toScreen(v, ...a))
       ctx.lineTo(...toScreen(v, ...b))
       ctx.stroke()
+    }
+    for (const w of wires) {
+      const by = refs?.has(w.ref) ? lifted!.by : { dx: 0, dy: 0 }
+      for (const [width, color] of [[4, colors.halo], [2, colors.text]] as const) {
+        ctx.lineWidth = width
+        ctx.strokeStyle = color
+        line([w.a[0] + by.dx, w.a[1] + by.dy], [w.b[0] + by.dx, w.b[1] + by.dy])
+      }
     }
     ctx.lineWidth = 1.25
     ctx.strokeStyle = colors.fault
@@ -172,7 +181,7 @@ export function Canvas(p: Props) {
       ctx.setLineDash([])
     }
     if (tool) setSeen((n) => n + 1)
-  }, [base, ghost, lit, lifted, drag, nest, open, bad, outline, colors, board, bodies, picked, locked, over, box, p.marked, tool])
+  }, [base, ghost, lit, lifted, drag, nest, open, wires, bad, outline, colors, board, bodies, picked, locked, over, box, p.marked, tool])
 
   const home = useCallback(() => {
     const all = boardBounds(board)

@@ -72,11 +72,17 @@ def edit_router(engine: Engine) -> APIRouter:
             sid, session = await desk.open(body.source, fresh=body.fresh)
         except Refused as exc:
             raise Conflict(str(exc)) from None
+        await asyncio.to_thread(session.settle)
         return await asyncio.to_thread(picture, sid, session)
 
     @api.get("/{sid}")
     async def show(sid: str) -> dict[str, Any]:
-        return await change(sid, lambda s: None)
+        def run() -> dict[str, Any]:
+            session = desk.get(sid)
+            session.settle()
+            return picture(sid, session)
+
+        return await asyncio.to_thread(run)
 
     @api.get("/{sid}/at")
     async def step(sid: str) -> dict[str, int]:

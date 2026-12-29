@@ -52,16 +52,19 @@ def _unfinished(session: Session) -> str:
     return f"This board is not finished: {'; '.join(said)}"
 
 
-def kicad_fill(engine: Engine, session: Session) -> Callable[[Design], Design]:
-    """Fills the copper areas of a board as KiCad does, in a file that is thrown away."""
+def kicad_fill(engine: Engine, session: Session) -> Callable[[Design], tuple[Design, list[Finding]]]:
+    """Fills the copper areas in a file that is thrown away, and tells what KiCad's DRC finds new."""
     project = board_path(session.state(0).design)
 
-    def fill(design: Design) -> Design:
+    def fill(design: Design) -> tuple[Design, list[Finding]]:
         with tempfile.TemporaryDirectory(prefix="freppy-edit-") as folder:
             path = Path(folder) / "fill" / "board.kicad_pcb"
             try:
-                export(engine.modules, without_fills(design), path, session.ctx.machine, project)
-                return _with_fills(design, engine.modules.load(path))
+                found, _ = export_and_check(
+                    engine.modules, without_fills(design), path, session.ctx.machine, project
+                )
+                errors = [f for f in _errors(found) if _key(f) not in _before(engine, session)]
+                return _with_fills(design, engine.modules.load(path)), errors
             except (ExportError, NotCarried) as exc:
                 raise Refused(f"KiCad could not fill the areas: {exc}") from None
 
@@ -110,7 +113,7 @@ def save_copy(engine: Engine, session: Session) -> dict[str, Any]:
         home = root
     if session.state().design is base:
         raise Refused("Nothing was changed yet")
-    before = {_key(f) for f in _errors(engine.modules.native_checks(source))}
+    before = _before(engine, session)
     with tempfile.TemporaryDirectory(prefix="freppy-edit-") as folder:
         made = Path(folder) / "made" / f"{stem}-edited.kicad_pcb"
         way, findings, notes = _write(engine, session, made, check=True)
@@ -123,6 +126,15 @@ def save_copy(engine: Engine, session: Session) -> dict[str, Any]:
         "kicad_errors": len(errors), "kicad_new": [f.title for f in fresh[:20]],
         "finished": session.verdict.finished and not fresh,
     }  # fmt: skip
+
+
+def _before(engine: Engine, session: Session) -> set[tuple]:
+    """What KiCad's DRC already finds on the user's own file."""
+    if session.before is None:
+        source = board_path(session.state(0).design)
+        found = engine.modules.native_checks(source) if source and source.is_file() else []
+        session.before = {_key(f) for f in _errors(found)}
+    return session.before
 
 
 def _errors(findings: list[Finding]) -> list[Finding]:

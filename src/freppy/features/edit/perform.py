@@ -73,6 +73,9 @@ def places_for(state: State, op: Move | Turn | Flip | Arrange) -> dict[str, Plac
     return {r: frames[r].turned(at, op.angle, about) for r, at in now.items()}
 
 
+ONE_SIDE = "This board has copper on one side only, so a part cannot go to the other side"
+
+
 def placed(state: State, to: dict[str, Placement], ctx: Context) -> tuple[State, set[str]]:
     """Parts at new places, without the tracks that led to them or that they now stand on."""
     refs = to.keys()
@@ -93,6 +96,8 @@ def perform(state: State, op, ctx: Context) -> Done:
         refs = set(_known(state, op.refs))
         locked = state.locked | refs if isinstance(op, Lock) else state.locked - refs
         return Done(replace(state, locked=locked), f"{_names(op.refs)} {op.kind}ed")
+    if isinstance(op, Flip) and ctx.machine.max_layers == 1:
+        raise Refused(ONE_SIDE)
     if isinstance(op, PLACING):
         to = {r: at for r, at in places_for(state, op).items() if at != state.place(r)}
         fresh = isinstance(op, Arrange) and op.fresh
