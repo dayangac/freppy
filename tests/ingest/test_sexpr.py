@@ -28,3 +28,8 @@ def test_deep_nesting_does_not_recurse():
 def test_broken_files_raise(text):
     with pytest.raises(IngestError):
         parse(text)
+
+
+def test_a_bracket_that_kicad_forgot_is_put_back():
+    good = "(teardrops (curved_edges no) (filter_ratio 0.9) (enabled yes))"
+    assert parse(good.replace(" (filter_ratio", "filter_ratio")) == parse(good)

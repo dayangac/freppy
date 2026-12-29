@@ -1,8 +1,17 @@
 import math
+import random
 
 import pytest
 
-from freppy.ingest.geometry import arc, bulge_arc, cut_holes, join_paths, place, segment_gap
+from freppy.ingest.geometry import (
+    arc,
+    bulge_arc,
+    cut_holes,
+    join_paths,
+    place,
+    polygons_within,
+    segment_gap,
+)
 
 
 def _inside(point, polygon):
@@ -54,3 +63,32 @@ def test_segment_gap():
     assert segment_gap((1, 1), (1.1, 1), square) == 0
     assert segment_gap((3, -5), (3, 5), square) == 1
     assert segment_gap((5, 6), (5, 6), square) == 5
+
+
+def _slow_within(one, two, limit):
+    return any(
+        segment_gap(a, b, other) <= limit
+        for loop, other in ((one, two), (two, one))
+        for a, b in zip(loop, loop[1:] + loop[:1], strict=True)
+    )
+
+
+def test_polygons_within_equals_the_plain_search_over_all_sides():
+    rng = random.Random(7)
+
+    def star():
+        x, y, size = rng.uniform(0, 8), rng.uniform(0, 8), rng.choice([0.3, 1, 4])
+        corners = rng.randint(1, 9)
+        turns = sorted(rng.uniform(0, 2 * math.pi) for _ in range(corners))
+        far = [size * rng.uniform(0.4, 1) for _ in turns]
+        pairs = zip(turns, far, strict=True)
+        return [(x + r * math.cos(t), y + r * math.sin(t)) for t, r in pairs]
+
+    seen = set()
+    for _ in range(3000):
+        one, two, limit = star(), star(), rng.choice([0, 1e-5, 0.5])
+        expected = _slow_within(one, two, limit)
+        assert polygons_within(one, two, limit) == expected
+        seen.add(expected)
+    assert seen == {True, False}
+    assert not polygons_within([], [(0, 0), (1, 0), (0, 1)], 1)

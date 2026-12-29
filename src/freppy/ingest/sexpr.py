@@ -50,6 +50,12 @@ def parse(text: str) -> Sexpr:
             if "\\" in raw:
                 raw = _ESCAPE.sub(lambda m: _ESCAPES.get(m[1], m[1]), raw)
             current.append(raw)
+        elif match[5] == "filter_ratio" and current:
+            # Some KiCad 9 releases save `(curved_edges no)filter_ratio 0.9)`.
+            child = ["filter_ratio"]
+            current.append(child)
+            stack.append(current)
+            current = child
         else:
             current.append(match[5])
     if stack:

@@ -113,21 +113,50 @@ def segment_gap(a: Point, b: Point, loop: list[Point]) -> float:
         return 0.0
     best = math.inf
     for c, d in zip(loop, loop[1:] + loop[:1], strict=True):
-        if _cross(a, b, c) * _cross(a, b, d) < 0 and _cross(c, d, a) * _cross(c, d, b) < 0:
-            return 0.0
-        best = min(
-            best, _to_segment(a, c, d), _to_segment(b, c, d), _to_segment(c, a, b),
-            _to_segment(d, a, b),
-        )  # fmt: skip
+        best = min(best, _side_gap(a, b, c, d))
+        if not best:
+            break
     return best
 
 
 def polygons_within(one: list[Point], two: list[Point], limit: float) -> bool:
     """Whether two filled polygons come as near as `limit`; overlap is zero."""
-    return any(
-        segment_gap(a, b, other) <= limit
-        for loop, other in ((one, two), (two, one))
-        for a, b in zip(loop, loop[1:] + loop[:1], strict=True)
+    if not one or not two:
+        return False
+    ours, theirs = _sides(one, two, limit), _sides(two, one, limit)
+    for a, b, x1, y1, x2, y2 in ours:
+        for c, d, u1, v1, u2, v2 in theirs:
+            if x1 - limit > u2 or u1 - limit > x2 or y1 - limit > v2 or v1 - limit > y2:
+                continue
+            if _side_gap(a, b, c, d) <= limit:
+                return True
+    # The outlines do not meet, so one corner tells whether one polygon lies in the other.
+    return _inside(one[0], two) or _inside(two[0], one)
+
+
+def _sides(loop: list[Point], other: list[Point], limit: float) -> list[tuple]:
+    """The sides of a loop that come near the box around the other, each with its own box."""
+    xs, ys = [p[0] for p in other], [p[1] for p in other]
+    left, top, right, bottom = min(xs), min(ys), max(xs), max(ys)
+    found = []
+    for a, b in zip(loop, loop[1:] + loop[:1], strict=True):
+        x1, x2 = (a[0], b[0]) if a[0] < b[0] else (b[0], a[0])
+        y1, y2 = (a[1], b[1]) if a[1] < b[1] else (b[1], a[1])
+        if (
+            x1 - limit <= right
+            and left - limit <= x2
+            and y1 - limit <= bottom
+            and top - limit <= y2
+        ):
+            found.append((a, b, x1, y1, x2, y2))
+    return found
+
+
+def _side_gap(a: Point, b: Point, c: Point, d: Point) -> float:
+    if _cross(a, b, c) * _cross(a, b, d) < 0 and _cross(c, d, a) * _cross(c, d, b) < 0:
+        return 0.0
+    return min(
+        _to_segment(a, c, d), _to_segment(b, c, d), _to_segment(c, a, b), _to_segment(d, a, b)
     )
 
 
