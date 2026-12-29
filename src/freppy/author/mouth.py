@@ -12,6 +12,8 @@ Side = Literal["left", "right", "top", "bottom"]
 SIDES: tuple[Side, ...] = ("bottom", "right", "top", "left")
 _EDGE_TEXT = re.compile(r"(?:pcb|board)\s*(?:edge|end)|edge\s+of\s+(?:the\s+)?(?:pcb|board)", re.IGNORECASE)
 _UP = re.compile(r"vertical(?!.*(?:right|angle))|top.?entry|DF40|mezzanine", re.IGNORECASE)
+# In all of these the wires enter at the bottom of the footprint, as their 3D models show.
+_SCREWS = re.compile(r"TerminalBlock_Phoenix_.*_Horizontal")
 MORE_BODY = 1.0
 
 
@@ -104,6 +106,8 @@ def read_mouth(text: str, name: str) -> Mouth | None:
     if not drawn:
         return None
     body = _extent(drawn)
+    if _SCREWS.match(name):
+        return Mouth(side="bottom", line=body["bottom"], how="how KiCad draws these terminals")
     # Shield and mounting tabs sit near the opening, signal pads away from it.
     pads = _extent(signals or points)
     past = sorted(((_out(s, body[s]) - _out(s, pads[s]), s) for s in SIDES), reverse=True)

@@ -99,6 +99,9 @@ def pick(found: list[dict]) -> str:
 - stated_sizes must agree with the footprint. One marked "assumed" may be wrong: trust the size of \
 the real part over it.
 - Match the package to the exact part number. Prefer plain footprints over HandSolder variants.
+- A part number marked "(assumed)" is only an example that the description does not name. Take any \
+listed part that does the same job with the same contacts and enough rating, and give its name in \
+value.
 - If nothing fits, answer -1 and give new search words. Never pick a wrong part to fill a gap."""
 
 
@@ -122,6 +125,8 @@ it drives must still switch fully there. Meet each requirement that applies here
 description states, or the sum of what is on the net. volts: \
 its highest normal voltage. Add each other net that carries 0.5 A or more, such as the output to a \
 motor or a heater: the tracks are made as wide as these currents need.
+- A bus with open-drain lines such as I2C needs its pull-ups on this board, also when the board it \
+plugs into may have some.
 - Name pins as `U1.VCC` or `U1.8`. A name shared by several pads joins them all.
 - Name power nets by voltage or function: GND, +3V3, +5V, VIN. Use the voltage when it is known.
 - Every pin of every part must be in exactly one net or in no_connect. Pins that must not float \

@@ -129,7 +129,7 @@ def under_parts(plan: Plan, design: Design) -> list[Finding]:
         if pad.ref in known or not pad.drill:
             continue
         for part, over in bodies:
-            if _hit(_pad_box(pad), over, 0):
+            if _hit(_pad_box(pad), over, -0.01):
                 title = f"Wire link {pad.ref} ends under {part.ref}"
                 found.append(
                     finding("author.wire-under-part", title, "It cannot be soldered there.",

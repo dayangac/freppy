@@ -4,9 +4,10 @@ import math
 
 import pytest
 
-from freppy.author.copper import compare, planes_of
+from freppy.author.copper import compare, planes_of, wrong_layers
 from freppy.author.edge import size_of, with_edge
-from freppy.author.evaluate import Job, evaluate
+from freppy.author.errors import finding
+from freppy.author.evaluate import Job, evaluate, judge
 from freppy.author.filled import _like
 from freppy.author.labels import under_parts
 from freppy.author.plan import Plan, PlanPart
@@ -17,12 +18,14 @@ from freppy.machine import get_machine, with_layers
 from freppy.models import (
     Board,
     Design,
+    Location,
     Outline,
     Pad,
     Part,
     PartShape,
     Pin,
     Placement,
+    Track,
     Via,
     Zone,
 )
@@ -212,3 +215,32 @@ def test_a_filled_zone_is_found_again_after_rounding():
     assert not _like(a, b.model_copy(update={"net": "A"}))
     assert not _like(a, b.model_copy(update={"polygon": [(1, 0), (5, 0), (5, 5)]}))
 
+
+
+def test_a_board_with_wire_links_can_be_legal():
+    found = finding("frep_unconnected", "Net A is split", locations=[Location(net="A")])
+    other = finding("frep_unconnected", "Net B is split", locations=[Location(net="B")])
+    plan, design = linked(where=(17, 2))
+    tools = Toolkit(field_check=lambda *_: [found, other], machine_check=lambda *_: [])
+    assert [x.title for x in judge(plan, design, FAB, tools)] == ["Net B is split"]
+
+
+def test_a_board_without_the_chosen_layers_is_an_error():
+    design = linked(where=(17, 2))[1]
+    four, one = with_layers(FAB, 4), with_layers(FAB, 1)
+    assert [x.rule for x in wrong_layers(design, four)] == ["author.layers"]
+    assert not wrong_layers(design, FAB) and not wrong_layers(design, one)
+    loop = design.board.outline[0]
+    stack = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
+
+    def with_(**changed):
+        return design.model_copy(update={"board": design.board.model_copy(update=changed)})
+
+    planes = [Zone(net="A", layers=[n], polygon=loop) for n in stack[1:3]]
+    assert not wrong_layers(with_(layers=stack, zones=planes), four)
+    assert wrong_layers(with_(layers=stack, zones=planes[:1]), four)
+    assert wrong_layers(with_(layers=stack, zones=planes), FAB)
+    via = Via(net="A", x=5, y=2, size=0.6, drill=0.3, layers=["F.Cu", "B.Cu"])
+    assert wrong_layers(with_(vias=[via]), one)
+    back = Track(net="A", x1=1, y1=1, x2=2, y2=1, width=0.2, layer="B.Cu")
+    assert wrong_layers(with_(tracks=[back]), one)

@@ -260,7 +260,7 @@ async def test_a_search_without_progress_gives_up():
         FakeWorker(f.replies()), candidates=4000, tools=f.toolkit(solve=f.solve_never)
     )
     done = of(events, "search_finished")[0]
-    assert done["reason"] == "stuck" and done["tried"] <= 80
+    assert done["reason"] == "no room" and done["tried"] <= 80
 
 
 @pytest.mark.parametrize("limit", [{"max_calls": 3}, {"max_cost_usd": 0.03}])

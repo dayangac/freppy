@@ -3,7 +3,8 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Callable
 
-from ..models import Board, Design, Finding, Location
+from ..machine.shapes import copper_layers
+from ..models import Board, Design, Finding, Location, Machine
 from .errors import finding
 from .plan import Plan
 
@@ -55,6 +56,26 @@ def islands(design: Design, pairs: Pairs) -> list[list]:
         if shape.kind != "hole":
             found[find(i)].append(shape)
     return list(found.values())
+
+
+def wrong_layers(design: Design, machine: Machine) -> list[Finding]:
+    """Whether the board really has the copper layers it was to have, and uses them."""
+    board, wanted = design.board, machine.max_layers
+    names = copper_layers(board)
+    used = {t.layer for t in board.tracks} | {n for z in board.zones if z.net for n in z.layers}
+    used |= {n for p in board.pads if not p.drill for n in p.layers if n in names}
+    if wanted == 1:
+        sides = used & {"F.Cu", "B.Cu"}
+        problem = f"it has {len(board.vias)} vias" if board.vias else ""
+        problem = problem or ("it has copper on both sides" if len(sides) > 1 else "")
+    else:
+        problem = "" if len(names) == wanted else f"it has {len(names)}"
+        if not problem and (empty := sorted(set(names) - used - {"F.Cu", "B.Cu"})):
+            problem = f"nothing is on {' and '.join(empty)}"
+    if not problem:
+        return []
+    layers = f"{wanted} copper layer{'s' * (wanted > 1)}"
+    return [finding("author.layers", f"This is not a board with {layers}", f"Instead {problem}.")]
 
 
 def compare(plan: Plan, design: Design, pairs: Pairs) -> list[Finding]:

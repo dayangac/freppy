@@ -9,7 +9,7 @@ from typing import Any
 from pydantic import Field
 
 from ..models import Design, Finding, Machine, Model, Pad, PartFacts, Placement
-from .edge import depth, loop_of
+from .edge import corner_depth, depth, loop_of
 from .plan import Plan, PlanPart, box, design_part, leaded, netlist_design, resolve_pin
 from .schemas import Idea
 
@@ -104,6 +104,7 @@ class Toolkit:
     machine_check: Callable[..., list[Finding]] = field(
         default=_Late("freppy.machine", "check_machine")
     )
+    with_layers: Callable[..., Machine] = field(default=_Late("freppy.machine", "with_layers"))
     field_check: Callable[..., list[Finding]] = _field_check
     circuit_check: Callable[..., list[Finding]] = _circuit_check
     gather_facts: Callable[..., Any] = field(default=_Late("freppy.review", "gather_facts"))
@@ -264,7 +265,10 @@ def program_data(plan: Plan, idea: Idea, variant: Variant, machine: Machine) -> 
                         wide = y1 - y0 if plan.part(i).mouth.side in ("left", "right") else x1 - x0
                     within = MOUTH_GAP if mouth else loose
                     # A curved or slanted edge leaves room for the part only further in.
-                    within += depth(loop, side, wide) if loop else 0
+                    if loop:
+                        away = corner_depth(loop, rule.edge) if rule.kind == "corner" else 0
+                        # Half as wide again, so that the neighbours leave it some choice.
+                        within += max(depth(loop, side, 1.5 * wide), away)
                     constraints.append({"kind": "edge", "part": i, "edge": side, "within": within})
         elif rule.kind in ("row", "column"):
             constraints.append({"kind": "align", "parts": rule.items, "along": rule.kind})
@@ -330,6 +334,13 @@ def place_pads(part: PlanPart, at: Placement, owner: dict[tuple[str, str], str])
             )
         )
     return placed
+
+
+def with_pads(plan: Plan, design: Design) -> Design:
+    """The board with its pads where its parts now are."""
+    owner = plan.net_of()
+    pads = [q for p in plan.parts for q in place_pads(p, design.part(p.ref).placement, owner)]
+    return design.model_copy(update={"board": design.board.model_copy(update={"pads": pads})})
 
 
 def _turn_over(layer: str) -> str:

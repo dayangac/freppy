@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
+
 from ..models import Design, Outline
 from .plan import Plan, PlanPart, box
 
@@ -253,6 +255,84 @@ def depth(loop: list[Point], side: str, length: float) -> float:
         if any(b - a >= length for a, b in zip(cuts[::2], cuts[1::2], strict=True)):
             return round(d, 2) if step else 0.0
     return 0.0
+
+
+def corner_depth(loop: list[Point], corner: str) -> float:
+    """How far from both sides of a corner of the bounding box the board begins."""
+    xs, ys = zip(*loop, strict=True)
+    x, sx = (min(xs), 1) if "left" in corner else (max(xs), -1)
+    y, sy = (min(ys), 1) if "top" in corner else (max(ys), -1)
+    for step in range(int(min(max(xs) - min(xs), max(ys) - min(ys)) / 0.1)):
+        d = step * 0.1 + 0.05
+        px, py, inside = x + sx * d, y + sy * d, False
+        for (ax, ay), (bx, by) in zip(loop, [*loop[1:], loop[0]], strict=True):
+            if (ay > py) != (by > py) and px < (bx - ax) * (py - ay) / (by - ay) + ax:
+                inside = not inside
+        if inside:
+            return round(d, 2) if step else 0.0
+    return 0.0
+
+
+def centred(plan: Plan, design: Design, held: set[str], room: float) -> Design:
+    """The placed parts moved together towards the middle of a board with a given edge.
+
+    `held` names the sides that a placement rule ties a part to; the group does not move across
+    them. Parts keep `room` to the edge, or what they had if that was less.
+    """
+    loop = design.board.outline[0]
+    boxes = np.array([body(p, design.part(p.ref).placement) for p in plan.parts])
+    points = np.array([
+        (x, y) for x0, y0, x1, y1 in boxes
+        for x in (x0, (x0 + x1) / 2, x1) for y in (y0, (y0 + y1) / 2, y1)
+    ])  # fmt: skip
+    # A corner of the board that points inwards can also lie inside a part.
+    corners = np.array(loop)
+    now = float(inwards(points[:, 0], points[:, 1], loop).min())
+    room = min(room, now)
+    low, high = np.array(loop).min(0), np.array(loop).max(0)
+    first, last = boxes[:, :2].min(0), boxes[:, 2:].max(0)
+    free = np.array([not held & {"left", "right"}, not held & {"top", "bottom"}])
+    middle = ((low + high) - (first + last)) / 2 * free
+    steps = [np.linspace(a, b, 25) if ok else np.zeros(1)
+             for a, b, ok in zip(low - first, high - last, free, strict=True)]  # fmt: skip
+    tries = [middle] if plan.outline.shape != "polygon" else []
+    tries += [np.array((x, y)) for x in steps[0] for y in steps[1]]
+    best, found = (round(min(now, 4), 0), -float(np.hypot(*middle))), np.zeros(2)
+    for move in tries:
+        at = points + move
+        gap = float(inwards(at[:, 0], at[:, 1], loop).min())
+        off = float(np.hypot(*(move - middle)))
+        # A little less room is fine for a place nearer to the middle.
+        rank = (round(min(gap, 4), 0), -off)
+        inside = any(
+            ((corners > b[:2] + move) & (corners < b[2:] + move)).all(1).any() for b in boxes
+        )
+        if gap >= room - 1e-6 and not inside and rank > best:
+            best, found = rank, move
+        if off == 0 and found is move:
+            break
+    if not found.any():
+        return design
+    dx, dy = (float(v) for v in found)
+    parts = []
+    for part in design.parts:
+        at = part.placement
+        moved = at.model_copy(update={"x": round(at.x + dx, 6), "y": round(at.y + dy, 6)})
+        parts.append(part.model_copy(update={"placement": moved}))
+    return design.model_copy(update={"parts": parts})
+
+
+def inwards(x: np.ndarray, y: np.ndarray, loop: list[Point]) -> np.ndarray:
+    """Distance to the board edge, negative outside."""
+    gap, inside = np.full(x.shape, np.inf), np.zeros(x.shape, bool)
+    for (ax, ay), (bx, by) in zip(loop, [*loop[1:], loop[0]], strict=True):
+        dx, dy = bx - ax, by - ay
+        size = dx * dx + dy * dy
+        t = np.clip(((x - ax) * dx + (y - ay) * dy) / size, 0, 1) if size else 0.0
+        gap = np.minimum(gap, np.hypot(x - ax - t * dx, y - ay - t * dy))
+        if ay != by:
+            inside ^= ((ay > y) != (by > y)) & (x < dx * (y - ay) / dy + ax)
+    return np.where(inside, gap, -gap)
 
 
 def slide(design: Design, facing: dict[str, str], margin: float) -> Design:

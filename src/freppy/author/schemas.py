@@ -74,6 +74,9 @@ class Pick(Model):
     reason: Short
     symbol_queries: list[Short] = Field(max_length=3, description="New search when symbol is -1")
     footprint_queries: list[Short] = Field(max_length=2)
+    value: Short = Field(
+        "", description="Name of the part taken instead of one marked (assumed), otherwise empty"
+    )
 
 
 class PickReply(Model):

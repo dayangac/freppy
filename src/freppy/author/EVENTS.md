@@ -27,7 +27,7 @@ All values are JSON-ready. Text that came from the model or a library (`title`, 
 | `build_finished` | `legal`, `best`, `score`, `reasons: [str]`, `usage` | once, last, unless cancelled |
 | `build_cancelled` | `usage` | last, when the task was cancelled |
 
-`search_finished.reason`: `legal` (first legal board, when `candidates=1`), `count` (all tried), `levelled` (the best score stopped rising), `stuck` (nothing legal and no longer getting closer), `crashed` (every candidate hit an internal error), `stopped` (the `stop` callback, which is also asked before each model call).
+`search_finished.reason`: `legal` (first legal board, when `candidates=1`), `count` (all tried), `levelled` (the best score stopped rising), `stuck` (nothing legal and no longer getting closer), `no room` (the parts do not fit the size asked for; `author.no-room` names one that works), `crashed` (every candidate hit an internal error), `stopped` (the `stop` callback, which is also asked before each model call).
 
 ## `candidate`
 

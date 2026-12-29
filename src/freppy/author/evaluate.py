@@ -6,7 +6,7 @@ from ..checks.names import is_ground
 from ..models import Candidate, Design, Finding, Machine, Model, Severity
 from . import copper
 from .ampacity import route_wide, thin_copper, widths_for
-from .edge import fit, nearest_pad, slide
+from .edge import body, centred, fit, nearest_pad, slide
 from .errors import finding
 from .labels import label, under_parts
 from .plan import Plan
@@ -15,7 +15,7 @@ from .pour import pour
 from .schemas import Idea
 from .score import measure, score, unpublished
 from .tabs import Tab, shares, tab_findings
-from .toolkit import Toolkit, Variant, edge_room, facing_edges, realise
+from .toolkit import Toolkit, Variant, edge_room, facing_edges, realise, with_pads
 
 log = logging.getLogger(__name__)
 
@@ -90,6 +90,12 @@ def _evaluate(
     if hugs:
         solved = slide(solved, facing, plan.outline.margin)
     placed = realise(plan, solved)
+    if not hugs:
+        tied = {s for r in idea.rules if r.kind in ("edge", "corner") for s in r.edge.split("-")}
+        tied |= set(facing_edges(plan, idea, job.variant, machine).values())
+        if any(r.kind == "fixed" for r in idea.rules):
+            tied |= {"left", "top"}
+        placed = with_pads(plan, centred(plan, placed, tied, edge_room(machine)))
     # Copper that is not connected yet is normal before routing; anything else is not.
     early = [f for f in errors_in(toolkit.machine_check(placed, machine))]
     if early:
@@ -105,7 +111,8 @@ def _evaluate(
     options: dict = {"seed": job.variant.seed, "timeout": ROUTE_SECONDS}
     joined: set[str] = set()
     if machine.max_layers == 1:
-        options |= {"jumpers": True, "timeout": ONE_LAYER_SECONDS}
+        covered = [body(plan.part(p.ref), p.placement) for p in placed.parts]
+        options |= {"jumpers": True, "timeout": ONE_LAYER_SECONDS, "bodies": covered}
     if machine.max_layers >= 4:
         placed, joined = add_planes(plan, placed, limits, widths_for(plan, machine))
     placed, narrow = route_wide(plan, placed, limits, toolkit, joined, **options)
@@ -168,9 +175,15 @@ def _evaluate(
 
 def judge(plan: Plan, design: Design, machine: Machine, toolkit: Toolkit) -> list[Finding]:
     """What every check says about the copper of a routed board."""
+    linked = {n for p in design.parts if p.value == copper.WIRE_LINK for n in (p.pins[0].net,)}
     return [
         *copper.compare(plan, design, toolkit.pairs),
-        *toolkit.field_check(design, machine),
+        *copper.wrong_layers(design, machine),
+        # The field sees no wires; `compare` proves that the links join these nets.
+        *(
+            f for f in toolkit.field_check(design, machine)
+            if f.rule != "frep_unconnected" or not linked & {x.net for x in f.locations}
+        ),
         *toolkit.machine_check(design, machine),
     ]
 

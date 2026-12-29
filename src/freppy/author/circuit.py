@@ -138,7 +138,7 @@ async def choose_parts(
             {
                 "ref": ref,
                 "role": need.role,
-                "value": need.value,
+                "value": need.value + ("" if _named(text, need) else " (assumed)"),
                 "stated_sizes": [
                     f"{d.kind} {d.mm:g} mm{'' if in_text(text, d.mm) else ' (assumed)'}"
                     for d in need.dimensions
@@ -233,7 +233,7 @@ def _take(
     pins = {p.number: p for p in symbol.pins}
     shape.pin_names = {n: p.name for n, p in pins.items() if p.name}
     part = PlanPart(
-        ref=ref, value=need.value, role=need.role, source=source, shape=shape,
+        ref=ref, value=pick.value.strip() or need.value, role=need.role, source=source, shape=shape,
         pin_types={n: p.etype for n, p in pins.items()},
         datasheet="" if symbol.datasheet == "~" else symbol.datasheet,
         mouth=toolkit.find_mouth(source) if ref[0] in "JP" else None,
@@ -250,6 +250,16 @@ def _take(
     if problem := unmakeable(toolkit, machine, part):
         return None, f"{ref}: {machine.name} cannot make footprint {shape.name}: {problem}", []
     return part, "", []
+
+
+def _named(text: str, need: PartNeed) -> bool:
+    """Whether the part number in this value, if there is one, comes from the description."""
+    if need.ref.rstrip("0123456789") in ("R", "C", "L", "FB", "H") or need.value.startswith("Conn"):
+        return True
+    words = re.findall(r"[A-Za-z0-9-]{5,}", need.value)
+    numbers = [w for w in words if re.search(r"[A-Za-z]", w) and re.search(r"\d", w)]
+    plain = re.sub(r"[^a-z0-9]", "", text.lower())
+    return not numbers or any(re.sub(r"[^a-z0-9]", "", n.lower())[:6] in plain for n in numbers)
 
 
 def _alone(part: PlanPart, owner: dict[tuple[str, str], str]) -> Design:

@@ -73,7 +73,7 @@ class Caller:
             spent = getattr(e, "usage", None) or spent
             raise
         finally:
-            for name in ("input_tokens", "output_tokens", "cost_usd"):
+            for name in ("input_tokens", "output_tokens", "cost_usd", "unpriced"):
                 setattr(self.usage, name, getattr(self.usage, name) + getattr(spent, name))
             self.usage.calls += max(spent.calls, 1)
             self._emit(

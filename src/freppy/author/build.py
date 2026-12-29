@@ -12,14 +12,13 @@ from ..checks.names import is_ground, is_power_pin
 from ..engine.cache import user_cache
 from ..export import ExportError
 from ..interfaces import Worker
-from ..machine import with_layers
 from ..models import Candidate, Finding, Machine, Outline, Severity, Usage
 from . import prompts
 from .ampacity import thin_copper, unknown_currents
 from .caller import STOPPED, Caller
 from .circuit import choose_parts, read_spec, write_circuit
 from .copper import planes_of
-from .edge import edge_conflict, outline_problem, stated_edge, told, with_edge
+from .edge import edge_conflict, outline_problem, size_of, stated_edge, told, with_edge
 from .errors import AuthorStop, finding
 from .evaluate import errors_in, judge
 from .explore import Pool, Search, check_workers, default_jobs, explore
@@ -203,7 +202,7 @@ class _Build:
         layers = self.layers or said or min(2, most)
         if self.layers and said and said != self.layers:
             self._conflict("layers", f"The board has {_layers(layers)} as chosen", _layers(said))
-        self.machine = _chosen(self.machine, layers)
+        self.machine = _chosen(self.toolkit, self.machine, layers)
         plan = with_edge(plan, chosen)
         self.emit(
             "board", outline=chosen.model_dump(), layers=layers, machine=self.machine.name,
@@ -240,7 +239,7 @@ class _Build:
     async def _circuit(self) -> tuple[Plan, list[Finding]]:
         self.emit("step_started", step="spec")
         if self.layers:
-            self.machine = _chosen(self.machine, self.layers)
+            self.machine = _chosen(self.toolkit, self.machine, self.layers)
         spec = await read_spec(self.caller, self.text, self.machine, open_layers=not self.layers)
         self.emit("requirements", **spec.model_dump(exclude={"parts"}))
         asked = [
@@ -411,7 +410,9 @@ class _Build:
                 break
             if not attempts:
                 raise AuthorStop(STOPPED, "Stopped before any candidate was built")
-            if why == "stopped":
+            if why == "no room":
+                unmet = [*unmet, await self._no_room(plan, ideas, ranked)]
+            if why in ("stopped", "no room"):
                 break
             if why == "crashed":
                 # A new layout cannot mend a broken module, so spend nothing more.
@@ -422,6 +423,24 @@ class _Build:
         if not errors_in(notes):
             await self._fill(plan, attempts)
         return self._finish(plan, sorted(attempts, key=_order), notes)
+
+    async def _no_room(self, plan: Plan, ideas: list[Idea], tried: list[Candidate]) -> Finding:
+        """Say that the parts do not fit, what is in the way, and a size that does work."""
+        free = with_edge(plan.model_copy(update={"limit": None}), Outline())
+        search = Search(free, ideas, self.machine, self.seed)
+        pool = Pool(free, ideas, self.machine, self.toolkit, self.jobs)
+        try:
+            await explore(search, pool, 24, lambda *_, **__: None, first_legal=True, stop=self.stop)
+        finally:
+            pool.close()
+        best = search.ranked()[0] if search.results else None
+        way = "; ".join(f.title for f in errors_in(tried[0].findings)[:3])
+        text = f"The nearest of {len(tried)} tries failed because: {way}."
+        if best and best.legal:
+            wide, high = size_of(best.design.board.outline[0])
+            text += f" With a free edge the parts fitted on {wide:.1f} x {high:.1f} mm."
+        size = f"{plan.width:g} x {plan.height:g} mm"
+        return finding("author.no-room", f"The parts do not fit on {size}", text)
 
     def _save(self, plan: Plan, ideas: list[Idea], notes: list[Finding]) -> None:
         if self.on_plan is None:
@@ -492,9 +511,9 @@ def _layers(count: int) -> str:
     return f"{count} copper layer{'s' * (count > 1)}"
 
 
-def _chosen(machine: Machine, layers: int) -> Machine:
+def _chosen(toolkit: Toolkit, machine: Machine, layers: int) -> Machine:
     try:
-        return with_layers(machine, layers)
+        return toolkit.with_layers(machine, layers)
     except ValueError as e:
         raise AuthorStop("author.impossible", "This layer count cannot be made", str(e)) from None
 

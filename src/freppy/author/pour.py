@@ -5,6 +5,7 @@ import numpy as np
 from ..checks.names import is_ground
 from ..machine.shapes import Shape, board_shapes
 from ..models import Board, Design, Machine, Via, Zone
+from .edge import inwards
 from .plan import Plan
 from .raster import FAR, RELIEF, STEP, THIN, Grid, cut_out, pieces_of, ring, spokes
 from .tabs import Tab, find_tabs, grow, joined_area
@@ -19,19 +20,6 @@ HOLE, RIM, HOLE_ROOM = 0.3, 0.15, 0.25
 AREA_PER_VIA = 100.0
 MAX_VIAS = 12
 Box = tuple[float, float, float, float]
-
-
-def _inwards(x: np.ndarray, y: np.ndarray, loop: list[tuple[float, float]]) -> np.ndarray:
-    """Distance to the board edge, negative outside."""
-    gap, inside = np.full(x.shape, np.inf), np.zeros(x.shape, bool)
-    for (ax, ay), (bx, by) in zip(loop, [*loop[1:], loop[0]], strict=True):
-        dx, dy = bx - ax, by - ay
-        size = dx * dx + dy * dy
-        t = np.clip(((x - ax) * dx + (y - ay) * dy) / size, 0, 1) if size else 0.0
-        gap = np.minimum(gap, np.hypot(x - ax - t * dx, y - ay - t * dy))
-        if ay != by:
-            inside ^= ((ay > y) != (by > y)) & (x < dx * (y - ay) / dy + ax)
-    return np.where(inside, gap, -gap)
 
 
 def copper_room(machine: Machine) -> float:
@@ -67,7 +55,7 @@ class Ground:
         self.shapes = board_shapes(design)
         self.grid = Grid(*frame)
         x, y = np.meshgrid(self.grid.xs, self.grid.ys)
-        self.rim = _inwards(x, y, design.board.outline[0]) - copper_room(machine)
+        self.rim = inwards(x, y, design.board.outline[0]) - copper_room(machine)
         self.cuts: dict[str, list[Box]] = {name: [] for name in layers}
 
     def distance(self, layer: str, net: str, same: bool) -> np.ndarray:
