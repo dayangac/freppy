@@ -25,7 +25,7 @@ export default function OrderTab({ source, design, machine, build }: TabProps) {
       <Toolbar label="Order"><Segmented label="Order view" value={part} options={[['files', 'Files'], ['3d', '3D'], ['makers', 'Makers']]} onPick={setPart} /></Toolbar>
       {part === 'files' ? <Files source={source} maker={maker} onMaker={setMaker} onShow={show} />
         : part === '3d' ? <Suspense fallback={<Loading>Opening the 3D view</Loading>}><View3d source={source} /></Suspense>
-        : <Makers source={source} build={build} onShow={show} />}
+        : <Makers source={source} build={build} used={design.board.layers.filter((l) => l.endsWith('.Cu')).length} onShow={show} />}
       </div>
     </>
   )

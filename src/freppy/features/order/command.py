@@ -35,7 +35,7 @@ def add(app: typer.Typer) -> None:
             Path, typer.Option("--workspace", "-w", help="Folder that holds .freppy.")
         ] = Path(),
     ) -> None:
-        """Write the files to order a board. freppy orders and uploads nothing."""
+        """Write the files to order a board. freppy never orders or uploads anything."""
         from ...engine import Engine, NotFound
         from ...export import ExportError
         from ...ingest import IngestError, load
@@ -79,7 +79,7 @@ def add(app: typer.Typer) -> None:
         if compare:
             typer.echo("")
             for r in compare_machines(origin.design, list_machines()):
-                typer.echo(f"{'ok' if r.ok else 'NO':<5} {r.name}")
+                typer.echo(f"{'ok' if r.ok else 'NO':<5} {r.title}")
                 for limit in r.limits:
                     typer.echo(f"      {_plain(limit.title)}: {_plain(limit.detail)}")
         typer.echo("")

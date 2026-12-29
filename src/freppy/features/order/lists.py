@@ -5,6 +5,7 @@ import io
 import math
 import re
 from collections import Counter
+from collections.abc import Collection
 from pathlib import Path
 
 from ...author.copper import WIRE_LINK
@@ -29,7 +30,7 @@ def _read(path: Path, head: tuple[str, ...]) -> list[dict[str, str]]:
     return [dict(zip(head, r, strict=True)) for r in rows[1:]]
 
 
-def _wanted(design: Design, left_out: list[str]) -> dict[str, Part]:
+def _wanted(design: Design, left_out: Collection[str]) -> dict[str, Part]:
     return {p.ref: p for p in design.parts
             if p.placement and not p.dnp and p.value != WIRE_LINK and p.ref not in left_out}  # fmt: skip
 
@@ -53,7 +54,7 @@ def _who(rows: list[str], wanted: dict[str, Part]) -> list[tuple[str, list[str]]
     return [(text, refs) for text, refs in found if refs]
 
 
-def check_parts(design: Design, path: Path, maker: Maker, left_out: list[str]) -> LayerProof:
+def check_parts(design: Design, path: Path, maker: Maker, left_out: Collection[str]) -> LayerProof:
     """The finished parts list against the parts of the board."""
     name, wanted, col = "Parts list", _wanted(design, left_out), maker.bom_reads
     try:
@@ -66,7 +67,10 @@ def check_parts(design: Design, path: Path, maker: Maker, left_out: list[str]) -
         ("package", "another footprint", lambda p: (p.footprint or "").rpartition(":")[2]),
         ("number", "another part number", lambda p: number_of(p, maker)),
         ("value", "another value", lambda p: p.value),
+        ("mpn", "another manufacturer's part number", lambda p: p.mpn or ""),
     ):
+        if key not in col:
+            continue
         wrong = [ref for ref, row in owner if ref in wanted and value(wanted[ref])
                  and row[col[key]] != cell(value(wanted[ref]))]  # fmt: skip
         if wrong:
@@ -86,7 +90,12 @@ def _mm(text: str) -> float:
 
 
 def check_placement(
-    design: Design, path: Path, maker: Maker, left_out: list[str], added: dict[str, float]
+    design: Design,
+    path: Path,
+    maker: Maker,
+    left_out: Collection[str],
+    added: dict[str, float],
+    unlike: Collection[str] = (),
 ) -> LayerProof:
     """The finished placement file against the footprint anchors of the board."""
     name, wanted, col = "Placement file", _wanted(design, left_out), maker.cpl_reads
@@ -112,7 +121,8 @@ def check_placement(
         if abs(turn) > ANGLE and abs(turn + 360) > ANGLE:
             turned.append(ref)
     for text, refs in (("at another place", moved), ("on the other side", flipped),
-                       ("turned against the board", turned)):  # fmt: skip
+                       ("turned against the board", turned),
+                       ("KiCad's own placement file differs", list(unlike))):  # fmt: skip
         if refs:
             problems.append((text, refs))
     item = _item(path, name, problems, f"place, side and angle of {len(wanted)} parts as in KiCad")

@@ -32,10 +32,11 @@ export function Files({ source, maker, onMaker, onShow }: { source: FieldSource;
   const item = order.proof.layers.find((l) => l.layer === layer)
   return (
     <div className="scroll order">
-      <Toolbar label="Order files" end={<Download url={featureUrl('order', '/files', query)} name={order.download} primary={head.state !== 'stop'}>{head.state === 'stop' ? 'Download anyway' : 'Download files'}</Download>}>
+      <Toolbar label="Order files" end={<Download key={order.id} url={featureUrl('order', '/files', { ...query, order: order.id })} name={order.download} primary={head.state !== 'stop'}>{head.state === 'stop' ? 'Download anyway' : 'Download files'}</Download>}>
         <Select label="Maker" value={maker} options={order.makers.map((m) => [m.name, m.title] as const)} onPick={onMaker} />
+        <button type="button" onClick={retry}>Read the board again</button>
       </Toolbar>
-      <Notice kind={head.state === 'stop' ? 'fault' : head.state === 'look' ? 'warning' : 'info'} title={head.text}>freppy orders and uploads nothing.</Notice>
+      <Notice kind={head.state === 'stop' ? 'fault' : head.state === 'look' ? 'warning' : 'info'} title={head.text}>freppy never orders or uploads anything.</Notice>
       <section aria-labelledby="order-ready">
         <h3 id="order-ready">Ready to order?</h3>
         <ul className="order-list">{order.entries.map((e) => (

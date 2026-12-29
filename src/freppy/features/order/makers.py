@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 READ = "2026-12-29"
+MPN = "Manufacturer Part #"
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,8 @@ class Row:
     y: float = 0
     rotation: float = 0
     side: str = "top"
+    # The manufacturer's part number, also when `number` is a shop's.
+    mpn: str = ""
 
 
 @dataclass(frozen=True)
@@ -72,10 +75,11 @@ JLCPCB = Maker(
     number_name="LCSC part number",
     numbers=("lcsc", "lcscpart", "lcscpartnumber", "lcscpn", "jlcpcbpart", "jlcpcbpartnumber",
              "jlcpart", "jlc"),
-    bom=("Comment", "Designator", "Footprint", "JLCPCB Part #"),
-    bom_row=lambda i, rows: [rows[0].value, _refs(rows), rows[0].package, rows[0].number],
+    bom=("Comment", "Designator", "Footprint", "JLCPCB Part #", MPN),
+    bom_row=lambda i, rows: [rows[0].value, _refs(rows), rows[0].package, rows[0].number,
+                             rows[0].mpn],
     bom_reads={"refs": "Designator", "package": "Footprint", "number": "JLCPCB Part #",
-               "value": "Comment"},
+               "value": "Comment", "mpn": MPN},
     cpl_reads={"ref": "Designator", "x": "Mid X", "y": "Mid Y", "side": "Layer",
                "rotation": "Rotation"},
     cpl=("Designator", "Mid X", "Mid Y", "Layer", "Rotation"),
@@ -129,11 +133,11 @@ PLAIN = Maker(
     machine="",
     number_name="part number",
     numbers=("lcsc", "lcscpart", "digikey", "mouser"),
-    bom=("Reference", "Quantity", "Value", "Footprint", "Part number"),
+    bom=("Reference", "Quantity", "Value", "Footprint", "Part number", MPN),
     bom_row=lambda i, rows: [_refs(rows), str(len(rows)), rows[0].value, rows[0].package,
-                             rows[0].number],
+                             rows[0].number, rows[0].mpn],
     bom_reads={"refs": "Reference", "package": "Footprint", "number": "Part number",
-               "value": "Value", "count": "Quantity"},
+               "value": "Value", "count": "Quantity", "mpn": MPN},
     cpl_reads={"ref": "Reference", "x": "X mm", "y": "Y mm", "side": "Side",
                "rotation": "Rotation"},
     cpl=("Reference", "Value", "Footprint", "X mm", "Y mm", "Rotation", "Side"),

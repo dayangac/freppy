@@ -16,8 +16,9 @@ def pad(ref, number, net, x, y, w=0.8, h=0.9, **more):
 
 
 def hole(ref, number, net, x, y, drill=1.0, **more):
+    layers = more.pop("layers", ["*.Cu", "*.Mask"])
     return pad(ref, number, net, x, y, 1.7, 1.7, shape="circle", drill=drill,
-               layers=["*.Cu", "*.Mask"], **more)  # fmt: skip
+               layers=layers, **more)  # fmt: skip
 
 
 def path(net, *points):

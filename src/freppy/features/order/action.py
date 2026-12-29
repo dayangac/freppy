@@ -49,7 +49,7 @@ async def prepare_order(agent: Agent, args: PrepareOrder) -> Outcome:
         "maker": order.title,
         "ready": not order.stops,
         "list": [f"{e.state}: {e.title}. {e.detail}"[:400] for e in order.entries],
-        "download": "button in the Order tab; freppy orders and uploads nothing",
+        "download": "button in the Order tab; freppy never orders or uploads anything",
     }
     if args.compare:
         found = await asyncio.to_thread(compare_machines, origin.design, list_machines())
@@ -70,7 +70,7 @@ def actions() -> dict[str, Action]:
             PrepareOrder,
             "Make the files to order the board that is open (Gerbers, drill, parts list, "
             "placement), say what is not ready, and show the Order tab with the 3D view. Costs "
-            "nothing and orders nothing.",
+            "nothing and never orders anything.",
             prepare_order,
             free=True,
         )

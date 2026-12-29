@@ -119,7 +119,7 @@ def test_two_layer_order_for_jlcpcb(desk, origin_of):
     ends = {n.rsplit(".", 1)[-1] for n in inner.namelist()}
     assert ends == {"gtl", "gbl", "gts", "gbs", "gto", "gbo", "gtp", "gbp", "gm1", "drl"}
     bom = list(csv.reader(io.StringIO(outer.read("small-board-parts.csv").decode("utf-8-sig"))))
-    assert bom[0] == ["Comment", "Designator", "Footprint", "JLCPCB Part #"]
+    assert bom[0][:4] == ["Comment", "Designator", "Footprint", "JLCPCB Part #"]
     assert {r[1]: r[3] for r in bom[1:]} == {"R1": "C25804", "R2": "", "Q1": "", "J1": ""}
     assert next(r for r in bom if r[1] == "Q1")[0] == "'=1+1"
     cpl = list(csv.DictReader(io.StringIO(outer.read("small-board-placement.csv").decode())))
@@ -266,3 +266,12 @@ def test_a_part_with_an_empty_node_has_no_3d_model():
     text = json.dumps(tree).encode()
     head = b"glTF" + struct.pack("<II", 2, 0) + struct.pack("<I", len(text)) + b"JSON"
     assert read_nodes(head + text) == ["R1"]
+
+
+def test_makers_have_names_that_people_know():
+    found = {r.name: r for r in compare_machines(small_board(4), list_machines())}
+    assert found["jlcpcb-4layer"].title == "JLCPCB, 4 layers"
+    assert found["jlcpcb-2layer"].layers == 2
+    for r in found.values():
+        said = " ".join([r.title, *(x.title + x.detail for x in r.limits)])
+        assert not any(name in said for name in found), said

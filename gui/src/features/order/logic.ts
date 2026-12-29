@@ -1,3 +1,4 @@
+import type { Layers } from '../../api/build-types'
 import type { Focus } from '../../lib/geometry'
 import type { Entry, LayerProof, ModelInfo, Spot, State } from './types'
 
@@ -55,3 +56,6 @@ export function keyMove(c: Camera, key: string): Camera | null {
 
 // The page has no green, and KiCad draws solder mask green unless the board names a colour.
 export const isGreen = (r: number, g: number, b: number) => g > r * 1.25 && g > b * 1.1 && g > 0.02
+
+// A new layout keeps the layer count of the build unless it is told another one.
+export const layersFor = (used: number, chosen: number | null | undefined, most: number): Layers | undefined => (Math.max(used, chosen ?? 0) > most ? (most as Layers) : undefined)

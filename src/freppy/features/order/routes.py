@@ -59,8 +59,8 @@ def make_router(engine: Engine) -> APIRouter:
         return await work(desk.order, board, get_maker(maker))
 
     @router.get("/files")
-    async def files(maker: str = "jlcpcb", board: Origin = wanted) -> Response:
-        name, content = await work(desk.zip, board, get_maker(maker))
+    async def files(order: str, maker: str = "jlcpcb", board: Origin = wanted) -> Response:
+        name, content = await work(desk.zip, board, get_maker(maker), order)
         head = {"Content-Disposition": f'attachment; filename="{name}"'}
         return Response(content, media_type="application/zip", headers=head)
 

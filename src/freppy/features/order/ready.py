@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from pydantic import Field
@@ -9,14 +10,22 @@ from pydantic import Field
 from ...author.copper import WIRE_LINK
 from ...engine.findings import faults
 from ...ingest import IngestError
+from ...ingest.netlist import compare_board, read_netlist
+from ...ingest.nets import clean_net
 from ...machine import check_machine
 from ...models import Design, Finding, Machine, Model, Severity
+from ...route.verify import unrouted
 from .board import Origin
+from .copper import joined
 from .files import Files
 from .makers import Maker, Row
 from .proof import LayerProof, Proof
 
 UNCONNECTED = "drc_unconnected_items"
+NAMES = {"jlcpcb": "JLCPCB", "pcbway": "PCBWay", "oshpark": "OSH Park",
+         "generic-fab": "Typical board maker", "mill-1-64": "Mill with a 1/64 inch tool",
+         "fiber-laser": "Fiber laser"}  # fmt: skip
+_NET = re.compile(r"\[([^\[\]]*)\]")
 _POLAR = re.compile(r"(^|[_:-])(CP|C_Pol|D|LED)[_-]|polar|tantal|elec", re.IGNORECASE)
 
 
@@ -30,6 +39,20 @@ class Entry(Model):
     refs: list[str] = Field([])
     nets: list[str] = Field([])
     points: list[tuple[float, float]] = Field([])
+
+
+@dataclass
+class Rules:
+    """What KiCad's rule check found, or None and why it did not run."""
+
+    findings: list[Finding] | None
+    why: str = ""
+
+    def listed(self, rule: str) -> list[str]:
+        """The lines of the note that KiCad's findings carry about hidden faults."""
+        note = next((f for f in self.findings or [] if f.rule == rule), None)
+        lines = note.detail.splitlines()[2:] if note else []
+        return [line.removeprefix("- ") for line in lines]
 
 
 class Turn(Model):
@@ -102,17 +125,19 @@ def turns(design: Design, rows: list[Row], maker: Maker, known: dict[str, float]
     return found
 
 
-def _drc(findings: list[Finding] | None, why: str, design: Design) -> list[Entry]:
-    if findings is None:
-        return [Entry(id="drc", state="stop", title="KiCad's rule check did not run", detail=why)]
-    gaps = [f for f in findings if f.is_gap]
-    if gaps:
-        return [_entry("drc", "stop", "KiCad's rule check did not finish", gaps[0].title, gaps)]
+def _excluded_nets(rules: Rules) -> set[str | None]:
+    """Nets with an open connection that the user excluded by hand."""
+    lines = [x for x in rules.listed("drc_excluded") if x.startswith("Missing connection")]
+    return {clean_net(net) for line in lines for net in _NET.findall(line)}
+
+
+def _open_nets(design: Design, rules: Rules) -> tuple[list[Finding], int, list[str]]:
+    """Open connections that KiCad reports, how many wire links close, and nets only freppy sees."""
     links = Counter(
         p.pins[0].net for p in design.parts if p.value == WIRE_LINK and p.pins and p.pins[0].net
     )
     open_, wired = [], 0
-    for f in findings:
+    for f in rules.findings or []:
         if f.rule != UNCONNECTED:
             continue
         net = next((loc.net for loc in f.locations if loc.net), None)
@@ -121,33 +146,96 @@ def _drc(findings: list[Finding] | None, why: str, design: Design) -> list[Entry
             wired += 1
         else:
             open_.append(f)
-    rest = [f for f in findings if f.rule != UNCONNECTED]
+    known = {loc.net for f in open_ for loc in f.locations} | _excluded_nets(rules)
+    return open_, wired, sorted({net for net, *_ in unrouted(design)} - known)
+
+
+def _routed(design: Design, rules: Rules) -> Entry:
+    open_, wired, own = _open_nets(design, rules)
+    if open_ or own:
+        nets = sorted({loc.net for f in open_ for loc in f.locations if loc.net} | set(own))
+        count = many(len(open_), "connection") if open_ else many(len(own), "net")
+        detail = f"On {_named(nets)}." if nets else ""
+        if own:
+            detail += f" Only freppy's own reading finds {_named(own)} open; KiCad does not."
+        entry = _entry("unrouted", "stop", f"{count} not routed", detail.strip(), open_)
+        return entry.model_copy(update={"nets": nets[:200]})
+    skipped = bool(_excluded_nets(rules))
+    note = f" KiCad does not know the {many(wired, 'wire link')}." if wired else ""
+    if rules.findings is None:
+        return Entry(id="unrouted", state="look", title="freppy finds no open net",
+                     detail="KiCad could not confirm it.")  # fmt: skip
+    return Entry(id="unrouted", state="look" if skipped else "fine",
+                 title="Every other net is routed" if skipped else "Every net is routed",
+                 detail=f"KiCad and freppy's own reading agree.{note}")  # fmt: skip
+
+
+def _kinds(findings: list[Finding]) -> str:
+    kinds = Counter(f.title for f in findings)
+    more = f"; and {len(kinds) - 4} more kinds" if len(kinds) > 4 else ""
+    return "; ".join(f"{t} ({n})" for t, n in kinds.most_common(4)) + more
+
+
+def _drc(rules: Rules, design: Design) -> list[Entry]:
+    out = []
+    if rules.findings is None:
+        out.append(Entry(id="drc", state="stop", title="KiCad's rule check did not run",
+                         detail=rules.why))  # fmt: skip
+    elif gaps := [f for f in rules.findings if f.is_gap]:
+        out.append(_entry("drc", "stop", "KiCad's rule check did not finish", gaps[0].title, gaps))
+        rules = replace(rules, findings=None)
+    excluded, muted = rules.listed("drc_excluded"), rules.listed("drc_rules_off")
+    routed = _routed(design, rules)
+    out.append(routed)
+    rest = [f for f in rules.findings or [] if f.rule != UNCONNECTED]
     errors = [f for f in rest if f.severity == Severity.error]
     warnings = [f for f in rest if f.severity == Severity.warning]
-    out = []
-    if open_:
-        nets = sorted({loc.net for f in open_ for loc in f.locations if loc.net})
-        out.append(_entry("unrouted", "stop", f"{many(len(open_), 'connection')} not routed",
-                          f"On {_named(nets)}." if nets else "", open_))  # fmt: skip
-    else:
-        note = f"KiCad does not know the {many(wired, 'wire link')}." if wired else ""
-        out.append(Entry(id="unrouted", state="fine", title="Every net is routed", detail=note))
     if errors:
-        kinds = Counter(f.title for f in errors)
-        text = "; ".join(f"{t} ({n})" for t, n in kinds.most_common(4))
         out.append(_entry("drc", "stop", f"KiCad's rule check finds {many(len(errors), 'error')}",
-                          text, errors))  # fmt: skip
+                          _kinds(errors), errors))  # fmt: skip
     elif warnings:
-        kinds = Counter(f.title for f in warnings)
-        text = "; ".join(f"{t} ({n})" for t, n in kinds.most_common(4))
         out.append(_entry("drc", "look",
                           f"KiCad's rule check: no errors, {many(len(warnings), 'warning')}",
-                          text, warnings))  # fmt: skip
-    else:
+                          _kinds(warnings), warnings))  # fmt: skip
+    elif rules.findings is not None:
+        clean = routed.state == "fine" and not excluded and not muted
         out.append(Entry(id="drc", state="fine",
-                         title="KiCad finds no other broken rule" if open_
-                         else "KiCad's rule check finds nothing"))  # fmt: skip
+                         title="KiCad's rule check finds nothing" if clean
+                         else "KiCad finds no other broken rule"))  # fmt: skip
+    if excluded:
+        out.append(Entry(id="excluded", state="look", title="You excluded this in KiCad",
+                         detail="; ".join(excluded) + "."))  # fmt: skip
+    if muted:
+        out.append(Entry(id="muted", state="look", title="Your project silences some rules",
+                         detail=f"Not checked by KiCad: {', '.join(muted)}."))  # fmt: skip
+    if touching := joined(design):
+        nets = sorted({n for names, _ in touching for n in names})
+        text = "; ".join(" and ".join(names[:4]) for names, _ in touching[:4])
+        out.append(Entry(id="touching", state="stop", nets=nets[:200],
+                         title=f"Copper joins different nets in {many(len(touching), 'place')}",
+                         detail=f"{text}. Found by freppy's own reading.",
+                         points=[at for _, at in touching][:200]))  # fmt: skip
     return out
+
+
+def _missing(origin: Origin, filled: Design) -> list[Entry]:
+    """Parts that the schematic wants on the board and that have no footprint there."""
+    project = origin.project
+    if not (project and project.schematic and project.board):
+        return []
+    try:
+        netlist = read_netlist(project)
+    except IngestError:
+        return []  # The comparison of the nets tells why the schematic could not be read.
+    there = {p.ref for p in filled.parts if p.placement}
+    gone = [p.ref for p in netlist.parts
+            if not p.dnp and p.ref not in netlist.off_board and p.ref not in there]  # fmt: skip
+    if not gone:
+        return []
+    return [Entry(id="missing", state="stop", refs=gone[:200],
+                  title=f"{many(len(gone), 'part')} of the schematic not on the board",
+                  detail=f"{_named(gone)}. Update the board from the schematic in KiCad, or mark "
+                  "them there as not fitted or not on the board.")]  # fmt: skip
 
 
 def _currents(origin: Origin, filled: Design) -> Entry:
@@ -242,8 +330,6 @@ def _same_circuit(origin: Origin, filled: Design) -> Entry:
                           ". ".join(f.title for f in found[:3]) + ".", found)  # fmt: skip
         return Entry(id="netlist", state="fine", title="The copper joins the pins as planned")
     if origin.project and origin.project.schematic and origin.project.board:
-        from ...ingest.netlist import compare_board
-
         try:
             moved = compare_board(origin.project).moved
         except IngestError as exc:
@@ -259,10 +345,11 @@ def _same_circuit(origin: Origin, filled: Design) -> Entry:
 def _maker_limits(design: Design, maker: Maker, machine: Machine | None) -> list[Entry]:
     if machine is None:
         return []
-    bad = [f for f in check_machine(design, machine) if f.severity == Severity.error]
+    found = _in_words(check_machine(design, machine), machine)
+    bad = [f for f in found if f.severity == Severity.error]
     if not bad:
         return [Entry(id="limits", state="fine", title=f"Within the limits of {maker.title}",
-                      detail=f"Profile {machine.name}. Poured areas are left to KiCad.")]  # fmt: skip
+                      detail=f"Checked for {machine_title(machine)}. Poured areas are left to KiCad.")]  # fmt: skip
     return [_entry("limits", "stop", f"{maker.title} cannot make {many(len(bad), 'thing')}",
                    " ".join(f"{f.title}: {f.detail}" for f in bad[:3]), bad)]  # fmt: skip
 
@@ -281,7 +368,7 @@ def _stack(design: Design, copper: list[str]) -> Entry:
 
 def ready(
     origin: Origin, filled: Design, files: Files, copper: list[str], proof: Proof, maker: Maker,
-    machine: Machine | None, drc: list[Finding] | None, drc_error: str, turned: list[Turn],
+    machine: Machine | None, rules: Rules, turned: list[Turn],
 ) -> list[Entry]:  # fmt: skip
     out = []
     bad = [i for i in proof.layers if not i.ok]
@@ -298,16 +385,18 @@ def ready(
         out.append(Entry(id="proof", state="fine", title="The files match the board",
                          detail="Copper, holes, parts list and placement read back, largest "
                          f"difference {worst:.4f} mm."))  # fmt: skip
-    out += _drc(drc, drc_error, filled)
+    out += _drc(rules, filled)
+    out += _missing(origin, filled)
     out += _maker_limits(filled, maker, machine)
     out.append(_same_circuit(origin, filled))
     out.append(_currents(origin, filled))
     out.append(_circuit(origin))
     without = [r.ref for r in files.rows if not r.number]
+    known = [f"{r.ref} ({r.mpn})" if r.mpn else r.ref for r in files.rows if not r.number]
     if without:
         out.append(Entry(id="numbers", state="look", refs=without,
                          title=f"{many(len(without), 'part')} without {_a(maker.number_name)}",
-                         detail=f"{_named(without)}. The maker cannot tell which part you mean; "
+                         detail=f"{_named(known)}. The maker cannot tell which part you mean; "
                          "choose each on the maker's form."))  # fmt: skip
     elif files.rows:
         out.append(
@@ -338,10 +427,17 @@ def ready(
     elif len(copper) == 4:
         out.append(_stack(filled, copper))
     if files.left_out:
-        out.append(Entry(id="left-out", state="look", refs=files.left_out,
+        why: dict[str, list[str]] = defaultdict(list)
+        for ref, reason in files.left_out.items():
+            why[reason].append(ref)
+        out.append(Entry(id="left-out", state="look", refs=list(files.left_out),
                          title=f"{many(len(files.left_out), 'part')} not in the lists",
-                         detail=f"{_named(files.left_out)}. Marked in the design as not placed or "
-                         "left out of the placement file."))  # fmt: skip
+                         detail=" ".join(f"{_named(refs)}: {reason}." for reason, refs in why.items())))  # fmt: skip
+    if files.twice:
+        out.append(Entry(id="twice", state="stop", refs=files.twice,
+                         title="Two parts have the same reference",
+                         detail=f"{_named(files.twice)}. The maker cannot tell them apart. Give "
+                         "each its own reference in KiCad."))  # fmt: skip
     order = {"stop": 0, "look": 1, "fine": 2}
     return sorted(out, key=lambda e: order[e.state])
 
@@ -359,6 +455,8 @@ class Limit(Model):
 
 class MachineResult(Model):
     name: str
+    title: str
+    layers: int
     kind: str
     ok: bool
     limits: list[Limit] = Field([])
@@ -386,13 +484,34 @@ def _size(finding: Finding) -> float:
     return float(m[1]) if m else 0
 
 
+def _maker_name(machine: Machine) -> str:
+    base = re.sub(r"-\d+layer$", "", machine.name)
+    return NAMES.get(base, base)
+
+
+def machine_title(machine: Machine) -> str:
+    return f"{_maker_name(machine)}, {many(machine.max_layers, 'layer')}"
+
+
+def _in_words(findings: list[Finding], machine: Machine) -> list[Finding]:
+    """The same findings with the name that people know instead of the profile's."""
+
+    def said(text: str) -> str:
+        text = text.replace(f"{machine.name} makes", "this profile makes")
+        return text.replace(machine.name, _maker_name(machine))
+
+    return [f.model_copy(update={"title": said(f.title), "detail": said(f.detail)})
+            for f in findings]  # fmt: skip
+
+
 def compare_machines(design: Design, machines: list[Machine]) -> list[MachineResult]:
     out = []
     for machine in machines:
-        found = check_machine(design, machine)
+        found = _in_words(check_machine(design, machine), machine)
         errors = [f for f in found if f.severity == Severity.error]
         out.append(
-            MachineResult(name=machine.name, kind=machine.kind, ok=not errors, limits=_worst(errors),
+            MachineResult(name=machine.name, title=machine_title(machine),
+                          layers=machine.max_layers, kind=machine.kind, ok=not errors, limits=_worst(errors),
                           warnings=sum(f.severity == Severity.warning for f in found),
                           source=machine.source.source if machine.source else "")
         )  # fmt: skip

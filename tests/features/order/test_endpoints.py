@@ -27,9 +27,10 @@ def test_the_whole_way(tmp_path):
     app = create_app(Engine(tmp_path))
     q = "design_path=b.kicad_pcb&maker=jlcpcb"
     base = "/api/x/order"
-    order, files, drawing, model, parts, makers, turn, wrong, lost, unknown, holes = ask(
+    [order] = ask(app, ("GET", f"{base}?{q}", {}))
+    files, unnamed, drawing, model, parts, makers, turn, wrong, lost, unknown, holes = ask(
         app,
-        ("GET", f"{base}?{q}", {}),
+        ("GET", f"{base}/files?{q}&order={order.json()['id']}", {}),
         ("GET", f"{base}/files?{q}", {}),
         ("GET", f"{base}/drawing?{q}&layer=F.Cu", {}),
         ("GET", f"{base}/model?design_path=b.kicad_pcb", {}),
@@ -45,12 +46,62 @@ def test_the_whole_way(tmp_path):
     assert order.status_code == 200, order.text
     assert order.json()["proof"]["ok"]
     assert files.content[:2] == b"PK" and "b-jlcpcb.zip" in files.headers["content-disposition"]
+    assert unnamed.status_code == 422
     assert drawing.json()["shapes"] and drawing.json()["lines"]
     assert holes.json()["lines"]
     assert model.content[:4] == b"glTF" and parts.json()["missing"]
     assert len(makers.json()) >= 10
     assert next(t for t in turn.json()["turns"] if t["ref"] == "Q1")["known"] == "checked"
     assert [r.status_code // 100 for r in (wrong, lost, unknown)] == [4, 4, 4]
+
+
+def test_the_download_is_what_the_page_showed(tmp_path):
+    path = tmp_path / "b.kicad_pcb"
+    write_kicad_pcb(small_board(2), path)
+    app = create_app(Engine(tmp_path))
+    q = "design_path=b.kicad_pcb&maker=jlcpcb"
+    [shown] = ask(app, ("GET", f"/api/x/order?{q}", {}))
+    before = f"/api/x/order/files?{q}&order={shown.json()['id']}"
+    assert ask(app, ("GET", before, {}))[0].status_code == 200
+    bare = small_board(2)
+    bare.board.tracks = []
+    path.unlink()
+    write_kicad_pcb(bare, path)
+    late, again = ask(app, ("GET", before, {}), ("GET", f"/api/x/order?{q}", {}))
+    assert late.status_code == 409
+    assert late.json()["detail"] == "The board has changed, look at the list again"
+    assert again.json()["id"] != shown.json()["id"]
+
+
+def test_a_turn_saved_during_a_download(tmp_path):
+    write_kicad_pcb(small_board(2), tmp_path / "b.kicad_pcb")
+    app = create_app(Engine(tmp_path))
+    q = "design_path=b.kicad_pcb&maker=jlcpcb"
+    [shown] = ask(app, ("GET", f"/api/x/order?{q}", {}))
+    order = shown.json()["id"]
+
+    async def all_at_once():
+        transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as c:
+            calls = []
+            for i in range(6):
+                turn = {"maker": "jlcpcb", "ref": "Q1", "added": 10 * i + 5}
+                calls += [
+                    c.post("/api/x/order/turn?design_path=b.kicad_pcb", json=turn),
+                    c.get(f"/api/x/order?{q}"),
+                    c.get(f"/api/x/order/files?{q}&order={order}"),
+                ]
+            return await asyncio.gather(*calls)
+
+    codes = [r.status_code for r in asyncio.run(all_at_once())]
+    assert set(codes[0::3]) == {200} and set(codes[1::3]) == {200}, codes
+    assert set(codes[2::3]) <= {200, 409}, codes
+
+
+def test_two_desks_of_one_workspace_share_their_locks(tmp_path):
+    from freppy.features.order.service import desk_for
+
+    assert desk_for(tmp_path) is desk_for(tmp_path / ".")
 
 
 def test_command_writes_one_zip_and_never_overwrites(tmp_path):

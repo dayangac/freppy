@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { drawable, focusFor, headline, isGreen, keyMove, missingText, tally, turned, VIEWS, zoomed } from '../src/features/order/logic'
+import { drawable, focusFor, headline, isGreen, keyMove, layersFor, missingText, tally, turned, VIEWS, zoomed } from '../src/features/order/logic'
 import type { Entry, LayerProof } from '../src/features/order/types'
 
 const entry = (state: Entry['state']): Entry => ({ id: state, state, title: '', detail: '', refs: [], nets: [], points: [] })
@@ -35,5 +35,13 @@ describe('order', () => {
     const row = (state: LayerProof['state'], compared = 'copper'): LayerProof => ({ layer: 'x', file: 'f', compared, ok: state !== 'fail', difference: null, x: null, y: null, shapes: 0, problem: '', reason: '', refs: [], state })
     expect(tally([row('pass'), row('not checked'), row('pass')])).toBe('2 pass, 1 not checked')
     expect([row('pass'), row('pass', 'list'), row('not checked', 'turn')].map(drawable)).toEqual([true, false, false])
+  })
+  it('asks for fewer layers when the maker cannot make the present ones', () => {
+    expect(layersFor(4, 4, 2)).toBe(2)
+    expect(layersFor(4, null, 2)).toBe(2)
+    expect(layersFor(2, 4, 2)).toBe(2)
+    expect(layersFor(2, 2, 1)).toBe(1)
+    expect(layersFor(2, null, 4)).toBeUndefined()
+    expect(layersFor(4, 4, 4)).toBeUndefined()
   })
 })

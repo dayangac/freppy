@@ -7,6 +7,9 @@ import shutil
 import tempfile
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -14,8 +17,10 @@ import numpy as np
 from ...engine.findings import normalise
 from ...export import fill_zones
 from ...ingest import IngestError, native_checks
+from ...ingest.kicad_files import project_files
+from ...ingest.netlist import read_netlist
 from ...machine import UnknownMachineError, get_machine, with_layers
-from ...models import Design, Finding, Machine, Model
+from ...models import Design, Machine, Model
 from .area import Area, blob
 from .board import RULES, Origin, bring_models, has_zones, read
 from .files import copper_of, layers_of, pack, safe_name, write_files
@@ -24,9 +29,9 @@ from .lists import check_parts, check_placement
 from .makers import MAKERS, Maker
 from .model3d import ModelInfo, about_model, write_model
 from .proof import Proof, proof_of, prove
-from .ready import Entry, Turn, ready, turn_key, turn_proof, turns
+from .ready import Entry, Rules, Turn, ready, turn_key, turn_proof, turns
 
-VERSION = "2"
+VERSION = "4"
 KEEP = 20
 MAX_TURNS = 5000
 
@@ -44,6 +49,8 @@ class SourcePage(Model):
 
 
 class Order(Model):
+    # Names this exact list, so that a download can ask for the files that were shown.
+    id: str
     maker: str
     title: str
     makers: list[dict[str, str]]
@@ -88,17 +95,44 @@ def maker_machine(maker: Maker, layers: int) -> Machine | None:
         return None
 
 
+def check_rules(board: Path) -> Rules:
+    try:
+        return Rules(normalise(native_checks(board), "native"))
+    except IngestError as exc:
+        return Rules(None, str(exc))
+
+
+def off_bom(origin: Origin) -> frozenset[str]:
+    """Parts that the schematic keeps out of the bill of materials."""
+    if not (origin.project and origin.project.schematic):
+        return frozenset()
+    try:
+        return read_netlist(origin.project).off_bom
+    except IngestError:
+        return frozenset()
+
+
 class Desk:
     """Makes and keeps order files under one folder. Safe to call from several threads."""
 
     def __init__(self, folder: Path) -> None:
         self.folder = folder
-        self._locks: dict[str, threading.Lock] = {}
+        self._locks: dict[str, threading.RLock] = {}
         self._guard = threading.Lock()
 
-    def _lock(self, key: str) -> threading.Lock:
+    def _lock(self, key: str) -> threading.RLock:
         with self._guard:
-            return self._locks.setdefault(key, threading.Lock())
+            return self._locks.setdefault(key, threading.RLock())
+
+    @contextmanager
+    def _held(self, origin: Origin) -> Iterator[Path]:
+        """The folder of the prepared board, which no other thread changes meanwhile."""
+        while True:
+            home = self.prepared(origin)
+            with self._lock(home.name):
+                if (home / "board.kicad_pcb").is_file():
+                    yield home
+                    return
 
     # The board as it is ordered: a copy with every zone filled by KiCad.
 
@@ -137,7 +171,12 @@ class Desk:
     def _prune(self) -> None:
         homes = [p for p in self.folder.iterdir() if len(p.name) == 32 and p.is_dir()]
         for old in sorted(homes, key=lambda p: p.stat().st_mtime, reverse=True)[KEEP:]:
-            shutil.rmtree(old, ignore_errors=True)
+            lock = self._lock(old.name)
+            if lock.acquire(blocking=False):
+                try:
+                    shutil.rmtree(old, ignore_errors=True)
+                finally:
+                    lock.release()
 
     @staticmethod
     def filled(origin: Origin, home: Path) -> Design:
@@ -159,18 +198,18 @@ class Desk:
 
     def set_turn(self, origin: Origin, maker: Maker, ref: str, added: float | None) -> None:
         """`added` in degrees counter-clockwise; None forgets it."""
-        order = self.order(origin, maker)
-        turn = next((t for t in order.turns if t.ref == ref), None)
-        if turn is None:
-            raise ValueError(f"{ref[:40]} is not in the placement file")
-        rows = json.loads((self._out(origin, maker) / "keys.json").read_bytes())
+        with self._held(origin) as home:
+            order, out = self._order(origin, maker, home)
+            if all(t.ref != ref for t in order.turns):
+                raise ValueError(f"{ref[:40]} is not in the placement file")
+            key = json.loads((out / "keys.json").read_bytes())[ref]
         with self._lock("turns"):
             known = self.known_turns()
-            known.pop(rows[ref], None)
+            known.pop(key, None)
             if added is not None:
                 if len(known) >= MAX_TURNS:
                     raise ValueError("too many saved rotations")
-                known[rows[ref]] = added % 360
+                known[key] = added % 360
             path = self.folder / "turns.json"
             part = path.with_suffix(".part")
             part.write_text(json.dumps(known, indent=1), encoding="utf-8")
@@ -178,26 +217,32 @@ class Desk:
 
     # Files, proof and list for one maker.
 
-    def _state(self, origin: Origin, maker: Maker) -> str:
+    def _state(self, origin: Origin, maker: Maker, known: dict[str, float]) -> str:
         run = origin.run
         about = [maker.name, origin.design.name, origin.layers, bool(origin.plan),
                  run and [run.id, run.status, [[f.id, f.status] for f in run.findings]],
                  origin.build and origin.build.id]  # fmt: skip
-        known = {k: v for k, v in self.known_turns().items() if k.startswith(f"{maker.name}|")}
+        known = {k: v for k, v in known.items() if k.startswith(f"{maker.name}|")}
         design = origin.design.model_dump_json(exclude={"source"})
-        return _digest(json.dumps([about, known], sort_keys=True).encode(), design.encode())
+        sheets = []
+        if origin.project and origin.project.schematic:
+            files = project_files(origin.project.source)
+            sheets = [p.read_bytes() for p in files if p.suffix == ".kicad_sch"]
+        told = json.dumps([about, known], sort_keys=True).encode()
+        return _digest(told, design.encode(), *sheets)
 
-    def _out(self, origin: Origin, maker: Maker) -> Path:
-        return self.prepared(origin) / f"{maker.name}-{self._state(origin, maker)}"
+    def _order(self, origin: Origin, maker: Maker, home: Path) -> tuple[Order, Path]:
+        known = self.known_turns()
+        out = home / f"{maker.name}-{self._state(origin, maker, known)}"
+        if not (out / "order.json").is_file():
+            self._make(origin, maker, out, known)
+        return Order.model_validate_json((out / "order.json").read_bytes()), out
 
     def order(self, origin: Origin, maker: Maker) -> Order:
-        out = self._out(origin, maker)
-        with self._lock(out.name):
-            if not (out / "order.json").is_file():
-                self._make(origin, maker, out)
-            return Order.model_validate_json((out / "order.json").read_bytes())
+        with self._held(origin) as home:
+            return self._order(origin, maker, home)[0]
 
-    def _make(self, origin: Origin, maker: Maker, out: Path) -> None:
+    def _make(self, origin: Origin, maker: Maker, out: Path, known: dict[str, float]) -> None:
         home, layers = out.parent, origin.layers
         board, name = home / "board.kicad_pcb", safe_name(origin.design.name)
         filled = self.filled(origin, home)
@@ -205,28 +250,27 @@ class Desk:
             shutil.rmtree(old, ignore_errors=True)
         with tempfile.TemporaryDirectory(prefix="files-", dir=home) as tmp:
             work = Path(tmp) / "work"
-            known = self.known_turns()
-            plain = write_files(board, filled, layers, maker, name, work, None)
+            off = off_bom(origin)
+            plain = write_files(board, filled, layers, maker, name, work, None, off)
             added = {r.ref: known.get(turn_key(maker.name, r), 0) for r in plain.rows}
             files = plain
             if any(added.values()):
                 shutil.rmtree(work)
-                files = write_files(board, filled, layers, maker, name, work, added)
+                files = write_files(board, filled, layers, maker, name, work, added, off)
             wanted = layers_of(filled, layers)
             proof, _ = prove(filled, files.gerbers, files.drills, wanted)
             turned = turns(filled, plain.rows, maker, known)
             out_of = files.left_out
             proof = proof_of([
                 *proof.layers, check_parts(filled, files.parts, maker, out_of),
-                check_placement(filled, files.placement, maker, out_of, added),
+                check_placement(filled, files.placement, maker, out_of, added, files.unlike),
                 *turn_proof(turned, maker, files.placement.name),
             ])  # fmt: skip
-            drc, why = self._drc(board)
             copper = copper_of(filled, layers)
             entries = ready(origin, filled, files, copper, proof, maker,
-                            maker_machine(maker, layers), drc, why, turned)  # fmt: skip
+                            maker_machine(maker, layers), check_rules(board), turned)  # fmt: skip
             order = Order(
-                maker=maker.name, title=maker.title,
+                id=_digest(home.name.encode(), out.name.encode()), maker=maker.name, title=maker.title,
                 makers=[{"name": m.name, "title": m.title} for m in MAKERS.values()],
                 name=name, layers=copper, size=_size(filled), thickness=filled.board.thickness,
                 entries=entries, proof=proof, turns=turned, files=[],
@@ -250,24 +294,28 @@ class Desk:
             (work / "order.json").write_text(order.model_dump_json(), encoding="utf-8")
             work.rename(out)
 
-    @staticmethod
-    def _drc(board: Path) -> tuple[list[Finding] | None, str]:
-        try:
-            return normalise(native_checks(board), "native"), ""
-        except IngestError as exc:
-            return None, str(exc)
+    def zip(self, origin: Origin, maker: Maker, shown: str | None = None) -> tuple[str, bytes]:
+        """`shown`: the id of the order that the user looked at."""
+        from ...engine import Conflict
 
-    def zip(self, origin: Origin, maker: Maker) -> tuple[str, bytes]:
-        order = self.order(origin, maker)
-        return order.download, (self._out(origin, maker) / order.download).read_bytes()
+        with self._held(origin) as home:
+            order, out = self._order(origin, maker, home)
+            if shown is not None and shown != order.id:
+                raise Conflict("The board has changed, look at the list again")
+            return order.download, (out / order.download).read_bytes()
 
     def drawing(self, origin: Origin, maker: Maker, layer: str) -> dict:
         """One layer drawn from the file itself, not from the board."""
-        order = self.order(origin, maker)
+        with self._held(origin) as home:
+            order, out = self._order(origin, maker, home)
+            return self._drawing(order, out, layer)
+
+    @staticmethod
+    def _drawing(order: Order, out: Path, layer: str) -> dict:
         item = next((i for i in order.proof.layers if i.layer == layer and i.file), None)
         if item is None or item.compared in ("list", "turn"):
             raise ValueError(f"there is no drawing for {layer[:40]}")
-        text = (self._out(origin, maker) / item.file).read_text(encoding="utf-8")
+        text = (out / item.file).read_text(encoding="utf-8")
         if item.compared == "holes":
             holes = read_drill(text)
             return draw(Area([blob([(h.x, h.y), (h.x2, h.y2)], h.diameter / 2) for h in holes]))
@@ -276,9 +324,8 @@ class Desk:
     # The 3D view.
 
     def model(self, origin: Origin) -> tuple[Path, ModelInfo]:
-        home = self.prepared(origin)
-        target, info = home / "board.glb", home / "board.glb.json"
-        with self._lock(f"{home.name} model"):
+        with self._held(origin) as home:
+            target, info = home / "board.glb", home / "board.glb.json"
             if not info.is_file():
                 write_model(home / "board.kicad_pcb", target)
                 found = about_model(home / "board.kicad_pcb", target, origin.design)
@@ -334,5 +381,11 @@ def about(order: Order) -> str:
     return "\r\n".join(lines) + "\r\n"
 
 
+@cache
+def _desk(folder: Path) -> Desk:
+    return Desk(folder)
+
+
 def desk_for(root: Path) -> Desk:
-    return Desk(Path(root) / ".freppy" / "order")
+    """One desk for each workspace: the page and the chat must wait for the same locks."""
+    return _desk(Path(root).resolve() / ".freppy" / "order")

@@ -5,12 +5,14 @@ import io
 import re
 import shutil
 import zipfile
-from collections import defaultdict
-from dataclasses import dataclass, field
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from ...author.copper import WIRE_LINK
 from ...ingest import run_kicad_cli
+from ...ingest.kicad_board import load_board
+from ...ingest.sexpr import atoms, child, children, parse
 from ...models import Design, Part
 from .makers import Maker, Row
 
@@ -22,6 +24,8 @@ EXTENSION = {
 }  # fmt: skip
 _CLI = {"F.Silkscreen": "F.SilkS", "B.Silkscreen": "B.SilkS"}
 SMALL = 20_000_000
+_ROW = re.compile(r'(".*"),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(top|bottom)', re.DOTALL)
+_NEAR = 2e-3
 _DATE = (2026, 1, 1, 0, 0, 0)
 
 
@@ -34,7 +38,11 @@ class Files:
     parts: Path
     placement: Path
     rows: list[Row]
-    left_out: list[str] = field(default_factory=list)
+    # Why a part is in neither list.
+    left_out: dict[str, str] = field(default_factory=dict)
+    # Parts that KiCad's own placement file has elsewhere, and those that share a reference.
+    unlike: list[str] = field(default_factory=list)
+    twice: list[str] = field(default_factory=list)
 
 
 def safe_name(name: str) -> str:
@@ -87,11 +95,31 @@ def table(head: tuple[str, ...], rows: list[list[str]]) -> str:
     return out.getvalue()
 
 
+def _shown(number: str) -> str:
+    return "" if number in ("~", "-", "?") else number
+
+
+def placed(board: Path) -> list[tuple[Part, str, set[str]]]:
+    """Each part of a board file with its own reference and KiCad's options for it."""
+    root = parse(board.read_text(encoding="utf-8", errors="replace"))
+    found = []
+    nodes = children(root, "footprint", "module")
+    for node, part in zip(nodes, load_board(board)[1], strict=True):
+        fields = [atoms(n) for n in children(node, "property", "fp_text")]
+        ref = next((f[1] for f in fields if len(f) > 1 and f[0].lower() == "reference"), "")
+        found.append((part, ref, set(atoms(child(node, "attr")))))
+    return found
+
+
 def _natural(ref: str) -> list:
     return [(0, int(t), "") if t.isdigit() else (1, 0, t) for t in re.findall(r"\d+|\D+", ref)]
 
 
-def _positions(board: Path, folder: Path) -> list[dict[str, str]]:
+def _positions(board: Path, folder: Path) -> list[tuple[str, float, float, float, str]]:
+    """KiCad's own placement file: the text of each row, place, angle and side.
+
+    KiCad does not escape quotes, so only the numbers at the end of a row can be trusted.
+    """
     made = run_kicad_cli(
         ["pcb", "export", "pos", "--format", "csv", "--units", "mm", "--exclude-dnp"],
         board,
@@ -99,12 +127,33 @@ def _positions(board: Path, folder: Path) -> list[dict[str, str]]:
     )
     text = made.read_text(encoding="utf-8")
     made.unlink()
-    return list(csv.DictReader(io.StringIO(text)))
+    found, head = [], ""
+    for line in text.splitlines()[1:]:
+        head += line
+        if row := _ROW.fullmatch(head):
+            found.append((row[1], float(row[2]), float(row[3]), float(row[4]), row[5]))
+            head = ""
+    return found
+
+
+def _unlike(rows: list[Row], raw: dict[str, str], kicad: list[tuple]) -> list[str]:
+    """Parts that KiCad's own placement file does not have at the same place."""
+
+    def same(row: Row, other: tuple) -> bool:
+        head, x, y, rotation, side = other
+        turn = (row.rotation - rotation + 180) % 360 - 180
+        return (
+            head.startswith(f'"{raw[row.ref]}",')
+            and abs(row.x - x) < _NEAR and abs(row.y - y) < _NEAR
+            and (abs(turn) < _NEAR or abs(turn + 360) < _NEAR) and row.side == side
+        )  # fmt: skip
+
+    return [row.ref for row in rows if not any(same(row, other) for other in kicad)]
 
 
 def write_files(
     board: Path, design: Design, layers: int, maker: Maker, name: str, folder: Path,
-    turns: dict[str, float] | None = None,
+    turns: dict[str, float] | None = None, off_bom: frozenset[str] = frozenset(),
 ) -> Files:  # fmt: skip
     """Everything a maker asks for, made by KiCad from the filled `board`."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -138,44 +187,50 @@ def write_files(
         drills[kind] = path.rename(folder / f"{name}-{kind}.drl")
     for left in (raw, holes):
         shutil.rmtree(left)
-    rows, left_out = _rows(board, design, maker, folder, turns or {})
+    rows, left_out, raw = _rows(board, design, maker, off_bom)
+    unlike = _unlike(rows, raw, _positions(board, folder))
+    rows = [replace(r, rotation=r.rotation + (turns or {}).get(r.ref, 0)) for r in rows]
     groups: dict[tuple, list[Row]] = defaultdict(list)
     for row in rows:
-        groups[row.value, row.package, row.number, row.smd].append(row)
+        groups[row.value, row.package, row.number, row.mpn, row.smd].append(row)
     parts, placement = folder / f"{name}-parts.csv", folder / f"{name}-placement.csv"
     listed = [maker.bom_row(i, g) for i, g in enumerate(groups.values(), 1)]
     parts.write_text(table(maker.bom, listed), encoding="utf-8-sig", newline="")
     placed = [maker.cpl_row(r) for r in rows]
     placement.write_text(table(maker.cpl, placed), encoding="utf-8", newline="")
-    return Files(gerbers, drills, parts, placement, rows, left_out)
+    seen = Counter(raw[r.ref] for r in rows)
+    twice = [r.ref for r in rows if seen[raw[r.ref]] > 1]
+    return Files(gerbers, drills, parts, placement, rows, left_out, unlike, twice)
 
 
 def _rows(
-    board: Path, design: Design, maker: Maker, folder: Path, turns: dict[str, float]
-) -> tuple[list[Row], list[str]]:
+    board: Path, design: Design, maker: Maker, off_bom: frozenset[str]
+) -> tuple[list[Row], dict[str, str], dict[str, str]]:
+    """Parts to place, why others are left out, and the reference that the file has for each."""
     by_ref = {p.ref: p for p in design.parts}
     drilled = {p.ref for p in design.board.pads if p.drill and p.plated}
-    rows, left_out = [], []
-    listed = set()
-    for item in _positions(board, folder):
-        ref = item["Ref"]
-        listed.add(ref)
-        part = by_ref.get(ref) or Part(ref=ref, value=item["Val"])
+    rows, left_out, raw = [], {}, {}
+    for on_board, name, flags in placed(board):
+        ref = on_board.ref
+        part = by_ref.get(ref) or on_board
         if part.value == WIRE_LINK:
             continue  # Bare wire that the user solders, not a part to buy.
-        if part.dnp:
-            left_out.append(ref)
-            continue
-        rows.append(
-            Row(ref, part.value or item["Val"], item["Package"], number_of(part, maker),
-                ref not in drilled, float(item["PosX"]), float(item["PosY"]),
-                float(item["Rot"]) + turns.get(ref, 0),
-                "bottom" if item["Side"] == "bottom" else "top")
-        )  # fmt: skip
-    left_out += [
-        p.ref for p in design.parts if p.placement and p.ref not in listed and p.value != WIRE_LINK
-    ]
-    return sorted(rows, key=lambda r: _natural(r.ref)), sorted(set(left_out), key=_natural)
+        if part.dnp or on_board.dnp:
+            left_out[ref] = "marked as not fitted"
+        elif "exclude_from_bom" in flags or ref in off_bom:
+            left_out[ref] = "excluded from the bill of materials"
+        elif "exclude_from_pos_files" in flags:
+            left_out[ref] = "excluded from the placement file"
+        else:
+            raw[ref], at = name, on_board.placement
+            rows.append(
+                Row(ref, part.value or on_board.value,
+                    (on_board.footprint or "").rpartition(":")[2], number_of(part, maker),
+                    ref not in drilled, at.x, -at.y, at.rotation, at.side,
+                    _shown(part.mpn or on_board.mpn or ""))
+            )  # fmt: skip
+    ordered = {ref: left_out[ref] for ref in sorted(left_out, key=_natural)}
+    return sorted(rows, key=lambda r: _natural(r.ref)), ordered, raw
 
 
 def _zip(files: list[tuple[str, bytes]]) -> bytes:

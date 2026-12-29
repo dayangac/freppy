@@ -9,11 +9,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ...author.copper import WIRE_LINK
 from ...ingest import load
 from ...ingest.kicad_files import KicadProject, locate
 from ...machine import with_layers
 from ...machine.shapes import copper_layers
-from ...models import Design, Machine
+from ...models import Design, Machine, Part
 
 if TYPE_CHECKING:
     from ...engine import Engine
@@ -97,9 +98,33 @@ def _machine_for(engine: Engine, name: str, layers: int) -> Machine:
         return machine
 
 
+def _with_links(design: Design) -> Design:
+    """A KiCad file does not say that a wire link joins its two pads."""
+
+    def whole(part: Part) -> Part:
+        nets = {p.net for p in part.pins}
+        if part.value != WIRE_LINK or part.joined or len(nets) != 1 or None in nets:
+            return part
+        return part.model_copy(update={"joined": [[p.number for p in part.pins]]})
+
+    return design.model_copy(update={"parts": [whole(p) for p in design.parts]})
+
+
+def _one_layer(design: Design) -> bool:
+    """Only one-layer layouts get wire links, and their file has a second, empty copper layer."""
+    board = design.board
+    used = {t.layer for t in board.tracks} | {
+        n for z in board.zones if not z.keepout for n in z.layers
+    }
+    return any(p.value == WIRE_LINK for p in design.parts) and not board.vias and len(used) == 1
+
+
 def of_file(engine: Engine, path: Path, design: Design, **more) -> Origin:
     _need_board(design)
+    design = _with_links(design)
     layers = _stack(design)
+    if layers == 2 and _one_layer(design):
+        layers = 1
     project = locate(path) if design.format == "kicad" else None
     if project and project.board:
         return Origin(design, _copy(project.board), project.board.parent, "", layers,
