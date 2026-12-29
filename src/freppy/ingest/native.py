@@ -10,7 +10,16 @@ from freppy.models import Cite, Finding, Location, Severity
 
 from .errors import IngestError
 from .findings import FindingIds, by_severity
-from .hidden import RESTORED, excluded_note, off_note, restore, silenced, split
+from .hidden import (
+    RESTORED,
+    UNCOVERED,
+    excluded_note,
+    off_note,
+    restore,
+    silenced,
+    split,
+    uncovered,
+)
 from .kicad_cli import KicadWorkspace, kicad_workspace
 from .kicad_files import KicadProject
 from .mask_zones import name_mask_zones, show_mask_zones
@@ -264,6 +273,15 @@ def _restored(finding: Finding, rules: set[str]) -> Finding:
     return finding.model_copy(update={"detail": f"{finding.detail}\n{RESTORED}"})
 
 
+def _without_rules_file(board: Path) -> dict[str, Any]:
+    """KiCad's DRC as if the project had no rules file."""
+    with kicad_workspace(board) as workspace:
+        copy = workspace.copy_of(board)
+        restore(copy.with_suffix(".kicad_pro"))
+        copy.with_suffix(".kicad_dru").unlink(missing_ok=True)
+        return _report(workspace, ["pcb", "drc"], board, DRC_TIMEOUT)
+
+
 def kicad_checks(project: KicadProject) -> list[Finding]:
     jobs = []
     if project.schematic:
@@ -282,6 +300,7 @@ def kicad_checks(project: KicadProject) -> list[Finding]:
         both = project.schematic and project.board
         comparing = pool.submit(compare_board, project) if both else None
         running = [pool.submit(_report, workspace, *job[1:4]) for job in jobs]
+        bare = pool.submit(_without_rules_file, project.board) if quiet and project.board else None
         try:
             compared = comparing.result() if comparing else None
         except IngestError:
@@ -295,6 +314,16 @@ def kicad_checks(project: KicadProject) -> list[Finding]:
                 result = {}
             if tool == "drc":
                 result = name_mask_zones(result, mask)
+            if tool == "drc" and bare and result:
+                try:
+                    found = {"violations": uncovered(result, bare.result())}
+                except IngestError as error:
+                    findings.append(_not_run(ids, tool, error))
+                    found = {}
+                findings += [
+                    f.model_copy(update={"detail": f"{f.detail}\n{UNCOVERED}"})
+                    for f in convert(found, ids)
+                ]
             result, hidden = _without_excluded(result)
             notes = (
                 off_note(ids, tool, off.get(tool, []), quiet and tool == "drc"),

@@ -35,6 +35,13 @@ USUAL = {
 _OLD_NAME = "hole_near_hole"
 _QUIET = re.compile(r"\(\s*severity\s+\"?(?:ignore|exclusion)\"?\s*\)")
 _COMMENT = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.DOTALL)
+_CLEARANCE = re.compile(
+    r"\(\s*constraint\s+\"?(?:clearance|hole_clearance|physical_clearance)\"?([^()]*(?:\([^()]*\))*)"
+)
+_LEAST = re.compile(r"\(\s*min\s+\"?\s*(-?[\d.]+)")
+# Copper of two nets that touches, which no rule can make right.
+SHORTS = ("shorting_items", "tracks_crossing", "zones_intersect")
+UNCOVERED = "The project's own rules file hides this from KiCad. freppy checks it all the same."
 RESTORED = "The project tells KiCad to ignore this rule. freppy checks it all the same."
 
 
@@ -82,11 +89,34 @@ def restore(project: Path) -> tuple[set[str], dict[str, list[str]]]:
 
 
 def silenced(rules: Path) -> bool:
-    """Whether the project's own rules file silences findings."""
+    """Whether the project's own rules file silences findings or lets copper touch."""
     try:
-        return bool(_QUIET.search(rules.read_text(encoding="utf-8", errors="replace")))
+        text = rules.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return False
+    least = (x[1] for rule in _CLEARANCE.finditer(text) for x in _LEAST.finditer(rule[1]))
+    return bool(_QUIET.search(text)) or any(_number(x) <= 0 for x in least)
+
+
+def _number(text: str) -> float:
+    try:
+        return float(text)
+    except ValueError:
+        return 0.0
+
+
+def uncovered(report: dict[str, Any], bare: dict[str, Any]) -> list[dict]:
+    """Shorts that only the check without the project's rules file has."""
+
+    def place(v: dict) -> tuple:
+        return v.get("type"), *sorted(json.dumps(i, sort_keys=True) for i in v.get("items", []))
+
+    known = {place(v) for v in report.get("violations", [])}
+    return [
+        v
+        for v in bare.get("violations", [])
+        if v.get("type") in SHORTS and not v.get("excluded") and place(v) not in known
+    ]
 
 
 def split(report: dict[str, Any], sections: tuple[str, ...]) -> tuple[dict[str, Any], list[dict]]:
@@ -99,7 +129,7 @@ def split(report: dict[str, Any], sections: tuple[str, ...]) -> tuple[dict[str, 
 def off_note(ids: FindingIds, tool: str, names: list[str], quiet: bool) -> Finding | None:
     lines = [f"- {name.replace('_', ' ')}" for name in names]
     if quiet:
-        lines.append("- what the project's own rules file silences")
+        lines.append("- what the project's own rules file silences or loosens to nothing")
     if not lines:
         return None
     one = len(lines) == 1

@@ -110,3 +110,27 @@ def test_a_project_file_that_only_kicad_reads_hides_nothing(project, change):
     before = settings.read_bytes()
     assert "drc_unconnected_items" in errors(native_checks(board))
     assert settings.read_bytes() == before
+
+
+NEAR = parts(("R1", 5, '1 "A"'), ("R2", 6.01, '2 "B"'))
+
+
+@pytest.mark.parametrize("least", ["-1mm", "0mm"])
+def test_a_rules_file_cannot_hide_a_short(project, least):
+    rules = f"(version 1)\n(rule a (constraint clearance (min {least})))\n"
+    found = native_checks(project(SHORT, rules=rules))
+    assert "drc_shorting_items" in errors(found)
+    detail = next(f.detail for f in found if f.rule == "drc_shorting_items")
+    assert "rules file hides this" in detail
+
+
+def test_a_rules_file_that_allows_no_gap_is_named(project):
+    rules = "(version 1)\n(rule a (constraint clearance (min 0mm)))\n"
+    found = native_checks(project(NEAR, rules=rules))
+    assert "own rules file" in next(f.detail for f in found if f.rule == "drc_rules_off")
+
+
+def test_an_ordinary_rules_file_gets_no_note(project):
+    rules = "(version 1)\n(rule a (constraint clearance (min 0.3mm)))\n"
+    found = native_checks(project(parts(("R1", 5, '1 "A"')), rules=rules))
+    assert "drc_rules_off" not in {f.rule for f in found}
