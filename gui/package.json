@@ -1,0 +1,35 @@
+{
+  "name": "freppy-gui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "mock": "VITE_MOCK=1 vite",
+    "build": "tsc --noEmit && vite build",
+    "build:mock": "VITE_MOCK=1 vite build --outDir dist-mock",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "fixture": "node scripts/make-fixture.mjs",
+    "shots": "node scripts/shots.mjs",
+    "flow": "node scripts/flow.mjs",
+    "live": "node scripts/live.mjs",
+    "live-build": "node scripts/live-build.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/hanken-grotesk": "^6.0.1",
+    "@fontsource-variable/stix-two-text": "^6.0.1",
+    "@fontsource/commit-mono": "^6.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^4.1.12"
+  }
+}
