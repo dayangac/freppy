@@ -236,14 +236,14 @@ def _not_checked(run: Run, outputs: dict, state: State, repair: RepairResult | N
                     out.append(f"Unverified model claim: {esc(claim['title'], 300)}")
     if repair and any(f.origin == "native" for f in unresolved(run.findings)):
         out.append(
-            "No repair was tried for native findings, because ERC cannot be rerun and DRC "
-            "only guards the other repairs."
+            "No repair was tried for native findings, because ERC runs after all repairs, if at "
+            "all, and DRC only guards the other repairs."
         )
     if repair and repair.accepted:
-        out.append(
-            "ERC was not rerun on the repaired design, because no schematic is written. "
-            "Rerun it after you apply the changes."
-        )
+        if not (repair.schematic and repair.schematic.erc is not None):
+            out.append(
+                "ERC was not rerun on the repaired design. Rerun it after you apply the changes."
+            )
         if any(a.layout != "updated" for a in repair.accepted) and parsed_board(outputs):
             out.append(
                 "DRC was not passed for the repairs marked as circuit only. Update the layout "
@@ -252,6 +252,36 @@ def _not_checked(run: Run, outputs: dict, state: State, repair: RepairResult | N
         out.append("The full model review was not repeated on the repaired design.")
         if any(e.op == "add_part" for a in repair.accepted for e in a.fix.edits):
             out.append("Parts added by a repair have no datasheet facts and no board placement.")
+    return out
+
+
+def _schematic(repair: RepairResult) -> list[str]:
+    """Whether the schematic has the repairs too, or what the user must draw."""
+    done = repair.schematic
+    if done is None:
+        return []
+    if done.reason:
+        text = (
+            f"The schematic was not changed: {esc(done.reason).rstrip('.')}. Make these changes "
+            'in it before you use "Update PCB from Schematic", which would otherwise undo '
+            "the repairs:"
+        )
+        return ["", text, "", *(f"- [ ] {esc(line)}" for line in done.steps)]
+    names = ", ".join(esc(name) for name in done.changed)
+    text = (
+        "The schematic with the repairs is in the folder `schematic` of this run. Changed: "
+        f"{names}. KiCad's netlist of it differs from yours only in the repaired pins and fields."
+    )
+    out = ["", text]
+    if done.erc:
+        out += ["", "ERC reports on the changed schematic, but not on yours:", ""]
+        out += [f"- {esc(line, 300)}" for line in done.erc[:TOP_NOTES]]
+        if (more := len(done.erc) - TOP_NOTES) > 0:
+            out.append(f"- and {more} more")
+    elif done.erc is not None:
+        out[-1] += " ERC reports nothing new on it."
+    if done.notes:
+        out += ["", "Notes on the changed schematic:", "", *(f"- {esc(n)}" for n in done.notes)]
     return out
 
 
@@ -380,15 +410,15 @@ def render(run: Run, outputs: dict, state: State) -> str:
             text = "The rerouted board is `board/repaired.kicad_pcb` in the folder of this run."
             if original and original.format == "kicad":
                 text += (
-                    " It is a copy of your board file with only the repairs in it. The schematic "
-                    "is unchanged: make the same changes there, because \"Update PCB from "
-                    "Schematic\" would undo a changed connection."
+                    " It is a copy of your board file with only the repairs in it."
                 )
             else:
                 text += " It is a new board file made from your design."
             if any(a.layout == "not_updated" for a in accepted):
                 text += " It lacks the repairs marked as circuit only."
             out += ["", text]
+        if accepted:
+            out += _schematic(repair)
         if notes := [w for w in repair.design.warnings if w.startswith(EXPORTED)]:
             out += ["", "Notes on the rerouted board file:", ""]
             out += [f"- {esc(w.removeprefix(EXPORTED))}" for w in notes]

@@ -14,6 +14,12 @@ def candidate(id_, *, legal=True, design=True, score=50.0, rule="author.unrouted
                      **more)  # fmt: skip
 
 
+def with_layers(machine, layers):
+    if layers > 2:
+        raise ValueError(f"{machine.name} makes boards with at most 2 layers")
+    return machine.model_copy(update={"max_layers": layers})
+
+
 class Author:
     """A fake author with a scripted result and a KiCad that rejects chosen boards."""
 
@@ -25,15 +31,28 @@ class Author:
         self.leads = {0}
         self.prompts = ["spec", "netlist"]
         self.hang = None
-        self.calls = []
+        self.calls, self.shapes, self.relaid = [], [], []
+        self.plan = {"circuit": "a blinky"}
 
     async def build(self, spec, machine, worker, *, candidates, seed, on_event, on_candidate, stop,
-                    cache=None):  # fmt: skip
+                    cache=None, outline=None, layers=None, on_plan=None):  # fmt: skip
         self.cache = cache
         self.calls.append((spec, machine.name, candidates, seed))
+        self.shapes.append((outline, layers))
         on_event({"type": "build_started", "seq": 1, "t": 0})
         for prompt in self.prompts:
             await worker.run(prompt, {}, label=f"author.{prompt}")
+        if on_plan and self.plan is not None:
+            on_plan(self.plan)
+        return await self._search(on_event, on_candidate, stop)
+
+    async def relayout(self, plan, machine, *, outline=None, layers=None, candidates=1, seed=0,
+                       on_event=None, on_candidate=None, stop=lambda: False):  # fmt: skip
+        self.relaid.append((plan, machine.name, outline, layers, candidates))
+        on_event({"type": "build_started", "seq": 1, "t": 0})
+        return await self._search(on_event, on_candidate, stop)
+
+    async def _search(self, on_event, on_candidate, stop):
         for n, c in enumerate(self.found):
             on_candidate(c)
             on_event({"type": "candidate", "seq": 2, "t": 0, "errors": [], "leads": n in self.leads,
@@ -61,6 +80,8 @@ class Author:
     def modules(self):
         made = Modules(
             build=self.build,
+            relayout=self.relayout,
+            with_layers=with_layers,
             make_worker=lambda config: self.worker,
             get_machine=lambda name: FAB,
             write_kicad_pcb=self.write,

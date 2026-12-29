@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import gzip
+import json
 import re
 import shutil
 import time
@@ -14,10 +15,12 @@ from ..models import (
     Build,
     BuildConfig,
     Candidate,
+    ChatConfig,
     Design,
     EventType,
     Finding,
     Machine,
+    Outline,
     RunStatus,
     Usage,
 )
@@ -28,6 +31,7 @@ from .drc import export_and_check
 from .errors import Conflict, NotFound
 from .jobs import Jobs
 from .modules import check_model, supported
+from .outlines import Impossible, crosses_itself, measured
 from .store import RunStore, State, digest, new_run_id, write_atomic
 
 MAX_SPEC = 8000
@@ -58,8 +62,19 @@ class BuildStore(RunStore):
     def save_candidates(self, build: Build) -> None:
         write_atomic(self.dir / "candidates.json", CANDIDATES.dump_json(build.candidates).decode())
 
-    def clear(self) -> None:
+    def save_plan(self, plan: dict[str, Any]) -> None:
+        write_atomic(self.dir / "plan.json", json.dumps(plan))
+
+    def load_plan(self) -> dict[str, Any] | None:
+        try:
+            return json.loads((self.dir / "plan.json").read_bytes())
+        except (FileNotFoundError, ValueError):
+            return None
+
+    def clear(self, *, keep_plan: bool) -> None:
         """Drop the results of an earlier execution, but not the model replies."""
+        if not keep_plan:
+            (self.dir / "plan.json").unlink(missing_ok=True)
         for name in ("designs", "drc"):
             shutil.rmtree(self.dir / name, ignore_errors=True)
         for name in ("candidates.json", "board.kicad_pcb", "board.kicad_pro"):
@@ -145,8 +160,56 @@ class Builder(Jobs[Build]):
             raise ValueError(f"the description is over {MAX_SPEC} characters")
         check_model(config.model)
         self.modules.make_worker(config)
-        self.modules.get_machine(config.machine)
+        self.check_shape(config)
         return self._create(Build(id=new_run_id(), spec=spec, config=config, created=time.time()))
+
+    def check_shape(self, config: BuildConfig | ChatConfig) -> Machine:
+        """The machine with the layers that are asked for, or why nobody can make the board."""
+        machine = self.modules.get_machine(config.machine)
+        outline = config.outline
+        if outline and outline.shape == "polygon" and crosses_itself(outline.points):
+            raise Impossible("the outline crosses or touches itself")
+        if config.layers is None:
+            return machine
+        try:
+            return self.modules.with_layers(machine, config.layers)
+        except ValueError as exc:
+            raise Impossible(str(exc)) from None
+
+    def relayout(self, parent_id: str, **changes: Any) -> Build:
+        """A new build of a saved circuit; what is not named, or None, stays as it was."""
+        store = self._store(parent_id)
+        parent = store.load_run(full=False)
+        if parent_id in self._active or store.locked():
+            raise Conflict("the build has not ended yet")
+        plan = store.load_plan()
+        if plan is None:
+            raise Conflict("this build has no saved circuit to lay out again")
+        given = {name: value for name, value in changes.items() if value is not None}
+        config = BuildConfig.model_validate(dict(parent.config) | given)
+        self.check_shape(config)
+        build = Build(id=new_run_id(), spec=parent.spec, parent=parent.id, config=config,
+                      created=time.time())  # fmt: skip
+        self._create(build)
+        self._store(build.id).save_plan(plan)
+        return build
+
+    def edge(self, build_id: str) -> Outline | None:
+        """The edge that was asked for, by the user or else by the description."""
+        store = self._store(build_id)
+        if asked := store.load_run(full=False).config.outline:
+            return asked
+        try:
+            return Outline.model_validate((store.load_plan() or {})["outline"])
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def shape(self, build_id: str) -> Outline | None:
+        """The edge of the best board of a build."""
+        build = self.get(build_id)
+        if not build.best:
+            return None
+        return measured(self.design(build_id, build.best))
 
     def _brief(self, run: Build) -> Build:
         return run.model_copy(update={"candidates": []}).model_copy(deep=True)
@@ -161,19 +224,20 @@ class Builder(Jobs[Build]):
             if config:
                 check_model(config.model)
                 build.config = config
-            store.clear()
+            store.clear(keep_plan=build.parent is not None)
             build = Build(
-                id=build.id, spec=build.spec, config=build.config, created=build.created,
+                id=build.id, spec=build.spec, parent=build.parent, config=build.config, created=build.created,
                 usage=build.usage, status=RunStatus.running,
             )  # fmt: skip
             ctx = BuildContext(build, store, State(), self.modules, store.repair_events())
-            ctx.worker = BudgetWorker(
-                self.modules.make_worker(build.config),
-                build.usage,
-                build.config.max_cost_usd,
-                CONCURRENCY,
-                lambda *_: None,
-            )
+            if build.parent is None:
+                ctx.worker = BudgetWorker(
+                    self.modules.make_worker(build.config),
+                    build.usage,
+                    build.config.max_cost_usd,
+                    CONCURRENCY,
+                    lambda *_: None,
+                )
             ctx.start_shelf()
             ctx.emit(EventType.run_started, {"config": build.config.model_dump(mode="json")})
         except BaseException:
@@ -243,19 +307,32 @@ class Builder(Jobs[Build]):
 
     async def _build(self, ctx: BuildContext) -> tuple[RunStatus, str | None]:
         build, config, modules = ctx.run, ctx.run.config, self.modules
-        machine = modules.get_machine(config.machine)
-        worker = Replies(ctx.worker, ctx.store.dir / "replies", config.model)
-        found = await modules.build(
-            build.spec,
-            machine,
-            worker,
-            candidates=config.candidates,
-            seed=config.seed,
-            on_event=ctx.author,
-            on_candidate=ctx.candidate,
-            stop=lambda: ctx.stopping,
-            **supported(modules.build, cache=ctx.cache()),
-        )
+        machine = self.check_shape(config)
+        options = {
+            "candidates": config.candidates,
+            "seed": config.seed,
+            "on_event": ctx.author,
+            "on_candidate": ctx.candidate,
+            "stop": lambda: ctx.stopping,
+            "outline": config.outline,
+            "layers": config.layers,
+        }
+        if build.parent:
+            plan = ctx.store.load_plan()
+            if plan is None:
+                return RunStatus.error, "the saved circuit of this build is gone"
+            found = await modules.relayout(plan, machine, **options)
+        else:
+            worker = Replies(ctx.worker, ctx.store.dir / "replies", config.model)
+            found = await modules.build(
+                build.spec,
+                machine,
+                worker,
+                on_plan=ctx.store.save_plan,
+                **options,
+                **supported(modules.build, cache=ctx.cache()),
+            )
+        machine = self._as_built(machine, found[0])
         ctx.shelf.settle(found)
         build.candidates = [c.model_copy(update={"design": None}) for c in found]
         if not found[0].legal:
@@ -269,6 +346,13 @@ class Builder(Jobs[Build]):
         build.best = found[0].id
         ctx.log("Checking the best board with KiCad DRC")
         return await self._judge(ctx, found, machine), None
+
+    def _as_built(self, machine: Machine, best: Candidate) -> Machine:
+        """The description can ask for more layers than the profile has."""
+        copper = sum(n.endswith(".Cu") for n in best.design.board.layers) if best.design else 0
+        if copper <= machine.max_layers:
+            return machine
+        return self.modules.with_layers(machine, copper)
 
     async def _judge(
         self, ctx: BuildContext, found: list[Candidate], machine: Machine

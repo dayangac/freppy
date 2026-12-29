@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import asyncio
 from enum import StrEnum
+from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..interfaces import WorkerError
-from ..models import Design, Finding, FindingStatus, Fix, RepairAttempt
+from ..models import Cite, Design, Finding, FindingStatus, Fix, RepairAttempt
 from .cache import user_cache
 from .changes import cuts_subject, only_removes, removals
 from .context import Context
@@ -17,16 +18,20 @@ from .findings import (
     RANK,
     UNRESOLVED,
     clusters,
+    dismissal_key,
     find,
     introduced,
     normalise,
     overlap,
+    proven_by,
+    quoted,
     same,
     unresolved,
     unverified,
 )
 from .layout import Layout, NotCarried
 from .modules import supported
+from .schematic import SchematicResult
 from .store import digest
 
 
@@ -42,6 +47,8 @@ REMOVAL = (
     "this only removes parts or connections, which can silence a check without curing the fault"
 )
 MODEL_ONLY = "only the model says so"
+
+UNCHECKED = "nobody has checked whether the quote supports the claim"
 
 CIRCUIT_ONLY = "circuit fixed, layout not updated"
 
@@ -67,6 +74,7 @@ class RepairResult(BaseModel):
     design: Design
     findings: list[Finding] = []
     attempts: list[Attempt] = []
+    schematic: SchematicResult | None = None
 
     def public(self) -> list[RepairAttempt]:
         private = {"also_fixed", "removes", "layout_note", "reason"}
@@ -221,8 +229,19 @@ class Repairer:
             if reasons:
                 why = "; ".join(reasons)
                 return self._record(finding, round_, Outcome.needs_human, why, fix=fix)
-        if model_only:
-            caution = f"{MODEL_ONLY}; {caution}" if caution else MODEL_ONLY
+            if finding.proof == "datasheet":
+                doubt = await self._second_look(finding)
+                current = self.ctx.finding(finding.id)
+                if current is None or current.status == FindingStatus.dismissed:
+                    reason = "the finding was dismissed"
+                    return self._record(finding, round_, Outcome.rejected, reason, fix=fix)
+                if doubt:
+                    return self._record(finding, round_, Outcome.needs_human, doubt, fix=fix)
+                finding = current
+        doubts = [MODEL_ONLY] if model_only else []
+        if finding.proof == "datasheet" and (cite := quoted(finding)):
+            doubts.append(self._about_quote(finding, cite))
+        caution = "; ".join([*doubts, *([caution] if caution else [])])
         if not await self._approved(finding, fix, caution):
             current = self.ctx.finding(finding.id)
             dismissed = current is not None and current.status == FindingStatus.dismissed
@@ -248,6 +267,46 @@ class Repairer:
         self.ctx.put(finding.model_copy(update={"status": FindingStatus.fix_failed}))
         return self._record(finding, round_, Outcome.rolled_back, problem, fix=fix)
 
+    def _look_key(self, finding: Finding) -> str:
+        ctx = self.ctx
+        board = without_fills(ctx.design)
+        return digest("second look", ctx.run.config.model, board, dismissal_key(finding))
+
+    async def _second_look(self, finding: Finding) -> str | None:
+        """Why the quote alone does not allow a repair that nobody approves, or None."""
+        ctx, key = self.ctx, self._look_key(finding)
+        if key in ctx.state.proposals:
+            answer = Finding.model_validate(ctx.state.proposals[key])
+        else:
+            edited = bool(self.result.accepted)
+            try:
+                answer = await answer_on(ctx, self.result.design, finding, changed=edited)
+            except BudgetExceeded as exc:
+                return f"the verifier could not be asked: {exc}"
+            except Exception as exc:  # noqa: BLE001
+                return f"the verifier gave no answer: {exc}"
+            ctx.state.proposals[key] = answer.model_dump(mode="json")
+            ctx.store.save_state(ctx.state)
+        current = ctx.finding(finding.id)
+        if current and current.status in UNRESOLVED:
+            known = {"verdict": answer.verdict, "confidence": answer.confidence}
+            if not (doubt := unconfirmed(answer)):
+                known["evidence"] = answer.evidence
+            ctx.put(current.model_copy(update=known))
+            return doubt
+        return unconfirmed(answer)
+
+    def _about_quote(self, finding: Finding, cite: Cite) -> str:
+        """What a person should know before relying on the page that the review quotes."""
+        saved = self.ctx.state.proposals.get(self._look_key(finding))
+        looked = UNCHECKED
+        if saved:
+            answer = Finding.model_validate(saved)
+            looked = unconfirmed(answer) or "the verifier confirmed the claim"
+        text = " ".join(cite.quote.split())
+        text = f"{text[:297]}..." if len(text) > 300 else text
+        return f'the review quotes {Path(cite.source).name} p. {cite.page}: "{text}"; {looked}'
+
     async def _propose(self, finding: Finding) -> Fix | None:
         ctx = self.ctx
         failures = [a.reason for a in self.result.attempts if a.finding_id == finding.id and a.fix]
@@ -257,8 +316,8 @@ class Repairer:
             if f.id != finding.id
             and f.origin != "native"
             and overlap(f, finding)
-            # Unasked, a repair may not grow to suit what only a model says.
-            and (ctx.run.config.require_approval or f.proof != "model")
+            # Unasked, a repair may not grow to suit what no code has found.
+            and (ctx.run.config.require_approval or f.proof == "code")
         ]
         note = ""
         if related:
@@ -359,31 +418,51 @@ async def run_checks(ctx: Context, design: Design) -> list[Finding]:
     return normalise(await asyncio.to_thread(ctx.modules.run_checks, copy, ctx.facts), "check")
 
 
-async def ask_verifier(
-    ctx: Context, design: Design, claims: list[Finding], *, changed: bool = False
-) -> list[Finding]:
-    """With `changed`, the design was edited since the claims were made, so all are asked."""
-    verify = ctx.modules.verify
-    options = supported(verify, cache=ctx.cache(), shared=user_cache(), changed=changed)
-    return await verify(design, ctx.facts, claims, ctx.worker, **options)
+def _sheets(ctx: Context, **more: object) -> dict:
+    return supported(ctx.modules.verify, cache=ctx.cache(), shared=user_cache(), **more)
 
 
-async def still_claimed(ctx: Context, design: Design, finding: Finding) -> Finding | None:
-    """The verifier's answer if it still stands on this design, or None if it was refuted."""
+async def prove(ctx: Context, design: Design, claims: list[Finding]) -> list[Finding]:
+    """The claims with the proof that their own quotes give. No model is asked."""
+    return await ctx.modules.verify(design, ctx.facts, claims, None, **_sheets(ctx))
+
+
+async def answer_on(
+    ctx: Context, design: Design, finding: Finding, *, changed: bool = True
+) -> Finding:
+    """The verifier's answer. With `changed`, the design was edited since the claim was made."""
     claim = finding.model_copy(
         update={"status": FindingStatus.open, "fix": None, "verdict": ""}, deep=True
     )
     ctx.worker.take_failures()
-    confirmed = await ask_verifier(ctx, design, [claim], changed=True)
+    options = _sheets(ctx, changed=changed)
+    answers = await ctx.modules.verify(design, ctx.facts, [claim], ctx.worker, **options)
     # A verifier that swallowed a failed call has not cleared anything.
-    if failures := ctx.worker.take_failures():
-        raise WorkerError("verification failed: " + "; ".join(failures.values()))
     if ctx.worker.refused:
         raise BudgetExceeded(ctx.worker.message())
-    answers = [f for f in confirmed if f.id == finding.id or same(f, finding)]
-    if not answers or any(ctx.modules.is_unverified(f) for f in answers):
-        raise WorkerError("the verifier gave no answer, so the repair is unproven")
-    return next((f for f in answers if f.status != FindingStatus.dismissed), None)
+    if failures := ctx.worker.take_failures():
+        raise WorkerError("verification failed: " + "; ".join(failures.values()))
+    answers = [f for f in answers if f.id == finding.id or same(f, finding)]
+    if silent := next((f for f in answers if ctx.modules.is_unverified(f)), None):
+        raise WorkerError(f"the verifier gave no answer, so nothing is proven: {silent.verdict}")
+    if not answers:
+        raise WorkerError("the verifier gave no answer, so nothing is proven")
+    return next((f for f in answers if f.status != FindingStatus.dismissed), answers[0])
+
+
+async def still_claimed(ctx: Context, design: Design, finding: Finding) -> Finding | None:
+    """The verifier's answer if it still stands on this design, or None if it was refuted."""
+    answer = await answer_on(ctx, design, finding)
+    return None if answer.status == FindingStatus.dismissed else answer
+
+
+def unconfirmed(answer: Finding) -> str | None:
+    """Why this answer of the verifier does not confirm the claim, or None if it does."""
+    if answer.status == FindingStatus.dismissed:
+        return f"the verifier refuted the claim: {answer.verdict}"
+    if proven_by(answer) != "datasheet":
+        return f"the verifier did not confirm the claim with a quote: {answer.verdict}"
+    return None
 
 
 def answer_text(claim: Finding) -> str:

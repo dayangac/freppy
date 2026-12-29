@@ -4,7 +4,7 @@ import re
 from collections.abc import Callable, Iterable
 
 from ..checks import absorbed, same_fault
-from ..models import Design, Finding, FindingStatus, Location, Severity
+from ..models import Cite, Design, Finding, FindingStatus, Location, Severity
 from .store import digest
 
 RANK = {Severity.info: 0, Severity.warning: 1, Severity.error: 2}
@@ -33,7 +33,7 @@ def unresolved(findings: Iterable[Finding], severity: Severity | None = None) ->
 
 
 def unverified(finding: Finding) -> bool:
-    """A claim that nobody has confirmed or refuted, so a person has to look at it."""
+    """A claim whose quotes were never compared with the datasheets, because that step failed."""
     return finding.status in UNRESOLVED and finding.verdict.startswith(NOT_VERIFIED)
 
 
@@ -42,10 +42,13 @@ def only_model(findings: Iterable[Finding]) -> bool:
     return all(f.proof == "model" for f in findings)
 
 
+def quoted(finding: Finding) -> Cite | None:
+    return next((c for c in finding.evidence if c.page is not None and c.quote), None)
+
+
 def proven_by(answer: Finding) -> str:
-    """What a verifier's answer rests on; without a quoted page it is only the model's word."""
-    paged = any(c.page is not None and c.quote for c in answer.evidence)
-    return "datasheet" if answer.proof == "datasheet" and paged else "model"
+    """What a judged claim rests on; without a quoted page it is only the model's word."""
+    return "datasheet" if answer.proof == "datasheet" and quoted(answer) else "model"
 
 
 def standing(finding: Finding) -> tuple:

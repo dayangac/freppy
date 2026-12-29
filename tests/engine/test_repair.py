@@ -131,7 +131,7 @@ async def test_native_findings_are_not_repaired(bench):
     native = floating(connect()).model_copy(update={"id": "erc-1", "rule": "erc"})
     engine, run = await bench.run(World(design=design(en="VCC"), native=[native]))
     assert (run.status, run.findings[0].status) == ("failed", "open")
-    assert "ERC cannot be rerun" in engine.report(run.id)
+    assert "ERC runs after all repairs" in engine.report(run.id)
 
 
 async def test_approval_is_required_then_applied(bench, until):

@@ -36,7 +36,8 @@ from .findings import (
 )
 from .inputs import datasheet_files, design_files, hash_files
 from .modules import supported
-from .repair import Repairer, RepairResult, add_new, ask_verifier, run_checks, still_claimed
+from .repair import Repairer, RepairResult, add_new, prove, run_checks, still_claimed
+from .schematic import patch_schematic
 from .store import State, digest
 
 ORDER = [
@@ -52,9 +53,9 @@ ORDER = [
 ]
 # How the budget is split; what the review leaves goes to the facts, the reserve is untouchable.
 REVIEW_SHARE = 0.4
-VERIFY_RESERVE = 0.2
+REPAIR_RESERVE = 0.2
 # What may be spent in total by the end of each stage.
-CEILINGS = {StageName.review: REVIEW_SHARE, StageName.facts: 1 - VERIFY_RESERVE}
+CEILINGS = {StageName.review: REVIEW_SHARE, StageName.facts: 1 - REPAIR_RESERVE}
 # A code check less sure than this is an open question that a datasheet may settle.
 SURE = 0.8
 # The review module gives this reason for parts it could not pay for.
@@ -136,7 +137,7 @@ def needs_repairs(run: Run) -> bool:
 
 
 def _claims(ctx: Context) -> list[Finding]:
-    """What still needs a second look: the claims of the review and those a datasheet raised."""
+    """What code has yet to judge: the claims of the review and those a datasheet raised."""
     return parse([*(ctx.outputs.get(StageName.review) or []), *ctx.state.sheet_claims])
 
 
@@ -146,18 +147,16 @@ def _agreed(ctx: Context) -> dict[str, Finding]:
     return {c.id: f for c in claims if (f := agreeing_check(c, ctx.run.findings))}
 
 
-def _free(ctx: Context, stage: StageName) -> bool:
+def _free(stage: StageName) -> bool:
     """Whether a stage has something to do that costs nothing, such as reading cached facts."""
-    return stage in (StageName.facts, StageName.checks) or (
-        stage == StageName.verify and bool(_agreed(ctx))
-    )
+    return stage in (StageName.facts, StageName.checks, StageName.verify)
 
 
 def skip_reason(ctx: Context, stage: StageName) -> str | None:
     """Why a stage cannot run, given what earlier stages produced."""
     if stage == StageName.report:
         return None
-    if ctx.stop and not _free(ctx, stage):
+    if ctx.stop and not _free(stage):
         return ctx.stop
     if stage in (StageName.repair, StageName.recheck) and not ctx.run.config.repair:
         return "repair is turned off"
@@ -217,7 +216,7 @@ def open_questions(findings: list[Finding]) -> list[Finding]:
     for f in unresolved(findings):
         if f.origin == "check" and f.confidence < SURE:
             out.append(f)
-        # A claim that quotes a datasheet page brings its own proof to the verifier.
+        # A claim that quotes a datasheet page brings its own proof.
         elif f.origin == "review" and not any(c.page is not None for c in f.evidence):
             out += [] if agreeing_check(f, findings) else [f]
     return out
@@ -349,58 +348,39 @@ def restore_review(ctx: Context, output: Any) -> None:
 
 
 def _list_claims(ctx: Context, claims: list[Any]) -> None:
-    """Claims are listed at once, so none is lost if verification never runs."""
+    """Claims are listed at once, so none is lost if the run ends before they are judged."""
     for claim in parse(claims):
         if not claim.is_gap:
-            claim.verdict = f"{NOT_VERIFIED}: this claim was not checked a second time."
+            why = "the quotes of this claim were not compared with the datasheets."
+            claim.verdict = f"{NOT_VERIFIED}: {why}"
         ctx.put(claim)
 
 
 async def verify(ctx: Context, path: Path) -> Result:
+    """Says what each claim rests on. Code does this alone; no model is asked."""
     found = _claims(ctx)
     claims = [f for f in found if not f.is_gap]
     gaps = [f for f in found if f.is_gap]
     if not claims:
         return Result(dump(gaps), "nothing to verify")
-    judged, refuted, silent, unproven = gaps, 0, 0, 0
     agreed = _agreed(ctx)
     pairs = [*(c for c in claims if c.id in agreed), *{f.id: f for f in agreed.values()}.values()]
-    judged += [f.model_copy(update={"verdict": AGREED, "proof": "code"}) for f in pairs]
+    judged = gaps + [f.model_copy(update={"verdict": AGREED, "proof": "code"}) for f in pairs]
     claims = [c for c in claims if c.id not in agreed]
-    confirmed = []
-    if claims and not ctx.stop:
-        confirmed = await ask_verifier(ctx, ctx.design, claims)
-    by_id = {f.id: f for f in confirmed}
+    answers = {f.id: f for f in await prove(ctx, ctx.design, claims)} if claims else {}
+    alone = 0
     for claim in claims:
-        # Only claims that were put to the verifier may come back.
-        answer = by_id.get(claim.id)
-        status = FindingStatus.open
-        if answer is None:
-            silent += 1
-            note = f"{NOT_VERIFIED}: {ctx.stop or 'the verifier gave no answer.'}"
-            answer = claim.model_copy(update={"verdict": note})
-        elif ctx.modules.is_unverified(answer):
-            silent += 1
-            if not answer.verdict.startswith(NOT_VERIFIED):
-                note = f"{NOT_VERIFIED}: {answer.verdict}".removesuffix(": ")
-                answer = answer.model_copy(update={"verdict": note})
-        elif answer.status == FindingStatus.dismissed:
-            refuted += 1
-            status = FindingStatus.dismissed
-        elif proven_by(answer) == "model":
-            unproven += 1
-        known = {"origin": "review", "status": status, "proof": proven_by(answer)}
-        judged.append(answer.model_copy(update=known))
-    summary = f"{len(claims) - refuted - silent - unproven} of {plural(len(claims), 'claim')} proven"
+        proof = proven_by(answers[claim.id])
+        alone += proof == "model"
+        known = {"origin": "review", "status": FindingStatus.open, "proof": proof}
+        judged.append(answers[claim.id].model_copy(update=known))
+    quoting = len(claims) - alone
+    summary = f"{quoting} of {plural(len(claims), 'claim')} quote{'s' * (quoting == 1)} a datasheet"
+    if alone:
+        summary += f", {alone} rest{'s' * (alone == 1)} on the model alone"
     if agreed:
         known = f"{plural(len(agreed), 'claim')} confirmed by code checks"
         summary = f"{known}, {summary}" if claims else known
-    if refuted:
-        summary += f", {refuted} refuted"
-    if unproven:
-        summary += f", {unproven} unproven: only the model says so"
-    if silent:
-        raise Incomplete(f"{summary}, {silent} could not be checked", dump(judged))
     return Result(dump(judged), summary)
 
 
@@ -411,6 +391,11 @@ def restore_findings(ctx: Context, output: Any) -> None:
 
 async def repair(ctx: Context, path: Path) -> Result:
     result = await Repairer(ctx).run()
+    if result.accepted:
+        folder = ctx.store.dir / "schematic"
+        result.schematic = await asyncio.to_thread(
+            patch_schematic, ctx.modules, ctx.design, result.design, folder
+        )
     waiting = [a for a in result.attempts if a.outcome == "needs_human"]
     refused = [a for a in result.attempts if a.outcome not in ("accepted", "needs_human")]
     summary = f"{plural(len(result.accepted), 'repair')} accepted"
@@ -492,7 +477,7 @@ def _model_inputs(*names: str) -> Callable[[Context, Path], Any]:
 
 def _verify_inputs(ctx: Context, path: Path) -> Any:
     asked = _model_inputs("ingest", "facts", "checks", "review")(ctx, path)
-    # The verifier may ask for a datasheet, so one that is added later counts.
+    # A datasheet that is added later may prove a quote.
     return [*asked, hash_files(datasheet_files(ctx.design, path)), *ctx.state.sheet_claims]
 
 

@@ -374,7 +374,7 @@ async def test_report_says_what_the_repaired_board_lost(bench):
     assert run.repairs[0].layout == "updated"
     text = engine.report(run.id)
     assert "a copy of your board file with only the repairs in it" in text
-    assert "The schematic is unchanged" in text
+    assert "The schematic was not changed" in text
     assert "Update PCB from Schematic" in text
     assert "- lost: 2 drawings or texts of U1 on F.SilkS" in text
     assert "- lost: 1 dimension" in text

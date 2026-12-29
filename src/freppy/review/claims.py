@@ -20,6 +20,11 @@ from .worker import ask
 log = logging.getLogger(__name__)
 
 NOT_RUN = "Not checked: the model call failed."
+QUOTED = (
+    "The verifier was not asked. The review quotes {where}. "
+    "Nobody has checked whether the quote supports the claim."
+)
+ALONE = "The verifier was not asked, and no quote proves the claim: only the review says so."
 UNPROVEN = "Only the first reading says so. Nothing at hand can prove or refute it."
 # A less certain refutation leaves the claim open, since a lost true claim costs a board.
 REFUTE = 0.7
@@ -121,7 +126,7 @@ async def verify(
     design: Design,
     facts: dict[str, PartFacts],
     findings: list[Finding],
-    worker: Worker,
+    worker: Worker | None,
     *,
     cache: Path | None = None,
     shared: Path | None = None,
@@ -132,10 +137,14 @@ async def verify(
     order. Refuted ones are `dismissed`, failed calls satisfy `is_unverified`, and other origins
     are unchanged. `proof` becomes "datasheet" only for a confirmed claim with a quote that code
     found again. Without `cache`, only datasheets next to the design are at hand. `changed` says
-    that the design was edited after the claims were made, so all of them are sent."""
+    that the design was edited after the claims were made, so all of them are sent. Without a
+    `worker` no model is asked, and a claim gets "datasheet" if a quote of its own holds."""
     claims = [f for f in findings if _is_claim(f)]
     with tempfile.TemporaryDirectory(prefix="review-") as tmp:
         sheets = await evidence.load(design, facts, claims, cache or Path(tmp), shared)
+    if worker is None:
+        own = {id(f): _by_own_quotes(design, facts, f, sheets) for f in claims}
+        return [own.get(id(f), f) for f in findings]
     cases = build_cases(design, facts, claims, sheets)
     sent = [c for c in cases if changed or c.pages or c.workings]
     judged = {id(c.finding): _unproven(design, c.finding, sheets) for c in cases}
@@ -191,6 +200,38 @@ def _unproven(design: Design, finding: Finding, sheets: evidence.Sheets) -> Find
     result = _fresh(finding)
     if result.proof != "code":
         result.verdict = UNPROVEN + _to_settle(design, finding, sheets)
+    return result
+
+
+def _by_own_quotes(
+    design: Design, facts: dict[str, PartFacts], finding: Finding, sheets: evidence.Sheets
+) -> Finding:
+    result = _fresh(finding)
+    if result.proof == "code":
+        return result
+    kept, reasons = [], []
+    for cite in finding.evidence:
+        if cite.page is None or not cite.quote:
+            continue
+        name = Path(cite.source).name
+        # Two chips of one kind share a datasheet.
+        refs = [r for r, (source, _) in sheets.pages.items() if Path(source).name == name]
+        dropped = []
+        for ref in refs or [name]:
+            quote = evidence.Quote(file=ref, page=cite.page, text=cite.quote)
+            held, dropped = evidence.check_quotes(design, facts, finding, [quote], sheets)
+            if held:
+                kept.append(cite)
+                break
+        else:
+            reasons += dropped
+    if kept:
+        where = f"{clean(Path(kept[0].source).name, 80)} p. {kept[0].page}"
+        result.proof = "datasheet"
+        result.evidence = kept + [c for c in result.evidence if c not in kept]
+        result.verdict = QUOTED.format(where=where)
+    else:
+        result.verdict = "\n".join([ALONE, *reasons]) + _to_settle(design, finding, sheets)
     return result
 
 

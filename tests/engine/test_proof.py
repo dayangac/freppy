@@ -114,6 +114,9 @@ async def test_wrong_pin_is_carried_through_to_checked_copper(board, tmp_path, p
     fixed = load(copy)
     assert next(p for p in fixed.board.pads if (p.ref, p.number) == ("U1", "3")).net == "VIN"
     assert [f for f in native_checks(copy) if f.severity == "error"] == []
+    drawn = load(tmp_path / ".freppy/runs" / run.id / "schematic" / "enable_low.kicad_sch")
+    assert drawn.part("U1").pin("3").net == "VIN"
+    assert "The schematic with the repairs is in the folder" in engine.report(run.id)
     kept = [t for t in load(board).board.tracks if t.net in ("+3V3", "LED_A")]
     assert all(t in fixed.board.tracks for t in kept)
 
