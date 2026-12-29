@@ -73,6 +73,7 @@ export type AuthorEvent =
   | On<'facts', { parts: { ref: string; mpn: string; source: string; pins: number; limits: number; requirements: number }[]; missing: string[] }>
   | On<'netlist', { attempt: number; nets: Record<string, string[]>; not_connected: string[] }>
   | On<'review', { attempt: number; findings: Finding[]; dropped: number }>
+  | On<'assumptions', { changed: string[]; assumptions: string[] }>
   | On<'layout_fallback', { reason: string }>
   | On<'ideas', { ideas: Idea[] }>
   | On<'candidate', CandidateSummary>

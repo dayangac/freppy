@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 from pydantic import Field
 
 from ..ingest.errors import IngestError
+from ..ingest.kicad_cli import app_folder
 from ..ingest.sexpr import atom, atoms, children, parse
 from ..models import Model
 
@@ -57,7 +59,7 @@ def symbol_dirs() -> list[Path]:
         if re.fullmatch(r"KICAD\d*_SYMBOL_DIR|FREPPY_SYMBOLS", k) and v
     ]  # fmt: skip
     if sys.platform == "darwin":
-        found.append(Path("/Applications/KiCad/KiCad.app/Contents/SharedSupport/symbols"))
+        found.append(app_folder() / "SharedSupport/symbols")
     elif sys.platform == "win32":
         base = Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "KiCad"
         found += [base / v / "share/kicad/symbols" for v in ("10.0", "9.0", "8.0", "7.0")]
@@ -94,9 +96,13 @@ def _index(files: tuple[tuple[Path, int], ...]) -> dict[str, tuple[Path, int, in
     return found
 
 
-def _symbols() -> dict[str, tuple[Path, int, int, dict]]:
+def _files() -> tuple[tuple[Path, int], ...]:
     files = [p for root in symbol_dirs() for p in sorted(root.glob("*.kicad_sym"))]
-    return _index(tuple((p, p.stat().st_mtime_ns) for p in files))
+    return tuple((p, p.stat().st_mtime_ns) for p in files)
+
+
+def _symbols() -> dict[str, tuple[Path, int, int, dict]]:
+    return _index(_files())
 
 
 def _describe(info: dict) -> str:
@@ -140,24 +146,67 @@ def search_symbols(query: str, limit: int = 8) -> list[SymbolHit]:
     ]
 
 
-def load_symbol(source: str) -> Symbol:
-    table = _symbols()
+def _owner(source: str, table: dict) -> str:
+    """The symbol whose drawing and pins this one uses."""
     if source not in table:
         raise SymbolError(f"no symbol {source[:120]!r} in the installed libraries")
-    info = table[source][3]
-    library, _, name = source.partition(":")
+    library = source.partition(":")[0]
     owner, seen = source, set()
     while parent := table[owner][3].get("extends"):
         seen.add(owner)
         owner = f"{library}:{parent}"
         if owner in seen or owner not in table:
             raise SymbolError(f"{source}: its parent symbol {parent[:80]!r} is missing")
-    path, start, end, _ = table[owner]
-    text = path.read_text(encoding="utf-8", errors="replace")[start:end].rstrip()
+    return owner
+
+
+def sources() -> dict[str, str]:
+    """Every symbol that can be loaded, with the symbol that holds its drawing."""
+    return _owners(_files())
+
+
+@lru_cache(maxsize=2)
+def _owners(files: tuple[tuple[Path, int], ...]) -> dict[str, str]:
+    table, found = _index(files), {}
+    for source in table:
+        with contextlib.suppress(SymbolError):
+            found[source] = _owner(source, table)
+    return found
+
+
+def blocks_of(library: str, like: str) -> list[str]:
+    """Symbols of a library that hold a drawing with as many pins as this one."""
+    table = _symbols()
+
+    def pins(source: str) -> int:
+        path, start, end, _ = table[source]
+        return _text(path, path.stat().st_mtime_ns).count("(pin ", start, end)
+
+    held = {o for s, o in sources().items() if s.startswith(f"{library}:")}
+    return sorted(o for o in held if o != like and pins(o) == pins(like))
+
+
+def describe_symbol(source: str) -> str:
+    return _describe(_symbols()[source][3])
+
+
+def parse_symbol(source: str):
+    table = _symbols()
+    path, start, end, _ = table[_owner(source, table)]
     try:
-        root = _parse_block(text)
+        return _parse_block(_text(path, path.stat().st_mtime_ns)[start:end].rstrip())
     except (IngestError, IndexError) as e:
         raise SymbolError(f"{source}: {e}") from None
+
+
+@lru_cache(maxsize=4)
+def _text(path: Path, _changed: int) -> str:
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def load_symbol(source: str) -> Symbol:
+    root = parse_symbol(source)
+    info, name = _symbols()[source][3], source.partition(":")[2]
     pins: dict[str, SymbolPin] = {}
     for unit in children(root, "symbol"):
         # The last number is the body style; style 2 repeats the pins of style 1.

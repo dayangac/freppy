@@ -104,6 +104,8 @@ listed part that does the same job with the same contacts and enough rating, and
 value.
 - refused_before says why the last choice for that part failed. The list is now wider: take a real \
 part from it that does the same job, and give its name in value.
+- A symbol with pins of no known function is the last choice: take one with named pins that does the \
+same job.
 - If nothing fits, answer -1 with new search words, and say in reason what is wrong. Never pick a wrong part to fill a gap."""
 
 
@@ -146,6 +148,8 @@ output, leave that net out; never fill in a number from memory.
 - A bus with open-drain lines such as I2C needs its pull-ups on this board, also when the board it \
 plugs into may have some.
 - Name pins as `U1.VCC` or `U1.8`. A name shared by several pads joins them all.
+- A pin marked "function not known" may not be guessed: say in notes what you took it for and that it \
+must be checked.
 - Name power nets by voltage or function: GND, +3V3, +5V, VIN. Use the voltage when it is known.
 - Every pin of every part must be in exactly one net or in no_connect. Pins that must not float \
 need a connection.
@@ -227,7 +231,7 @@ matters, such as C1.1 near U1.VCC for decoupling.
 {", ".join(sideways) or "none"}. The code turns them to face out.
 - edge: one part at the left, right, top or bottom edge. Use it for connectors.
 - corner: one part in a corner, edge is top-left, top-right, bottom-left or bottom-right.
-- row or column: parts lined up. group: parts kept together. apart: at least `distance` between two.
+- row or column: parts lined up in the order you list them, left to right or top to bottom. group: parts kept together. apart: at least `distance` between two.
 - bottom: parts on the back. Use only if the front is too small.
 - fixed: exact body centre in mm from the top left corner. Only if the description gives a position.
 - Few rules work better than many."""

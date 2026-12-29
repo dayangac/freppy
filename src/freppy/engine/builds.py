@@ -517,7 +517,9 @@ class Builder(Jobs[Build]):
         winner.lost_because = ""
         build.candidates.remove(winner)
         build.candidates.insert(0, winner)
-        build.kicad, build.kicad_checked, build.reasons = "accepted", True, []
+        build.kicad, build.kicad_checked = "accepted", True
+        # A pass without this would hide that part of the wiring is a guess.
+        build.reasons = [_text(f) for f in winner.findings if f.rule == "author.unnamed-pins"]
 
     @staticmethod
     def _publish(ctx: BuildContext, path: Path) -> None:

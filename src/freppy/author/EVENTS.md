@@ -18,6 +18,7 @@ All values are JSON-ready. Text that came from the model or a library (`title`, 
 | `netlist` | `attempt`, `parts: [{ref, value, footprint, pins: {number: name}}]`, `nets: {name: [pin]}`, `not_connected: [pin]` | every pin name was resolved |
 | `review` | `attempt`, `findings: [Finding]`, `dropped` | circuit checks and the independent reviewer ran; `dropped` counts objections that named nothing real |
 | `ideas` | `ideas: [{name, rationale, rules, width, height}]` | layouts to explore; `baseline` is made without the model |
+| `assumptions` | `changed: [str]`, `assumptions: [str]` (the whole list as it now stands) | the finished circuit differs from an assumption of the first step; left out if none does |
 | `layout_fallback` | `reason` | the layout call failed, so only `baseline` is used |
 | `candidate` | see below | a variant was placed, routed and checked |
 | `generation` | `generation`, `tried`, `left`, `legal`, `best` (id or null), `score` | a batch of the search ended |

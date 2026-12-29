@@ -93,6 +93,9 @@ class Job:
             names = ("assumptions", "questions", "impossible")
             self.notes |= {k: clip(data.get(k), 300) for k in names}
             return False
+        if kind == "assumptions":
+            self.notes["assumptions"] = clip(data["assumptions"], 300)
+            return False
         if kind == "candidate":
             self.tried += 1
             self.legal += bool(data.get("legal"))

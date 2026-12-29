@@ -87,6 +87,7 @@ class Align(Spec):
     kind: Literal["align"] = "align"
     parts: list[str] = Field(min_length=2)
     along: Literal["row", "column"]
+    ordered: bool = Field(False, description="Left to right, or top to bottom, as listed")
 
 
 class Edge(Spec):

@@ -13,7 +13,6 @@ from typing import Any
 from ..interfaces import Worker
 from ..models import BuildConfig, ChatConfig, Design, Finding, Machine, RunConfig
 
-KICAD_MAC = Path("/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli")
 MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]*")
 WORKERS = {"claude-cli": "claude", "codex-cli": "codex"}
 
@@ -128,7 +127,12 @@ class Modules:
         return [name for name, exe in WORKERS.items() if shutil.which(exe)]
 
     def kicad(self) -> bool:
-        return bool(shutil.which("kicad-cli")) or KICAD_MAC.exists()
+        from ..ingest.kicad_cli import KicadCliMissing, find_kicad_cli
+
+        try:
+            return bool(find_kicad_cli())
+        except KicadCliMissing:
+            return False
 
 
 def _with_limits(author: Callable[..., Any], rules: Any) -> Callable[..., Any]:

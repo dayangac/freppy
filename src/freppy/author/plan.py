@@ -42,6 +42,8 @@ class PlanPart(Model):
     mouth: Mouth | None = None
     doubt: str = ""
     stand_in: bool = False
+    # Pins whose function neither the library nor its drawing tells.
+    unnamed: list[str] = Field(default_factory=list)
 
     @property
     def numbers(self) -> list[str]:
@@ -275,7 +277,10 @@ def describe(plan: Plan, nets: bool = True) -> dict:
             "value": p.value[:80],
             "footprint": p.shape.name[:80],
             "pins": {
-                n: " ".join(filter(None, (p.pin_name(n)[:60], p.pin_types.get(n, ""))))
+                n: " ".join(
+                    filter(None, (p.pin_name(n)[:60] or ("function not known" if n in p.unnamed else ""),
+                                  p.pin_types.get(n, "")))
+                )
                 for n in p.numbers
             },
         }

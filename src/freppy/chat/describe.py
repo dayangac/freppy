@@ -377,6 +377,9 @@ def build_outcome(build: Build) -> str:
     tried, legal = len(build.candidates), sum(c.legal for c in build.candidates)
     tail = f" ({number(tried, 'layout')} tried, {legal} legal)" if tried else ""
     if build.status == RunStatus.passed:
+        if build.reasons:
+            why = clip("; ".join(build.reasons), 600)
+            return f"Board made, but the function of some pins is not known{tail}: {why}"
         return f"Board made, KiCad's design rule check accepts it{tail}"
     if build.status == RunStatus.cancelled:
         return "The build was cancelled, so there is no board"

@@ -145,6 +145,9 @@ def show_build(event: Event) -> None:
             typer.echo(f"  open question: {plain(question)}")
         for assumption in data["assumptions"]:
             typer.echo(f"  assumed: {plain(assumption)}")
+    elif kind == "assumptions":
+        for change in data["changed"]:
+            typer.echo(f"  {plain(change)}")
     elif kind == "candidate" and data.get("leads"):
         state = f"score {data['score']:.1f}" if data["legal"] else plain(data["lost_because"])
         typer.echo(f"  {plain(data['id'])} leads: {state}")
@@ -201,7 +204,9 @@ def execute_build(builds: Builder, build: Build, as_json: bool) -> typer.Exit:
         typer.echo(build.model_dump_json(indent=2))
         return typer.Exit(EXIT.get(build.status, 2))
     legal = sum(c.legal for c in build.candidates)
-    typer.echo(f"\n{build.status.upper()}: {legal} legal of {len(build.candidates)} boards tried")
+    doubt = ", BUT THE FUNCTION OF SOME PINS IS NOT KNOWN" if build.best and build.reasons else ""
+    doubt *= build.status == "passed"
+    typer.echo(f"\n{build.status.upper()}{doubt}: {legal} legal of {len(build.candidates)} boards tried")
     for reason in build.reasons:
         typer.echo(f"  {plain(reason)}")
     if build.error and build.error not in build.reasons:

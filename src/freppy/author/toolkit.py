@@ -14,7 +14,7 @@ from ..machine import edge_limit
 from ..models import Design, Finding, Machine, Model, Pad, PartFacts, Placement
 from .edge import corner_depth, depth, loop_of
 from .plan import Plan, PlanPart, box, design_part, leaded, netlist_design, resolve_pin
-from .schemas import Idea
+from .schemas import Idea, Rule
 
 
 class Variant(Model):
@@ -106,6 +106,7 @@ class Toolkit:
         default=_Late("freppy.author.symbols", "search_symbols")
     )
     load_symbol: Callable[..., Any] = field(default=_Late("freppy.author.symbols", "load_symbol"))
+    pin_names: Callable[..., Any] = field(default=_Late("freppy.author.pinnames", "pin_names"))
     search_parts: Callable[..., Any] = field(default=_Late("freppy.parts", "search_parts"))
     load_part: Callable[..., Any] = field(default=_Late("freppy.parts", "load_part"))
     make_program: Callable[..., Any] = make_program
@@ -214,6 +215,17 @@ def _cut(outline: list, part: PlanPart, cx: float, cy: float) -> list:
     ]  # fmt: skip
 
 
+def _keeps_order(plan: Plan, idea: Idea, rule: Rule, before: list[list[str]]) -> bool:
+    """Whether a row must read as it was listed: equal parts, demanded, and nothing against it."""
+    ends = {"left", "right"} if rule.kind == "row" else {"top", "bottom"}
+    held = {
+        i for r in idea.rules if r.kind == "fixed" or ends & set(r.edge.split("-")) for i in r.items
+    }
+    equal = len({plan.part(i).source for i in rule.items}) == 1
+    clash = any(len(set(rule.items) & set(line)) > 1 for line in before)
+    return rule.must and equal and not clash and not held & set(rule.items)
+
+
 def program_data(plan: Plan, idea: Idea, variant: Variant, machine: Machine) -> dict:
     """The BoardProgram for one variant. Part origins are moved to their body centres."""
     parts, sides = [], on_back(plan, idea, variant, machine)
@@ -260,6 +272,7 @@ def program_data(plan: Plan, idea: Idea, variant: Variant, machine: Machine) -> 
     for part, side in sorted(at_edge) if loop else ():
         x0, y0, x1, y1 = box(plan.part(part))
         row[side] = row.get(side, 0) + max(x1 - x0, y1 - y0) + variant.spacing
+    lines: dict[str, list[list[str]]] = {"row": [], "column": []}
     for rule in idea.rules:
         scale = 1 if rule.must else variant.slack
         if rule.kind == "near":
@@ -283,7 +296,11 @@ def program_data(plan: Plan, idea: Idea, variant: Variant, machine: Machine) -> 
                         within += max(depth(loop, side, 1.5 * wide), away)
                     constraints.append({"kind": "edge", "part": i, "edge": side, "within": within})
         elif rule.kind in ("row", "column"):
-            constraints.append({"kind": "align", "parts": rule.items, "along": rule.kind})
+            ordered = _keeps_order(plan, idea, rule, lines[rule.kind])
+            lines[rule.kind] += [rule.items] if ordered else []
+            constraints.append(
+                {"kind": "align", "parts": rule.items, "along": rule.kind, "ordered": ordered}
+            )
         elif rule.kind == "group":
             sizes = [box(plan.part(i)) for i in rule.items]
             area = sum((x1 - x0) * (y1 - y0) for x0, y0, x1, y1 in sizes)

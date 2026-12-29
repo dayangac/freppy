@@ -16,6 +16,7 @@ from .copper import islands
 from .currents import settle_currents, unplaced, unstated_drivers
 from .errors import AuthorStop, finding
 from .heat import heat, heat_findings, missing_loads
+from .pinnames import listed
 from .plan import (
     REF,
     Plan,
@@ -156,6 +157,7 @@ def _search(toolkit: Toolkit, need: PartNeed) -> tuple[list, list]:
 COMMON = {
     "SW": (["SW_SPDT", "SW_SPST"], ["SW_SPDT", "slide switch"]),
     "J": (["Conn_01x02", "Conn_01x04"], ["PinHeader_2.54mm Vertical", "TerminalBlock"]),
+    "K": (["Relay_SPDT", "Relay_SPST-NO"], ["Relay_SPDT"]),
     "Q": (["Q_NMOS", "Q_NPN"], ["SOT-23"]),
     "D": (["D_Schottky", "LED"], ["D_SOD-123", "LED_0805"]),
 }
@@ -197,12 +199,93 @@ def _stand_in(toolkit: Toolkit, machine: Machine, need: PartNeed) -> PlanPart | 
     return part
 
 
+_LEFT_OPEN = re.compile(
+    r"\b(?:similar|equivalent|compatible|such as|e\.g|for example|something like|alternative|or another)\b",
+    re.IGNORECASE,
+)
+
+
+def missing_named(toolkit: Toolkit, needs: list[PartNeed], text: str) -> AuthorStop | None:
+    """Why to stop now: a chip that the description names and the library does not have."""
+    plain, open_choice = _key(text), bool(_LEFT_OPEN.search(text))
+    for need in needs:
+        module = any(q.startswith("Conn_") for q in need.symbol_queries)
+        if need.ref.rstrip("0123456789") != "U" or module or open_choice:
+            continue
+        words = re.findall(r"[A-Za-z0-9-]{5,}", need.value)
+        numbers = [w for w in words if re.search(r"[A-Za-z]", w) and re.search(r"\d", w)]
+        named = [w for w in numbers if _key(w)[:6] in plain]
+        if not named:
+            continue
+        # The library names some chips without their maker or package letters, such as 4017 or LM35.
+        cores = [re.sub(r"^sn(?=\d)|[a-z]+$", "", _key(w)) for w in named]
+        digits = [d for w in named for d in re.findall(r"\d{4,}", w)]
+        queries = {*named, *need.symbol_queries, *cores, *digits}
+        hits = [h for q in sorted(queries) for h in toolkit.search_symbols(q, SYMBOLS)]
+        names = {_key(h.name) for h in hits}
+        if any(
+            _key(w)[:6] in name or (len(name) > 3 and re.search(r"\d", name) and name in _key(w))
+            for w in named for name in names
+        ) or any(name.startswith(core) for core in cores for name in names if len(core) > 3):
+            continue
+        near = list(dict.fromkeys(h.name for h in toolkit.search_symbols(need.role, 4)))
+        found = f" It has, for example, {', '.join(near)}, not checked for this board." if near else ""
+        return AuthorStop(
+            "author.parts", f"The part library has no {named[0]}",
+            f"{need.ref} ({need.role}): the description names it, so nothing else was put in its place."
+            f'{found} Name another part, write "or similar", or ask for a pin header for a ready module.',
+        )  # fmt: skip
+    return None
+
+
+def _key(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def _pins_are(numbers: list[str]) -> str:
+    return f"pins {listed(numbers)} are" if len(numbers) > 1 else f"pin {numbers[0]} is"
+
+
+def _nameless(toolkit: Toolkit, source: str) -> str:
+    unknown = toolkit.pin_names(source)[1]
+    if not unknown:
+        return ""
+    return f" (pin{'s' * (len(unknown) > 1)} {listed(unknown)} have no known function)"
+
+
+_CONTACTS = re.compile(r"(NO|NC|COM)\d?")
+
+
+def swapped_contacts(plan: Plan) -> list[Finding]:
+    """Nets named after one contact of a relay or switch that sit on another one."""
+    found = []
+    for net, pins in plan.nets.items():
+        said = {m[1] for t in re.split(r"[^A-Z0-9]+", net.upper()) if (m := _CONTACTS.fullmatch(t))}
+        held = [
+            (r, n, m[1]) for r, n in pins
+            if (part := plan.part(r)) and (m := _CONTACTS.fullmatch(part.pin_name(n)))
+        ]  # fmt: skip
+        # Contacts of two parts on one net are a chain, where the name can mean either.
+        if len(said) == 1 and len(held) == 1 and held[0][2] not in said:
+            ref, number, name = held[0]
+            found.append(
+                finding(
+                    "author.contact-swapped", f"{ref}.{number} is {name}, but it is on net {net}",
+                    "The name of the pin comes from the library. Put the net on the contact it is named "
+                    "after.", key=f"{ref}.{number}", locations=[{"ref": ref, "pin": number, "net": net}],
+                )
+            )  # fmt: skip
+    return found
+
+
 async def choose_parts(
     caller: Caller, toolkit: Toolkit, machine: Machine, needs: list[PartNeed], text: str = ""
 ) -> list[PlanPart]:
     """Real library parts for each need, with pins and pads that agree."""
     if not needs:
         return []
+    if gone := await asyncio.to_thread(missing_named, toolkit, needs, text):
+        raise gone
     wanted = {n.ref: n for n in needs}
     found: dict[str, tuple[list, list]] = {}
     chosen: dict[str, PlanPart] = {}
@@ -226,7 +309,8 @@ async def choose_parts(
                     for d in need.dimensions
                 ],
                 "symbols": [
-                    f"{n}: {h.name[:60]} - {h.description[:120]}" for n, h in enumerate(found[ref][0])
+                    f"{n}: {h.name[:60]} - {h.description[:120]}{_nameless(toolkit, h.source)}"
+                    for n, h in enumerate(found[ref][0])
                 ],
                 "footprints": [
                     f"{n}: {f['name'][:90]} - {f['about']}" for n, (_, f) in enumerate(found[ref][1])
@@ -267,6 +351,17 @@ async def choose_parts(
                         )
                         continue
                     part.doubt = wrong
+                if part and part.unnamed and (ref, part.symbol) not in refused:
+                    refused.add((ref, part.symbol))
+                    failed[ref] = (
+                        f"symbol {part.symbol.partition(':')[2]} does not say what its "
+                        f"{_pins_are(part.unnamed)}"
+                    )
+                    errors.append(
+                        f"{ref}: {failed[ref]}. Choose a part with named pins, or answer -1 with new "
+                        "search words. If no other part does the job, choose it again"
+                    )
+                    continue
                 if part:
                     chosen[ref] = part
                 elif retry:
@@ -334,13 +429,15 @@ def _take(
     except ValueError as e:
         return None, f"{ref}: {e}", []
     pins = {p.number: p for p in symbol.pins}
-    shape.pin_names = {n: p.name for n, p in pins.items() if p.name}
+    proven, unnamed = toolkit.pin_names(symbols[pick.symbol].source)
+    shape.pin_names = {n: p.name for n, p in pins.items() if p.name} | proven
     part = PlanPart(
         ref=ref, value=pick.value.strip() or need.value, role=need.role, source=source, shape=shape,
         symbol=symbols[pick.symbol].source,
         pin_types={n: p.etype for n, p in pins.items()},
         datasheet="" if symbol.datasheet == "~" else symbol.datasheet,
         mouth=toolkit.find_mouth(source) if ref[0] in "JP" else None,
+        unnamed=unnamed,
     )  # fmt: skip
     if not pins:
         return None, f"{ref}: symbol {symbol.name} has no pins", []
@@ -487,7 +584,8 @@ async def write_circuit(
         )  # fmt: skip
         emit("netlist", attempt=attempt, **describe(plan))
         checks = [
-            *toolkit.circuit_check(netlist_design(plan), plan.facts), *heat_findings(plan)
+            *toolkit.circuit_check(netlist_design(plan), plan.facts), *heat_findings(plan),
+            *swapped_contacts(plan),
         ]
         if forgot := unplaced(plan, text):
             checks.append(

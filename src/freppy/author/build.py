@@ -15,6 +15,7 @@ from ..interfaces import Worker
 from ..models import Candidate, Finding, Machine, Outline, Severity, Usage
 from . import prompts
 from .ampacity import thin_copper, widths_for
+from .assumed import corrections
 from .blocks import Blocks, with_rules
 from .caller import STOPPED, Caller
 from .circuit import check_refs, choose_parts, read_spec, write_circuit
@@ -23,8 +24,10 @@ from .edge import edge_conflict, outline_problem, size_of, stated_edge, told, wi
 from .errors import AuthorStop, finding
 from .evaluate import errors_in, judge
 from .explore import Pool, Search, check_workers, default_jobs, explore
+from .pinnames import listed
 from .plan import (
     Plan,
+    PlanPart,
     box,
     check_demands,
     check_ideas,
@@ -34,7 +37,7 @@ from .plan import (
     with_demands,
 )
 from .saved import SavedPlan, read_plan
-from .schemas import Approved, ApprovedWithBlocks, Idea, LayoutReply, Rule
+from .schemas import Approved, ApprovedWithBlocks, Idea, LayoutReply, Rule, SpecReply
 from .score import why_worse
 from .toolkit import Toolkit
 
@@ -315,7 +318,28 @@ class _Build:
         self._must_fit(plan, asked + assumed)
         # Circuit rules run again on every board, so only our own findings are carried along.
         own = [f for f in standing if f.rule.startswith("author.")]
+        assumed = self._corrected(spec, plan, assumed)
         return plan, [*asked, *assumed, *own, *_doubts(plan), *_unknown_mouths(plan)]
+
+    def _corrected(self, spec: SpecReply, plan: Plan, assumed: list[Finding]) -> list[Finding]:
+        """The assumptions of the first step, each with what the circuit has now instead."""
+        changed = corrections(spec.assumptions, spec.parts, plan, self.machine)
+        if not changed:
+            return assumed
+        found = list(assumed)
+        told = [f"Changed since: {text}." for text in changed.values()]
+        for n, text in zip(changed, told, strict=True):
+            old = spec.assumptions[n]
+            found[n] = finding(
+                "author.assumption", text[:160], f"{text} First assumed: {old}", Severity.info,
+                key=str(n),
+            )  # fmt: skip
+        new = dict(zip(changed, told, strict=True))
+        self.emit(
+            "assumptions", changed=told,
+            assumptions=[new.get(n, a) for n, a in enumerate(spec.assumptions)],
+        )  # fmt: skip
+        return found
 
     def _must_fit(self, plan: Plan, notes: list[Finding]) -> None:
         if problem := size_problem(plan, self.machine):
@@ -592,7 +616,23 @@ def _doubts(plan: Plan) -> list[Finding]:
             "build again.", Severity.warning, p.ref, locations=[{"ref": p.ref}],
         )
         for p in plan.parts if p.stand_in
+    ] + [
+        finding(
+            "author.unnamed-pins",
+            f"Nobody knows what pin{'s' * (len(open_pins) > 1)} {listed(open_pins)} of {p.ref} "
+            f"({p.value[:40]}) {'do' if len(open_pins) > 1 else 'does'}",
+            "The library does not name them, so their wiring is a guess. Compare them with the "
+            "datasheet before you order.",
+            Severity.warning, p.ref, locations=[{"ref": p.ref, "pin": n} for n in open_pins],
+        )
+        for p in plan.parts if (open_pins := _open_pins(plan, p))
     ]  # fmt: skip
+
+
+def _open_pins(plan: Plan, part: PlanPart) -> list[str]:
+    known = plan.facts.get(part.ref)
+    told = {x.number for x in known.pins if x.name} if known else set()
+    return [n for n in part.unnamed if n not in told]
 
 
 def _unknown_mouths(plan: Plan) -> list[Finding]:

@@ -370,12 +370,23 @@ class _Task:
                         new |= g
                     groups.append(new)
             self.aligned += [(axis, sorted(g)) for g in groups]
+        self.ordered = [
+            (0 if c.along == "row" else 1, [self.index[r] for r in c.parts], self._equal(c.parts))
+            for c in self.program.constraints
+            if isinstance(c, Align) and c.ordered
+        ]
         self.edges = [
             (self.index[c.part], *{"left": (0, 1, 0), "right": (0, -1, 2),
                                    "top": (1, 1, 1), "bottom": (1, -1, 3)}[c.edge], c.within, k)
             for k, c in enumerate(self.program.constraints)
             if isinstance(c, Edge)
         ]  # fmt: skip
+
+    def _equal(self, refs: list[str]) -> bool:
+        """Whether these parts take up the same space, so that they can trade places."""
+        keys = {"ref", "value"}
+        shapes = [p.model_dump(exclude=keys) for p in self.program.parts if p.ref in refs]
+        return all(s == shapes[0] for s in shapes)
 
     def _netlist(self) -> None:
         self.net_of = {pin: net for net, pins in self.program.nets.items() for pin in pins}
@@ -429,6 +440,15 @@ class _Task:
             source = poses[:, pinned[:1] or ids, axis]
             free = [i for i in ids if not self.pinned[i]]
             poses[:, free, axis] = source.mean(axis=1, keepdims=True)
+        for axis, ids, equal in self.ordered:
+            if any(self.pinned[i] for i in ids):
+                continue
+            line = np.argsort(poses[:, ids, axis], axis=1, kind="stable")[..., None]
+            sorted_poses = np.take_along_axis(poses[:, ids], line, axis=1)
+            if equal:
+                poses[:, ids] = sorted_poses
+            else:
+                poses[:, ids, axis] = sorted_poses[..., axis]
         return poses
 
     @staticmethod
@@ -840,7 +860,7 @@ class _Task:
                     pose[i] = spots[best]
                     stale.clear()
             stale.add(i)
-        return pose
+        return self._hold(pose[None])[0]
 
     def wirelength(self, poses: np.ndarray) -> np.ndarray:
         """Half the perimeter of each net's bounding box, summed."""
@@ -998,6 +1018,11 @@ class _Task:
                         spread,
                         k,
                     )
+                line = pose[ids, 0 if c.along == "row" else 1]
+                back = float(-np.diff(line).min())
+                if c.ordered and back > TINY:
+                    text = f"{', '.join(c.parts)} are not in this order along their {c.along}"
+                    report("align", ids, text, back, k)
 
         field = from_design(self.design(pose))
         for f in check_spacing(field, self.program.clearance):

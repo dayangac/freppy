@@ -142,6 +142,9 @@ function applyAuthor(s: BuildState, raw: AuthorEvent, now: number): BuildState {
       next.objections = e.findings.filter((f) => f.rule !== NO_FACTS)
       note('refute', next.objections.length ? `Attempt ${e.attempt}: ${next.objections.length} objections` : `Attempt ${e.attempt}: no objections`)
       break
+    case 'assumptions':
+      next.assumptions = e.assumptions
+      break
     case 'layout_fallback':
       note('layout', `Using a plain layout made without the model: ${e.reason}`)
       break

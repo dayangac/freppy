@@ -174,13 +174,13 @@ export function BuildCard({ id, live, theme, busyChat, show, fallback }: { id: s
   const winner = done ? state.candidates.find((c) => c.id === build.best) : undefined
   const legal = state.candidates.filter((c) => c.legal).length
   const text = !done ? (stopping ? 'Stopping, then checking the best layout' : at ? `${at.label}${at.id === 'search' && at.note ? `, ${at.note}` : ''}` : 'Starting')
-    : build.status === 'passed' ? <>{winner && !winner.variant ? (winner.note || 'Saved by hand') : `${state.candidates.length} layouts tried, ${legal} pass our checks`}. <span className="verdict">Board ready, circuit not proven</span></>
+    : build.status === 'passed' ? <>{winner && !winner.variant ? (winner.note || 'Saved by hand') : `${state.candidates.length} layouts tried, ${legal} pass our checks`}. <span className="verdict">{build.reasons.length ? 'Board ready, but some pins are not known' : 'Board ready, circuit not proven'}</span></>
     : build.status === 'cancelled' ? 'Cancelled, no board' : build.status === 'error' ? 'Did not finish' : 'Not ready'
   return (
     <div className="card">
       <Line mark={<StepMark state={build.status === 'queued' ? 'idle' : build.status === 'passed' ? 'stale' : build.status} />} label="Build" name={state.title ?? shortName(build.spec)} open={open} onToggle={() => setOpened(!open)} live={!done} seconds={Math.max(0, (build.finished ?? now) - build.created)} cost={totalUsage(state)}>{text}</Line>
       {build.error && <p className="problem">{build.error}</p>}
-      {build.status === 'failed' && <p className="problem">{!winner && `No layout passed our checks for ${build.config.machine}. `}{build.reasons.map((r) => (/[.!?]$/.test(r) ? r : `${r}.`)).join(' ')}</p>}
+      {(build.status === 'failed' || (build.status === 'passed' && build.reasons.length > 0)) && <p className="problem">{!winner && `No layout passed our checks for ${build.config.machine}. `}{build.reasons.map((r) => (/[.!?]$/.test(r) ? r : `${r}.`)).join(' ')}</p>}
       {open && <div className="card-body"><Steps steps={steps} /></div>}
       {done && top.some((c) => c.legal) && (
         <div className="thumbs">
