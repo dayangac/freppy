@@ -36,7 +36,7 @@ class Page:
                 f'(layer "{layer}") {self.id()})'
             )
 
-    def part(self, ref, x, y, pads, text=(0, -2, 0), yard=None):
+    def part(self, ref, x, y, pads, text=(0, -2, 0), yard=None, clearance=None):
         """`pads` is a list of (number, net, dx, dy, w, h) or with a drill at the end."""
         rows = []
         for number, net, dx, dy, w, h, *drill in pads:
@@ -57,6 +57,7 @@ class Page:
             f"(effects (font (size 1 1) (thickness 0.15))))\n"
             f'  (property "Value" "v" (at 0 0 0) (layer "F.Fab") (hide yes) {self.id()} '
             f"(effects (font (size 1 1) (thickness 0.15))))\n  (attr smd)\n  "
+            + (f"(clearance {clearance})\n  " if clearance else "")
             + "\n  ".join(rows) + ")"
         )  # fmt: skip
 
@@ -132,4 +133,19 @@ def shut_in() -> Page:
     page.track("A", *ring)
     page.part("J1", 17, 7, [("1", "A", 0, 0, 0.8, 0.8)])
     page.zone(None, "F.Cu", ((17, 7), (23, 13)), KEEP_VIAS)
+    return page
+
+
+def fine_package() -> Page:
+    """An HTSSOP-16 whose footprint asks for 0.2 mm, with a net to be led past its pads.
+
+    The class asks for less, so only the footprint keeps the track away.
+    """
+    page = Page()
+    pads = [(str(i + 1), f"P{i + 1}", -2.8625, -2.275 + 0.65 * i, 1.475, 0.4) for i in range(8)]
+    pads += [(str(16 - i), f"P{16 - i}", 2.8625, -2.275 + 0.65 * i, 1.475, 0.4) for i in range(8)]
+    pads.append(("17", "GND", 0, 0, 2.46, 2.3))
+    page.part("U1", 15, 10, pads, clearance=0.2)
+    page.part("R1", 9, 6.955, [("1", "P1", 0, 0, 0.6, 0.6)])
+    page.part("R2", 21, 7.725, [("1", "P1", 0, 0, 0.6, 0.6)])
     return page

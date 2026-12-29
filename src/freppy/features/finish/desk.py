@@ -18,30 +18,39 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel
 
 from ...engine import Conflict, NotFound
+from ...models import Candidate
+from ..edit.clean import rated
+from ..edit.desk import Desk as EditDesk
+from ..edit.save import _unfinished
+from ..edit.session import Session
 from ..source import Source
-from .board import SUFFIXES
+from .board import SUFFIXES, open_board
 from .model import Options, Report
-from .origin import fetch, own_board
+from .origin import fetch, fingerprint, limits_of, own_board
 from .run import look
 
 if TYPE_CHECKING:
     from ...engine import Engine
 
 KEEP = 20
+CHANGED = "The board file has changed since this preview; make a new one"
 _ID = re.compile(r"[0-9a-f]{16}")
 
 
 class Job(BaseModel):
-    """One preview. `copy_path` is set once the user has taken it into the workspace."""
+    """One preview. `copy_path` or `build_id` is set once the user has taken it over."""
 
     id: str
     source: Source
     options: Options
+    # What the board was when the preview began.
+    print: str = ""
     state: Literal["waiting", "running", "done", "failed", "stopped"] = "waiting"
     lines: list[str] = []
     error: str = ""
     report: Report | None = None
     copy_path: str = ""
+    build_id: str = ""
 
 
 class Desk:
@@ -59,14 +68,15 @@ class Desk:
         place = self.folder / f"look-{secrets.token_hex(8)}"
         try:
             board = await fetch(self.engine, source, place / "in")
-            digest = hashlib.sha256()
+            limits = await asyncio.to_thread(limits_of, self.engine, source)
+            digest = hashlib.sha256(b"2" + limits.model_dump_json().encode())
             for suffix in SUFFIXES:
                 if (file := board.with_suffix(suffix)).is_file():
                     digest.update(suffix.encode() + file.read_bytes())
             kept = self.folder / "looks" / f"{digest.hexdigest()[:32]}.json"
             if kept.is_file():
                 return Report.model_validate_json(kept.read_bytes())
-            found = await asyncio.to_thread(look, board, place / "work")
+            found = await asyncio.to_thread(look, board, place / "work", None, limits)
             kept.parent.mkdir(exist_ok=True)
             kept.write_text(found.model_dump_json(), encoding="utf-8")
             self._prune(kept.parent, "*.json")
@@ -77,16 +87,22 @@ class Desk:
     async def start(self, source: Source, options: Options) -> Job:
         if not (options.routes or options.vias or options.texts):
             raise ValueError("Choose at least one of routes, ground vias and texts")
-        if any(j.source == source and j.state in ("waiting", "running") for j in self.jobs.values()):
-            raise Conflict("this board is being finished already")
-        job = Job(id=secrets.token_hex(8), source=source, options=options)
+        now = await asyncio.to_thread(fingerprint, self.engine, source)
+        for old in list(self.jobs.values()):
+            if old.source == source and old.state in ("waiting", "running"):
+                if old.print == now:
+                    raise Conflict("this board is being finished already")
+                await self.stop(old.id)
+        job = Job(id=secrets.token_hex(8), source=source, options=options, print=now)
         place = self.folder / job.id
         try:
             board = await fetch(self.engine, source, place / "in")
+            limits = await asyncio.to_thread(limits_of, self.engine, source)
         except BaseException:
             shutil.rmtree(place, ignore_errors=True)
             raise
         (place / "options.json").write_text(options.model_dump_json(), encoding="utf-8")
+        (place / "limits.json").write_text(limits.model_dump_json(), encoding="utf-8")
         self.jobs[job.id] = job
         self._save(job)
         self._tasks[job.id] = asyncio.create_task(self._run(job, place, board))
@@ -173,20 +189,28 @@ class Desk:
                 self._save(job)
         return job
 
-    def latest(self, source: Source) -> list[Job]:
-        """The previews of one design that are at hand, newest first."""
+    def latest(self, source: Source) -> tuple[list[Job], Options | None]:
+        """The previews of one board as it is now, newest first.
+
+        If the newest was made of an older state of the board, its options come instead.
+        """
         found = []
         for path in self.folder.glob("[0-9a-f]" * 16):
             with contextlib.suppress(NotFound, ValueError, OSError):
                 began = (path / "options.json").stat().st_mtime_ns
                 found.append((began, self.get(path.name)))
         found.sort(key=lambda row: row[0], reverse=True)
-        return [j for _, j in found if j.source == source and j.state in ("waiting", "running", "done")]
+        jobs = [j for _, j in found if j.source == source and j.state in ("waiting", "running", "done")]
+        now = fingerprint(self.engine, source)
+        old = jobs[0].options if jobs and jobs[0].print != now else None
+        return [j for j in jobs if j.print == now], old
 
     def _files(self, job_id: str) -> tuple[Job, str, dict[str, bytes]]:
         job = self.get(job_id)
         if job.report is None:
             raise Conflict("this preview is not ready")
+        if job.print != fingerprint(self.engine, job.source):
+            raise Conflict(CHANGED)
         board = Path(job.report.file).resolve()
         if not board.is_relative_to((self.folder / job.id).resolve()) or not board.is_file():
             raise NotFound("the files of this preview are gone; make it again")
@@ -221,6 +245,40 @@ class Desk:
         job.copy_path = (target / f"{stem}.kicad_pcb").relative_to(root).as_posix()
         self._save(job)
         return job
+
+    async def adopt(self, job_id: str) -> Job:
+        """Store the finished board of a build as a new version of it. KiCad judges it there."""
+        job = self.get(job_id)
+        if job.build_id:
+            return job
+        if job.source.build_id is None:
+            raise Conflict("only a board that freppy built can get a new version")
+        made = await asyncio.to_thread(self._candidate, job)
+        job.build_id = self.engine.builds.adopt(job.source.build_id, made).id
+        self._save(job)
+        return job
+
+    def _candidate(self, job: Job) -> Candidate:
+        report = self._files(job.id)[0].report
+        builds, source = self.engine.builds, job.source
+        if report.left:
+            raise Conflict(f"{len(report.left)} connections are still open")
+        design = builds.design(source.build_id, source.candidate_id)
+        now = open_board(Path(report.file)).board
+        copper = {"tracks": now.tracks, "vias": now.vias, "zones": now.zones}
+        design = design.model_copy(
+            update={"board": design.board.model_copy(update=copper), "source": ""}
+        )
+        # The same judge as for a board that was edited by hand: KiCad knows no currents.
+        session = Session(design, EditDesk(self.engine)._context(source, design))
+        if not session.verdict.finished:
+            raise Conflict(_unfinished(session))
+        points, metrics = rated(session.state(), session.ctx)
+        return Candidate(
+            id="finished", parent=source.candidate_id, design=design, legal=True, step="done",
+            score=points, metrics=metrics, findings=session.verdict.findings,
+            note="finished by freppy finish",
+        )  # fmt: skip
 
 
 def write_new(home: Path, name: str, files: dict[str, bytes]) -> Path:

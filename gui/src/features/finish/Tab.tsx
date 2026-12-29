@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { selectNet, selectPart, clearSelection } from '../../lib/selection'
 import { useLoad } from '../../lib/use-load'
 import { Check, Download, Empty, Failed, Loading, Notice, NumberField, Toolbar } from '../../ui/kit'
 import { featureJson, featureUrl } from '../api'
 import type { TabProps } from '../registry'
 import { FinishView } from './FinishView'
-import { byNet, count, groups, linkName, pick, results, running, sameOptions, START, toggleNet, verdict, type NetRow, type Row } from './lib'
+import { byNet, CHANGED, count, groups, linkName, pick, results, running, sameOptions, START, toggleNet, verdict, type NetRow, type Row } from './lib'
 import type { Job, Look, Options } from './types'
 import './finish.css'
 
@@ -29,14 +29,7 @@ function Finish({ source, design }: TabProps) {
   const [chosen, setChosen] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    const jobs = look.data?.jobs
-    if (!jobs) return
-    setMade(jobs)
-    setBack(0)
-    if (jobs[0]) setOptions({ ...START, ...jobs[0].options })
-  }, [look.data])
+  const seen = useRef<Look | null>(null)
 
   const put = useCallback((j: Job) => setMade((all) => (all.some((x) => x.id === j.id) ? all.map((x) => (x.id === j.id ? j : x)) : [j, ...all])), [])
   const job = made[back] ?? null
@@ -64,15 +57,29 @@ function Finish({ source, design }: TabProps) {
   const act = async (what: () => Promise<Job>) => {
     setError(null)
     setBusy(true)
-    try { put(await what()) } catch (e) { setError(said(e)) } finally { setBusy(false) }
+    try { put(await what()) } catch (e) {
+      if (said(e).includes(CHANGED)) look.retry()
+      else setError(said(e))
+    } finally { setBusy(false) }
   }
-  const start = () => act(async () => {
-    const j = await featureJson<Job>(featureUrl('finish'), { source: body, options })
+  const start = (wanted = options) => act(async () => {
+    const j = await featureJson<Job>(featureUrl('finish'), { source: body, options: wanted })
     // What was undone is dropped, as in any editor.
     setMade((all) => all.slice(back))
     setBack(0)
     setChosen(null)
     return j
+  })
+
+  useEffect(() => {
+    const now = look.data
+    if (!now || seen.current === now) return
+    seen.current = now
+    setMade(now.jobs)
+    setBack(0)
+    const last = now.changed ?? now.jobs[0]?.options
+    if (last) setOptions({ ...START, ...last })
+    if (now.changed) void start({ ...START, ...now.changed })
   })
 
   const report = job?.state === 'done' ? job.report : null
@@ -114,6 +121,7 @@ function Finish({ source, design }: TabProps) {
         <Check label="Texts" checked={options.texts} disabled={!!live} onChange={(texts) => set({ texts })} />
         {options.vias && <NumberField label="Via every" unit="mm" value={options.spacing} min={1} max={50} disabled={!!live} onChange={(spacing) => set({ spacing })} />}
         {options.vias && <Check label="Under parts" checked={options.under_parts} disabled={!!live} onChange={(under_parts) => set({ under_parts })} />}
+        {look.data.side && <Check label="Use both sides" checked={options.both_sides} disabled={!!live} onChange={(both_sides) => set({ both_sides })} />}
       </Toolbar>
       <div className="finish-body">
         <div className="finish-board">
@@ -122,6 +130,7 @@ function Finish({ source, design }: TabProps) {
         </div>
         <div className="scroll finish-list">
           {error && <Notice kind="fault">{error}</Notice>}
+          {look.data.changed && <Notice kind="info">{CHANGED}. A new one is made of the board as it is now.</Notice>}
           {live && <p role="status" className="finish-now">{live.lines.at(-1) ?? 'Waiting for its turn'}</p>}
           {job?.state === 'failed' && <Notice kind="fault" title="This did not work.">{job.error}</Notice>}
           {report && job && state && (
@@ -130,10 +139,14 @@ function Finish({ source, design }: TabProps) {
               <Notice kind={state.good ? 'info' : 'warning'}>{state.text}</Notice>
               <p className="dim">{report.proof.same} items unchanged, {report.seconds} s</p>
               <div className="finish-acts">
-                <button type="button" disabled={busy || !!job.copy_path || !!live} onClick={() => void act(() => featureJson<Job>(featureUrl('finish', `/${job.id}/copy`), {}))}>Write a copy</button>
+                {source.kind === 'build'
+                  ? <button type="button" disabled={busy || !!job.build_id || !!live || report.left.length > 0} onClick={() => void act(() => featureJson<Job>(featureUrl('finish', `/${job.id}/version`), {}))}>Save as version</button>
+                  : <button type="button" disabled={busy || !!job.copy_path || !!live} onClick={() => void act(() => featureJson<Job>(featureUrl('finish', `/${job.id}/copy`), {}))}>Write a copy</button>}
                 <Download key={job.id} url={featureUrl('finish', `/${job.id}/files.zip`)} name="finished.zip">Download</Download>
                 <button type="button" disabled={!!live} onClick={() => { setBack((n) => n + 1); clear() }}>Undo</button>
               </div>
+              {job.build_id && <p role="status">Saved. <a href={`#/build/${encodeURIComponent(job.build_id)}`}>Open the new version</a></p>}
+              {source.kind === 'build' && report.texts.some((t) => t.after) && <p className="dim">Moved texts are only in the download.</p>}
               {job.copy_path && <p role="status">Written to <code>{job.copy_path}</code></p>}
             </section>
           )}

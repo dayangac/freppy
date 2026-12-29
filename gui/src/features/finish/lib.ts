@@ -1,6 +1,7 @@
 import type { Box, Fault, Job, Moved, Open, Options, Pin, Report, Shut } from './types'
 
-export const START: Options = { routes: true, vias: true, texts: true, nets: null, spacing: 5, under_parts: false }
+export const START: Options = { routes: true, vias: true, texts: true, nets: null, spacing: 5, under_parts: false, both_sides: false }
+export const CHANGED = 'The board file has changed since this preview'
 
 export const pinName = (p: Pin) => (p.ref ? `${p.ref}.${p.pin}` : 'loose track')
 export const linkName = (o: Open) => `${pinName(o.a)} to ${pinName(o.b)}`
@@ -54,9 +55,12 @@ export function groups(r: Report): Group[] {
   ].filter((g) => g.rows.length)
 }
 
+// What routing itself cut open is listed too, but it was not open before.
+const closed = (r: Report) => r.open.length - r.left.filter((s) => r.open.some((o) => o.net === s.link.net)).length
+
 export function results(r: Report): string[] {
   const out: string[] = []
-  if (r.steps.includes('routes')) out.push(r.open.length ? `${r.open.length - r.left.length} of ${count(r.open.length, 'connection')} routed` : 'Nothing was open')
+  if (r.steps.includes('routes')) out.push(r.open.length ? `${closed(r)} of ${count(r.open.length, 'connection')} routed` : 'Nothing was open')
   if (r.steps.includes('vias')) out.push(count(r.ground_vias.length, 'ground via'))
   if (r.steps.includes('texts')) out.push(`${count(r.texts.filter((t) => t.after).length, 'text')} moved`)
   return out
@@ -73,7 +77,7 @@ export function verdict(r: Report): { good: boolean; text: string } {
 }
 
 export const sameOptions = (a: Options, b: Options) =>
-  a.routes === b.routes && a.vias === b.vias && a.texts === b.texts && a.spacing === b.spacing && a.under_parts === b.under_parts && JSON.stringify(a.nets) === JSON.stringify(b.nets)
+  a.routes === b.routes && a.vias === b.vias && a.texts === b.texts && a.spacing === b.spacing && a.under_parts === b.under_parts && a.both_sides === b.both_sides && JSON.stringify(a.nets) === JSON.stringify(b.nets)
 
 const area = (b: Box) => (b[2] - b[0]) * (b[3] - b[1])
 export const pick = (rows: Row[], x: number, y: number, slop: number): Row | null =>

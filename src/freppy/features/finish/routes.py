@@ -20,19 +20,17 @@ from ...machine.shapes import (
     copper_layers,
     drawings,
     fills,
-    groups,
     outline_edges,
     segment_distance,
     ties,
 )
-from ...models import Design, Machine, Node, Track, Via, Zone
+from ...models import Board, Design, Machine, Track, Via, Zone
 from ...route import route
 from ...route.field import shape_distance
-from ...route.verify import unrouted
+from .joined import Link, joined, open_links
 from .probe import SAG, Probe, Way, closest, merged
 from .rules import BoardRules, NetRule
 
-Link = tuple[str, Node, Node]
 SECONDS = 180
 _ROUND = 16
 
@@ -48,10 +46,6 @@ class Routed:
     narrow: list[str] = field(default_factory=list)
     seconds: float = 0
     late: bool = False
-
-
-def open_links(design: Design, nets: Collection[str] | None = None) -> list[Link]:
-    return [link for link in unrouted(design) if nets is None or link[0] in nets]
 
 
 @dataclass
@@ -84,7 +78,7 @@ def net_pieces(design: Design, nets: Collection[str] | None = None) -> dict[str,
     tied, found = ties(design), {}
     for net, shapes in sorted(own.items()):
         by_group: dict[int, list[Shape]] = defaultdict(list)
-        for s, g in zip(shapes, groups(shapes, tied), strict=True):
+        for s, g in zip(shapes, joined(shapes, tied), strict=True):
             by_group[g].append(s)
         found[net] = [
             p for p in by_group.values() if any(s.kind in ("pad", "track", "via") for s in p)
@@ -183,7 +177,7 @@ def crowded(
     if not fresh:
         return set()
     most = max(max(rules.of(n).clearance for n in {s.net for s in shapes}),
-               rules.hole_to_hole, rules.hole_gap)  # fmt: skip
+               rules.hole_to_hole, rules.hole_gap, *rules.own_gaps.values())  # fmt: skip
     boxes, mine = (np.array([s.box for s in x]) for x in (shapes, fresh))
     near = np.zeros(len(shapes), bool)
     for x0, y0, x1, y1 in mine:
@@ -202,7 +196,7 @@ def crowded(
         if any(bored):
             hole = a if bored[0] else b
             return max(rules.hole_gap, 0 if hole.net else rules.gap(a.net, b.net))
-        return rules.gap(a.net, b.net)
+        return max(rules.around(a, b.net), rules.around(b, a.net))
 
     pairs = close_pairs(shapes, most - 1e-4, lambda a, b: new(a) or new(b))
     bad = {
@@ -225,6 +219,30 @@ def crowded(
         if over or s.kind == "via" and in_no_via(rules, s):
             bad.add(s.net)
     return bad
+
+
+def _told(design: Design, rules: BoardRules, gap: float, nets: Collection[str]) -> Design:
+    """The board as the router has to see it."""
+    board = design.board
+    seen = {"zones": [*board.zones, *_fences(design, rules, gap, nets)]}
+    if rules.side:
+        shut = set(copper_layers(board)) - {rules.side}
+        seen["layers"] = [n for n in board.layers if n not in shut]
+    return design.model_copy(update={"board": board.model_copy(update=seen)})
+
+
+def _with_new(design: Design, made: Board) -> Design:
+    """Only the new copper is taken over, so nothing the router did can touch the rest."""
+    board, through = design.board, copper_layers(design.board)
+    new = {
+        "tracks": [*board.tracks, *made.tracks[len(board.tracks) :]],
+        # The patch writer compares vias by every layer they pass.
+        "vias": [
+            *board.vias,
+            *(v.model_copy(update={"layers": through}) for v in made.vias[len(board.vias) :]),
+        ],
+    }
+    return design.model_copy(update={"board": board.model_copy(update=new)})
 
 
 def _without(design: Design, nets: Collection[str], tracks: int, vias: int) -> Design:
@@ -275,32 +293,87 @@ class _Job:
             self.late = True
             return design
         board = design.board
-        fences = _fences(design, self.rules, machine.min_gap, widths)
-        fenced = design.model_copy(
-            update={"board": board.model_copy(update={"zones": [*board.zones, *fences]})}
-        )
         done = route(
-            fenced, machine, seed=self.seed, timeout=min(left, 90), nets=set(widths), widths=widths
+            _told(design, self.rules, machine.min_gap, widths), machine, seed=self.seed, timeout=min(left, 90), nets=set(widths), widths=widths,
+            own_gaps=self.rules.own_gaps,
         )
         self.late = self.late or any(f.rule == "route.timeout" for f in done.findings)
         self.narrow |= {
             f.locations[0].net for f in done.findings if f.rule == "route.narrow" and f.locations
         }
-        made, through = done.design.board, copper_layers(board)
-        # Only the new copper is taken over, so nothing the router did can touch the rest.
-        new = {
-            "tracks": [*board.tracks, *made.tracks[len(board.tracks) :]],
-            # The patch writer compares vias by every layer they pass.
-            "vias": [
-                *board.vias,
-                *(v.model_copy(update={"layers": through}) for v in made.vias[len(board.vias) :]),
-            ],
-        }
-        design = design.model_copy(update={"board": board.model_copy(update=new)})
+        design = _with_new(design, done.design.board)
         old = len(board.tracks), len(board.vias)
         while bad := crowded(design, self.rules, *old):
             design = _without(design, bad, *old)
         return design
+
+
+def _strong_pieces(design: Design, rules: BoardRules, net: str) -> list[tuple[bool, list[Shape]]]:
+    """The pieces of a net, each with whether a pin with the known current is on it."""
+    pins = set(rules.strong[net].pins)
+    return [
+        (any(s.kind == "pad" and (s.ref, s.pin) in pins for s in piece), piece)
+        for piece in net_pieces(design, [net]).get(net, [])
+    ]
+
+
+def lacks_strong(design: Design, rules: BoardRules, net: str) -> bool:
+    """Whether pins that carry the known current of this net are still apart."""
+    return net in rules.strong and sum(s for s, _ in _strong_pieces(design, rules, net)) > 1
+
+
+def _lay_strong(design: Design, job: _Job, nets: Collection[str]) -> tuple[Design, set[str]]:
+    """Join the pins that carry a known current. Also names the nets that have no room for it."""
+    failed = set()
+    rules = job.rules
+    for net in sorted(nets & rules.strong.keys(), key=lambda n: (-rules.strong[n].width, n)):
+        pieces = _strong_pieces(design, rules, net)
+        if sum(strong for strong, _ in pieces) < 2:
+            continue
+        # Pieces that carry next to nothing get names of their own; thin tracks reach them later.
+        alias = {
+            (s.kind, s.index): f"{net}~{k}"
+            for k, (strong, piece) in enumerate(pieces) if not strong for s in piece
+        }  # fmt: skip
+        board = design.board
+        named = {
+            f"{kind}s": [
+                x.model_copy(update={"net": alias[kind, i]}) if (kind, i) in alias else x
+                for i, x in enumerate(items)
+            ]
+            for kind, items in (("pad", board.pads), ("track", board.tracks), ("via", board.vias))
+        }
+        apart = design.model_copy(update={"board": board.model_copy(update=named)})
+        rule, width = rules.of(net), rules.strong[net].width
+        machine = rules.machine(rule.clearance, rule.width, rule.via, rule.drill)
+        old = len(board.tracks), len(board.vias)
+        done = route(
+            _told(apart, rules, machine.min_gap, [net]), machine, seed=job.seed, nets={net},
+            widths={net: width}, timeout=max(1, min(job.until - time.monotonic(), 90)),
+            own_gaps=rules.own_gaps,
+        )  # fmt: skip
+        trial = _with_new(design, done.design.board)
+        if (
+            any(f.rule == "route.narrow" for f in done.findings)
+            or lacks_strong(trial, rules, net)
+            or crowded(trial, rules, *old)
+        ):
+            failed.add(net)
+        else:
+            design = _needed(trial, net, old)
+    return design, failed
+
+
+def _needed(design: Design, net: str, old: tuple[int, int]) -> Design:
+    """Without the new tracks that join nothing, such as a neck at a pad that needed none."""
+    count = len(net_pieces(design, [net])[net])
+    fresh = design.board.tracks[old[0] :]
+    for t in sorted(fresh, key=lambda t: t.width):
+        tracks = [x for x in design.board.tracks if x is not t]
+        less = design.model_copy(update={"board": design.board.model_copy(update={"tracks": tracks})})
+        if len(net_pieces(less, [net])[net]) <= count:
+            design = less
+    return design
 
 
 def _score(design: Design, nets: Collection[str], old: tuple[int, int]) -> tuple[int, float]:
@@ -470,6 +543,11 @@ def route_rest(
     if not wanted | astray:
         return Routed(design)
     job = _Job(design, rules, seed, seconds, thinnest)
+    first, asked = job.old, wanted
+    design, failed = _lay_strong(design, job, wanted | astray)
+    # Wide copper counts as there from the start, so nothing lays it again and thinner.
+    job.old = len(design.board.tracks), len(design.board.vias)
+    wanted, astray = wanted - failed, astray - failed
 
     def still(at: Design) -> set[str]:
         return {net for net, *_ in open_links(at, wanted)}
@@ -496,9 +574,9 @@ def route_rest(
     result = _gather(result, job, wanted | astray)
     return Routed(
         design=result,
-        tracks=result.board.tracks[job.old[0] :],
-        vias=result.board.vias[job.old[1] :],
-        left=open_links(result, wanted),
+        tracks=result.board.tracks[first[0] :],
+        vias=result.board.vias[first[1] :],
+        left=open_links(result, asked),
         narrow=sorted(job.narrow),
         seconds=round(time.monotonic() - began, 2),
         late=job.late,

@@ -22,6 +22,8 @@ class Options(Model):
     spacing: float = Field(5.0, ge=1, le=50)
     under_parts: bool = False
     through_planes: bool = False
+    # Also put copper on a side that has none yet.
+    both_sides: bool = False
     thinnest: float | None = Field(None, gt=0, le=10)
     seconds: float = Field(180, ge=5, le=1800)
 
@@ -101,6 +103,25 @@ class Proof(Model):
     refilled: int = 0
 
 
+class Strong(Model):
+    """The track that a net needs between these pins, because the plan says what current flows."""
+
+    width: float
+    amps: float
+    pins: list[tuple[str, str]]
+
+
+class Limits(Model):
+    """What the maker of a built board asks for beyond the rules in its file."""
+
+    # None: the copper that is on the board says it.
+    one_sided: bool | None = None
+    # Tracks have to join every pin, also where a poured area already does.
+    by_tracks: bool = False
+    strong: dict[str, Strong] = {}
+    copper_um: float = 35
+
+
 class Report(Model):
     name: str
     steps: list[Literal["routes", "vias", "texts"]] = []
@@ -117,6 +138,14 @@ class Report(Model):
     length_after: float = 0
     judged: Judged = Judged()
     proof: Proof = Proof()
+    # The only side with copper, if the user may choose to use both.
+    side: str = ""
     notes: list[str] = []
     seconds: float = 0
     file: str = ""
+
+    @property
+    def closed(self) -> int:
+        """Of the connections that were open. `left` also has those that routing cut open."""
+        nets = {o.net for o in self.open}
+        return len(self.open) - sum(s.link.net in nets for s in self.left)

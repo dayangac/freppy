@@ -25,6 +25,9 @@ def add(app: typer.Typer) -> None:
         under_parts: Annotated[
             bool, typer.Option("--under-parts", help="Allow ground vias under parts.")
         ] = False,
+        both_sides: Annotated[
+            bool, typer.Option("--both-sides", help="Also use a side that has no copper yet.")
+        ] = False,
         thinnest: Annotated[
             float | None, typer.Option(help="Thinnest track in mm, if wider than the board's rule.")
         ] = None,
@@ -54,7 +57,7 @@ def add(app: typer.Typer) -> None:
             options = Options(
                 routes=routes or every, vias=vias or every, texts=texts or every, nets=net or None,
                 ground=ground, spacing=spacing, under_parts=under_parts, thinnest=thinnest,
-                seconds=seconds,
+                seconds=seconds, both_sides=both_sides,
             )  # fmt: skip
             if not look and out.exists() and (not out.is_dir() or any(out.iterdir())):
                 raise ValueError(f"{out} is not empty; name a new folder with --out")

@@ -1,6 +1,6 @@
 import type { Track, Via } from '../../api/types'
 
-export interface Options { routes: boolean; vias: boolean; texts: boolean; nets: string[] | null; spacing: number; under_parts: boolean }
+export interface Options { routes: boolean; vias: boolean; texts: boolean; nets: string[] | null; spacing: number; under_parts: boolean; both_sides: boolean }
 export interface Pin { ref: string; pin: string; x: number; y: number }
 export interface Open { net: string; a: Pin; b: Pin }
 export interface WayOut { kind: string; text: string; tried: boolean }
@@ -25,6 +25,7 @@ export interface Report {
   notes: string[]
   seconds: number
 }
-export interface Job { id: string; state: 'waiting' | 'running' | 'done' | 'failed' | 'stopped'; options: Options; lines: string[]; error: string; report: Report | null; copy_path: string }
-export interface Look { open: Open[]; notes: string[]; jobs: Job[] }
+export interface Job { id: string; state: 'waiting' | 'running' | 'done' | 'failed' | 'stopped'; options: Options; lines: string[]; error: string; report: Report | null; copy_path: string; build_id: string }
+// `changed` holds the options of a preview that the board has outlived.
+export interface Look { open: Open[]; notes: string[]; side: string; changed: Partial<Options> | null; jobs: Job[] }
 export type Box = [number, number, number, number]

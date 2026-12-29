@@ -21,7 +21,7 @@ def summary(r: Report) -> list[str]:
     """What was done, what was not, and what KiCad says about it."""
     lines = []
     if "routes" in r.steps:
-        lines.append(f"routes      {len(r.open) - len(r.left)} of {len(r.open)} open connections closed, "
+        lines.append(f"routes      {r.closed} of {len(r.open)} open connections closed, "
                      f"{len(r.tracks)} tracks and {len(r.track_vias)} vias added")  # fmt: skip
     if "vias" in r.steps:
         lines.append(f"ground vias {len(r.ground_vias)} added" + (f" on {r.ground}" if r.ground else ""))

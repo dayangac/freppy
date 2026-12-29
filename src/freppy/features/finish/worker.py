@@ -6,7 +6,7 @@ import sys
 import threading
 from pathlib import Path
 
-from .model import Options
+from .model import Limits, Options
 from .run import finish
 
 
@@ -19,8 +19,10 @@ def _end_with_parent() -> None:
 def main(folder: Path, source: Path) -> int:
     threading.Thread(target=_end_with_parent, daemon=True).start()
     options = Options.model_validate_json((folder / "options.json").read_bytes())
+    limits = Limits.model_validate_json((folder / "limits.json").read_bytes())
+    say = lambda text: print(text, flush=True)
     try:
-        report = finish(source, folder / "work", options, lambda text: print(text, flush=True))
+        report = finish(source, folder / "work", options, say, limits)
     except Exception as exc:  # noqa: BLE001
         (folder / "error.txt").write_text(f"{exc}" or type(exc).__name__, encoding="utf-8")
         return 1

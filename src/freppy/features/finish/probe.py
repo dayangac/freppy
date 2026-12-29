@@ -16,7 +16,6 @@ from ...machine.shapes import (
     copper_layers,
     drawings,
     fills,
-    groups,
     keepouts,
     outline_edges,
     ties,
@@ -24,6 +23,7 @@ from ...machine.shapes import (
 from ...models import Design, Track, Via
 from ...route.field import Grid, cells_inside, edge_field, shape_distance
 from ...route.search import INF, Budget, OutOfWork, find_path, moves
+from .joined import joined
 from .rules import BoardRules
 
 STEP = 0.05
@@ -68,7 +68,7 @@ def _ends(design: Design, solid: list[Shape], link) -> tuple[list[list[Shape]], 
     """All copper joined to either pad of a link, and the two pads."""
     net, *ends = link
     own = [s for s in solid + fills(design.board) if s.net == net]
-    group = groups(own, ties(design))
+    group = joined(own, ties(design))
     sides, near = [], []
     for end in ends:
         at = next(i for i, s in enumerate(own) if s.kind == "pad" and (s.ref, s.pin) == (end.ref, end.pin))
@@ -96,6 +96,9 @@ class Probe:
         inner = [n for n in self.stack if n not in self.layers and n in used]
         self.sets = [self.layers, *([n] for n in inner)]
         self.sets += [[o, n] for n in inner for o in self.layers]
+        if rules.side:
+            self.layers = [rules.side]
+            self.sets = [self.layers]
         solid = board_shapes(design) + drawings(design)
         solid = [
             s for s in solid
@@ -131,7 +134,7 @@ class Probe:
             return 0.0
         if s.kind == "hole":
             return max(self.rules.hole_gap, self.rules.gap(self.net, None))
-        return self.rules.gap(self.net, s.net)
+        return self.rules.around(s, self.net)
 
     def _measure(self, edges: np.ndarray) -> None:
         """Per layer the room left at each point, as the half width that copper there may have."""

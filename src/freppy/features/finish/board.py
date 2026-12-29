@@ -12,6 +12,7 @@ from pathlib import Path
 from ...export import ExportError, patch_kicad_pcb, refill_zones
 from ...ingest import load, run_kicad_cli
 from ...models import Board, Design
+from ..order.board import _with_links
 from .keep import Kept, compare, new_items
 
 MAX_BOARD = 200_000_000
@@ -119,7 +120,7 @@ def open_board(board: Path) -> Design:
     design = load(board)
     if design.board is None:
         raise ValueError(f"{board.name} holds no board")
-    return design
+    return _with_links(design)
 
 
 def put(before: Design, after: Board, folder: Path) -> tuple[Path, Kept]:

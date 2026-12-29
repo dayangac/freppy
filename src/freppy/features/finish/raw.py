@@ -5,6 +5,7 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
+from ...author.gaps import read_gaps
 from ...export.sexpr import node, nodes
 from ...export.spans import Span, parse_spans
 from ...ingest.geometry import arc, circle, join_paths, place, rotate
@@ -91,6 +92,7 @@ class Raw:
     no_vias: list[tuple[frozenset[str], list[Point]]] = field(default_factory=list)
     homes: dict[str, tuple[Point, float]] = field(default_factory=dict)
     fields: dict[str, str] = field(default_factory=dict)
+    own_gaps: dict[tuple[str, str], float] = field(default_factory=dict)
 
 
 def _floats(item: list | None, count: int) -> list[float]:
@@ -145,8 +147,9 @@ def _drawn(owner: list, prefix: str) -> Iterator[tuple[list, str]]:
 
 
 class _Reader:
-    def __init__(self, root: Span) -> None:
-        self.root, self.raw = root, Raw()
+    def __init__(self, text: str) -> None:
+        self.text, self.raw = text, Raw()
+        self.root = root = parse_spans(text)
         self.copper = [
             str(x[1]) for x in node(root, "layers") or []
             if isinstance(x, list) and len(x) > 1 and str(x[1]).endswith(".Cu")
@@ -179,6 +182,9 @@ class _Reader:
     def _footprint(self, item: Span, ref: str) -> None:
         x, y, angle = _floats(node(item, "at"), 3)
         self.raw.homes[ref] = (x, y), angle
+        body = self.text[item.start : item.end]
+        if "(clearance " in body:
+            self.raw.own_gaps |= {(ref, pin): gap for pin, gap in read_gaps(body).items()}
         self._owner(item, "fp", ref, (x, y), angle)
         locked = _yes(item, "locked")
         for field_ in nodes(item, "property"):
@@ -258,4 +264,4 @@ class _Reader:
 
 
 def read_raw(text: str) -> Raw:
-    return _Reader(parse_spans(text)).read()
+    return _Reader(text).read()

@@ -5,9 +5,9 @@ import re
 from pathlib import Path
 
 import pytest
-from finish_boards import half_done, needs_kicad, shut_in
+from finish_boards import KEEP_VIAS, Page, fine_package, half_done, needs_kicad, shut_in
 
-from freppy.features.finish.board import drc, open_board
+from freppy.features.finish.board import drc, open_board, put
 from freppy.features.finish.keep import Changed, compare, new_items
 from freppy.features.finish.model import Options
 from freppy.features.finish.raw import read_raw
@@ -17,6 +17,9 @@ from freppy.features.finish.run import finish, look
 from freppy.features.finish.texts import tidy
 from freppy.features.finish.vias import stitch
 from freppy.features.finish.why import explain_all
+from freppy.models import Track, Via
+
+FINE = [{"name": "Fine", "clearance": 0.15, "track_width": 0.2, "via_diameter": 0.6, "via_drill": 0.3}]
 
 
 def far(track, x, y):
@@ -102,11 +105,79 @@ def test_a_class_with_a_large_clearance_keeps_its_distance(tmp_path):
     assert not crowded(done.design, rules, len(design.board.tracks), len(design.board.vias))
 
 
+@pytest.mark.parametrize(
+    ("vias", "bad"),
+    [
+        ([(12, 12)], set()),
+        ([(12, 12), (12.45, 12)], {"B"}),  # holes 0.15 mm apart, one net
+        ([(0.5, 10)], {"B"}),  # too near to the edge
+        ([(26, 10)], {"B"}),  # in an area without vias
+    ],
+)
+def test_new_copper_is_held_against_every_rule(tmp_path, vias, bad):
+    page = half_done()
+    page.zone(None, "F.Cu", ((24, 8), (28, 12)), KEEP_VIAS)
+    board = page.save(tmp_path)
+    design = open_board(board)
+    old = len(design.board.tracks), len(design.board.vias)
+    new = [Via(net="B", x=x, y=y, size=0.6, drill=0.3, layers=["F.Cu", "B.Cu"]) for x, y in vias]
+    trial = design.model_copy(update={"board": design.board.model_copy(update={"vias": new})})
+    assert crowded(trial, read_rules(board), *old) == bad
+
+
+def test_the_room_that_a_footprint_asks_for_is_kept(tmp_path):
+    board = fine_package().save(tmp_path, classes=FINE, patterns=[("Fine", "P*")])
+    design, rules = open_board(board), read_rules(board)
+    assert rules.of("P1").clearance == 0.15
+    assert rules.own_gaps["U1", "16"] == 0.2
+    pads = {p.number: p for p in design.board.pads if p.ref == "U1"}
+    # Beside pin 16, 0.17 mm away: enough for the class, not for the footprint.
+    y = pads["16"].y - pads["16"].height / 2 - 0.17 - 0.1
+    near = Track(net="P1", x1=16.5, y1=y, x2=20, y2=y, width=0.2, layer="F.Cu")
+    trial = design.model_copy(update={"board": design.board.model_copy(update={"tracks": [near]})})
+    assert crowded(trial, rules, 0, 0) == {"P1"}
+
+
+@needs_kicad
+def test_an_open_net_of_a_fine_package_is_routed_with_its_room(tmp_path):
+    board = fine_package().save(tmp_path / "in", classes=FINE, patterns=[("Fine", "P*")])
+    design, rules = open_board(board), read_rules(board)
+    routed = route_rest(design, rules, ["P1"], seconds=20)
+    assert routed.left == []
+    path, _ = put(design, routed.design.board, tmp_path / "out")
+    assert [v.text for v in drc(board).new_in(drc(path)) if v.severity == "error"] == []
+
+
 def test_a_loose_piece_counts_as_open(tmp_path):
     page = half_done()
     page.track("B", (12, 12), (14, 12))
     design = open_board(page.save(tmp_path))
     assert [x.net for x in loose_pieces(design, ["B"])] == ["B"]
+
+
+@needs_kicad
+@pytest.mark.parametrize(("start", "count"), [((7, 9.24), 0), ((7, 9.25), 1)])
+def test_copper_that_only_touches_is_open_as_in_kicad(tmp_path, start, count):
+    page = half_done()
+    page.track("B", start, (12, 14), (19, 14))
+    board = page.save(tmp_path)
+    assert len(open_links(open_board(board), ["B"])) == count
+    assert sum("[B]" in str(v.items) for v in drc(board).open) == count
+
+
+@needs_kicad
+def test_an_area_that_the_routing_cuts_in_two_is_joined_again(tmp_path):
+    page = Page()
+    page.part("R1", 15, 1.5, [("1", "A", 0, 0, 0.8, 0.8)])
+    page.part("R2", 15, 18.5, [("1", "A", 0, 0, 0.8, 0.8)])
+    page.part("R3", 5, 10, [("1", "GND", 0, 0, 0.9, 0.9)])
+    page.part("R4", 25, 10, [("1", "GND", 0, 0, 0.9, 0.9)])
+    page.zone("GND", "F.Cu", ((1, 1), (29, 19)))
+    board = page.save(tmp_path / "in")
+    report = finish(board, tmp_path / "work", Options(vias=False, texts=False, seconds=30))
+    assert [o.net for o in report.open] == ["A"]
+    assert report.judged.open_after == len(report.left) == 0
+    assert {t.net for t in report.tracks} == {"A", "GND"}
 
 
 def test_a_shut_in_pad_is_explained_with_a_way_out(tmp_path):
@@ -119,6 +190,26 @@ def test_a_shut_in_pad_is_explained_with_a_way_out(tmp_path):
     assert why.link.net == "B"
     assert "A" in why.nets
     assert why.ways
+
+
+def front_only() -> Page:
+    """All copper is on the front, and a track of A lies between the two pads of B."""
+    page = Page()
+    page.part("R1", 5, 10, [("1", "B", 0, 0, 0.9, 0.9)])
+    page.part("R2", 25, 10, [("1", "B", 0, 0, 0.9, 0.9)])
+    page.track("A", (15, 0.6), (15, 19.4))
+    page.part("J1", 15, 5, [("1", "A", 0, 0, 0.8, 0.8)])
+    return page
+
+
+@needs_kicad
+def test_a_board_with_copper_on_one_side_gets_none_on_the_other(tmp_path):
+    board = front_only().save(tmp_path / "in")
+    report = finish(board, tmp_path / "one", Options(vias=False, texts=False))
+    assert (len(report.left), report.tracks, report.track_vias) == (1, [], [])
+    assert report.side == "F.Cu" and any("F.Cu" in n for n in report.notes)
+    both = finish(board, tmp_path / "both", Options(vias=False, texts=False, both_sides=True))
+    assert both.left == [] and both.track_vias
 
 
 # Ground vias

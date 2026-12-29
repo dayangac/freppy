@@ -47,5 +47,6 @@ describe('a preview', () => {
   it('is out of date once a switch changes', () => {
     expect(sameOptions(START, { ...START })).toBe(true)
     expect(sameOptions(START, { ...START, nets: ['A'] })).toBe(false)
+    expect(sameOptions(START, { ...START, both_sides: true })).toBe(false)
   })
 })

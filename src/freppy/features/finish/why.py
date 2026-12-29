@@ -7,7 +7,7 @@ from ...machine.shapes import Shape
 from ...models import Design
 from .model import Open, Pin, Shut, WayOut
 from .probe import Probe
-from .routes import Link, Loose, open_links, route_rest, usual_width
+from .routes import Link, Loose, lacks_strong, open_links, route_rest, usual_width
 from .rules import BoardRules
 
 # Crossing foreign copper costs this many times a free step, so a detour wins where there is one.
@@ -56,6 +56,8 @@ def _list(names: Collection[str]) -> str:
 def explain(design: Design, rules: BoardRules, link: Link, until: float) -> Shut:
     """What stands in the way of one connection, and the cheapest changes that would open it."""
     net = link[0]
+    if lacks_strong(design, rules, net):
+        return _no_room_for_current(design, rules, link)
     rule = rules.of(net)
     width = usual_width(design, net, rule)
     shut = Shut(link=as_open(design, link), obstacle="")
@@ -79,6 +81,16 @@ def explain(design: Design, rules: BoardRules, link: Link, until: float) -> Shut
         shut.x, shut.y = way.at
     shut.ways = _ways(design, rules, link, probe, blockers, width, until)
     return shut
+
+
+def _no_room_for_current(design: Design, rules: BoardRules, link: Link) -> Shut:
+    net, need = link[0], rules.strong[link[0]]
+    return Shut(
+        link=as_open(design, link), nets=[net],
+        obstacle=f"no free way for the {need.width:g} mm track that {need.amps:g} A on {net} needs",
+        ways=[WayOut(kind="room", text=f"Make more room between {link[1].ref} and {link[2].ref}, "
+                                       "or join them with a copper area")],
+    )  # fmt: skip
 
 
 def _ways(design, rules, link, probe: Probe, blockers: list[Shape], width: float, until: float):
@@ -109,7 +121,7 @@ def _ways(design, rules, link, probe: Probe, blockers: list[Shape], width: float
             if free(width, rule.via, rule.drill, without_ref=ref):
                 found.append(WayOut(kind="part", tried=True, text=f"Move {ref} away from here"))
                 break
-    if probe.needs_layer():
+    if not rules.side and probe.needs_layer():
         found.append(WayOut(kind="layer", tried=True, text=f"Allow another copper layer for {net}"))
     if not found:
         ref = next((s.ref for s in blockers if s.ref), link[1].ref)

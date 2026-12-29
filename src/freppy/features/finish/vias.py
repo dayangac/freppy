@@ -104,7 +104,7 @@ class _Map:
             return out
 
         def gap(s) -> float:
-            return r + rules.gap(net, s.net)
+            return r + rules.around(s, net)
 
         self.near = near
         others = [s for s in solid if s.kind != "hole" and s.net != net]
@@ -224,8 +224,8 @@ def stitch(design: Design, raw: Raw, rules: BoardRules, options: Options) -> Sti
         return done
     if not any(p.net == net for p in design.board.pads):
         raise ValueError(f"no pad is on a net called {net}")
-    if len(copper_layers(design.board)) < 2:
-        done.notes.append("The board has one copper layer, so ground vias join nothing.")
+    if rules.side or len(copper_layers(design.board)) < 2:
+        done.notes.append("The board has copper on one side only, so ground vias join nothing.")
         return done
     m = _Map(design, raw, rules, net, options)
     _chips(design, m, done)

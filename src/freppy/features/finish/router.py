@@ -25,8 +25,9 @@ def make_router(engine: Engine) -> APIRouter:
     async def look(source: Source) -> dict[str, Any]:
         """What is open on a board, and the previews that were made of it."""
         found = await desk.look(source)
-        jobs = await asyncio.to_thread(desk.latest, source)
+        jobs, old = await asyncio.to_thread(desk.latest, source)
         return {"open": [o.model_dump() for o in found.open], "notes": found.notes,
+                "side": found.side, "changed": old and old.model_dump(),
                 "jobs": [dump(j) for j in jobs[:10]]}  # fmt: skip
 
     @router.post("")
@@ -44,6 +45,11 @@ def make_router(engine: Engine) -> APIRouter:
     @router.post("/{job}/copy")
     async def copy(job: str) -> dict[str, Any]:
         return dump(await asyncio.to_thread(desk.copy, job))
+
+    @router.post("/{job}/version")
+    async def version(job: str) -> dict[str, Any]:
+        """For a board that freppy built: a new version of the build."""
+        return dump(await desk.adopt(job))
 
     @router.get("/{job}/files.zip")
     async def files(job: str) -> Response:
