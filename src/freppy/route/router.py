@@ -44,6 +44,8 @@ SUPPLY = re.compile(
     r"^[+-]?\d+(\.\d+)?V\d*|(^|[^A-Z])[ADP]?(GND|VCC|VDD|VSS|VEE|VIN|VOUT|VBAT|VBUS|VSYS)", re.IGNORECASE
 )
 ROUNDS = 30
+# Nets cannot cross on one layer, so many short tries find more than a few long ones.
+ONE_LAYER_TURNS, ONE_LAYER_PATIENCE, ONE_LAYER_REPAIRS = 6, 5, 20
 # Search steps for one board, over all attempts.
 WORK = 4_000_000
 # Room around the named nets that a partial reroute looks at first.
@@ -323,9 +325,10 @@ def route(
         if not (links and judge([], [])):
             for window in [None] if nets is None else _windows(work, shapes, best[4]):
                 listed = list(_attempts(machine, _area(window) if window else size, len(layers)))
-                finest = listed[-1][1]
+                finest = min(step for _, step, *_ in listed)
                 attempts += [(window, finest, a) for a in (listed[:-2] if window else listed)]
         ids = net_ids(shapes)
+        proved: set[float] = set()
         for number, (window, finest, (rules, step, bias, weight)) in enumerate(attempts):
             if number and budget.spent:
                 break
@@ -341,11 +344,16 @@ def route(
             # A finer grid follows, and it may reach pads that this one cannot.
             if step > finest and plan.sealed():
                 continue
-            jobs = plan.run(ROUNDS)
+            if len(layers) == 1:
+                jobs = plan.run(ROUNDS, ONE_LAYER_PATIENCE, ONE_LAYER_REPAIRS)
+            else:
+                jobs = plan.run(ROUNDS)
             wide = {name: max(0.5, 2 * rules.width) for name in supplies}
             if judge(*lay_copper(plan, jobs, shapes, ids, edges, stack, rules, wide, budget)):
                 break
-            if not notes and window is None and rules == _rules(machine)[-1] and not budget.late:
+            last_rules = window is None and rules == _rules(machine)[-1]
+            if not notes and last_rules and step not in proved and not budget.late:
+                proved.add(step)
                 shut = plan.walled_in({name for name, _, _ in best[4]})
                 if shut:
                     notes += [_shut_in(net, pin, rules, machine) for net, pin in shut]
@@ -383,6 +391,17 @@ def _attempts(machine: Machine, area: float, layers: int):
     """Sizes, grid step, layer bias and search weight of each try, in order."""
     finest = max(0.1, (area / MAX_CELLS) ** 0.5)
     rules = _rules(machine)
+    if layers == 1:
+        coarse = max(0.2, finest)
+        for sizes in rules[:-1]:
+            yield sizes, coarse, 1.0, WEIGHT
+        # Each try has its own net order; the work limit ends this before the list does.
+        for _ in range(ONE_LAYER_TURNS):
+            yield rules[-1], coarse, 1.0, WEIGHT
+            yield rules[-1], coarse, 1.0, 1.0
+            if finest < coarse:
+                yield rules[-1], finest, 1.0, WEIGHT
+        return
     for sizes in rules:
         if finest < 0.2:
             yield sizes, 0.2, 1.2, WEIGHT

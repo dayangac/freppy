@@ -3,7 +3,7 @@ import math
 import time
 
 import pytest
-from route_boards import B, F, generated, header, make, two_pin
+from route_boards import B, F, generated, header, make, smd, two_pin
 
 from freppy.machine import check_machine, get_machine
 from freppy.models import Design, Pad, Track, Via, Zone
@@ -242,3 +242,37 @@ def test_verify_sees_damage_the_router_did_not_make():
     short = good.model_copy(deep=True)
     short.board.tracks[0].net = "other"
     assert not verify(short, FAB)[0]
+
+
+def status_light() -> Design:
+    """Regulator, 8-pin chip, LED and two headers, on a layout that one layer can just join."""
+    body = [(x, y) for x, ys in ((19.925, (0, 1, 2, 3)), (24.875, (3, 2, 1, 0)))
+            for y in (6.695 + 1.27 * k for k in ys)]  # fmt: skip
+    tab = [("1", 15.25, 10.1, 2.0, 1.5, None), ("2", 15.25, 7.8, 2.0, 1.5, None),
+           ("2", 8.95, 7.8, 2.0, 3.8, None), ("3", 15.25, 5.5, 2.0, 1.5, None)]  # fmt: skip
+    pins = {
+        "U1": smd(body, 1.95, 0.6),
+        "U2": tab,
+        "C1": smd([(15.25, 2.8), (13.35, 2.8)], 1.0, 1.45),
+        "C2": smd([(17.9, 5.05), (17.9, 3.15)], 1.45, 1.0),
+        "C3": smd([(17.6, 7.225), (17.6, 8.775)], 0.95, 0.9),
+        "R1": smd([(19.2, 16.275), (19.2, 17.925)], 0.95, 0.8),
+        "D1": smd([(22.8375, 16.5), (20.9625, 16.5)], 0.975, 1.4),
+        "J1": [(str(i + 1), 5.575 - 2.54 * i, 6.2, 1.7, 1.7, 1.0) for i in range(2)],
+        "J2": [(str(i + 1), 24.31 - 2.54 * i, 13.5, 1.7, 1.7, 1.0) for i in range(4)],
+    }
+    nets = {
+        "5V": ["J1.1", "U2.3", "C1.1"],
+        "3V3": ["U2.2", "C2.1", "C3.1", "U1.1", "J2.1"],
+        "GND": ["J1.2", "U2.1", "C1.2", "C2.2", "C3.2", "U1.8", "D1.1", "J2.4"],
+        "UPDI": ["U1.6", "J2.2"], "SPARE": ["U1.4", "J2.3"],
+        "LED": ["U1.7", "R1.1"], "LED_A": ["R1.2", "D1.2"],
+    }  # fmt: skip
+    return make({ref: (pads, 0, 0) for ref, pads in pins.items()}, nets, (27.6, 21.3))
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_a_tight_board_on_one_layer(seed):
+    result = route(status_light(), MILL, seed=seed)
+    clean(result, MILL)
+    assert not result.design.board.vias and {t.layer for t in result.design.board.tracks} == {F}

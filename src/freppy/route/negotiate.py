@@ -44,6 +44,8 @@ class Link:
     cells: list[int]
     start: tuple[float, float] | None
     end: tuple[float, float] | None
+    # Cell of the plane that the last via lands on, counted as in `Island.area`.
+    plane: int | None = None
 
 
 @dataclass
@@ -51,6 +53,16 @@ class Island:
     cells: dict[int, tuple[float, float]]
     centre: tuple[float, float]
     label: str = ""
+    # Pours of the net: one map per routing layer, then one for all planes between them.
+    area: np.ndarray | None = None
+
+    def holds(self, link: Link) -> bool:
+        if any(c in self.cells for c in link.cells):
+            return True
+        if self.area is None:
+            return False
+        ends = link.cells if link.plane is None else [*link.cells, link.plane]
+        return bool(self.area[ends].any())
 
 
 @dataclass
@@ -77,6 +89,12 @@ def net_ids(shapes: list[Shape]) -> list[int]:
         )
         for s in shapes
     ]
+
+
+def _both(one: np.ndarray | None, two: np.ndarray | None) -> np.ndarray | None:
+    if one is None or two is None:
+        return two if one is None else one
+    return one | two
 
 
 def fit(shape: Shape, rules: Rules) -> Shape:
@@ -213,13 +231,17 @@ class Negotiator:
         return jobs
 
     def _island(self, members: list[Shape]) -> Island:
-        grid, cells = self.grid, {}
+        grid, cells, area = self.grid, {}, None
         for shape in sorted(members, key=lambda s: s.kind != "pad"):
             if shape.kind == "fill":
                 on = [k for k, name in enumerate(self.layers) if name in shape.layers]
-                for cell in cells_inside(grid, shape.points).tolist() if on else ():
-                    for k in on:
-                        cells.setdefault(k * self.n + cell, grid.point(cell))
+                if len(self.layers) == 2 and shape.layers - set(self.layers):
+                    on.append(2)
+                if on and area is None:
+                    area = np.zeros((len(self.layers) + 1) * self.n, bool)
+                inside = cells_inside(grid, shape.points) if on else None
+                for k in on:
+                    area[k * self.n + inside] = True
                 continue
             rows, cols = grid.window(shape.box, 0)
             x, y = np.meshgrid(grid.xs[cols], grid.ys[rows])
@@ -244,7 +266,7 @@ class Negotiator:
                     if name in shape.layers:
                         cells.setdefault(k * self.n + cell, anchor)
         first = min(members, key=lambda s: s.kind != "pad")
-        return Island(cells, first.at, first.label)
+        return Island(cells, first.at, first.label, area)
 
     def _on_line(self, shape: Shape, cell: int) -> tuple[float, float]:
         x, y = self.grid.point(cell)
@@ -327,7 +349,9 @@ class Negotiator:
             others = self.field.to_others(job.id)
             open_ = [(others[k] >= self.r_track) & self.track_room for k in self.pick]
             flat = np.concatenate([o.ravel() for o in open_])
-            count += sum(not flat[list(island.cells)].any() for island in job.islands)
+            count += sum(
+                island.area is None and not flat[list(island.cells)].any() for island in job.islands
+            )
         return count
 
     def walled_in(self, names: Collection[str]) -> list[tuple[str, str]]:
@@ -355,7 +379,13 @@ class Negotiator:
                 swap = ((others.min(axis=0) >= near_via) & self.loose_edge[1]).ravel().tobytes()
             own = [{c + d for c in island.cells for d in (0, *around)} for island in job.islands]
             for k in sorted(range(len(own)), key=lambda k: len(own[k])):
+                if job.islands[k].area is not None:
+                    continue
                 rest = set().union(*(own[j] for j in range(len(own)) if j != k))
+                pours = [j.area for j in job.islands if j.area is not None]
+                pour = np.logical_or.reduce(pours) if pours else None
+                if pour is not None:
+                    pour = np.logical_or.reduce([np.roll(pour, d) for d in (0, *around)]).tobytes()
                 seen, todo = set(own[k]), deque(own[k])
                 met = not rest.isdisjoint(seen)
                 while todo and not met:
@@ -363,8 +393,9 @@ class Negotiator:
                     steps = [c + d for d in around]
                     if swap and swap[c % n]:
                         steps.append(c + n if c < n else c - n)
+                        met = met or bool(pour and pour[2 * n + c % n])
                     for e in steps:
-                        if e in rest:
+                        if e in rest or pour and pour[e]:
                             met = True
                         elif e not in seen and 0 <= e < len(free) and free[e]:
                             seen.add(e)
@@ -375,21 +406,20 @@ class Negotiator:
                     break
         return found
 
-    def _pieces(self, job: NetJob) -> list[dict[int, tuple[float, float] | None]]:
-        """Cells of each connected piece of the net, given the links it still has."""
-        pieces: list[dict] = [dict(island.cells) for island in job.islands]
+    def _pieces(self, job: NetJob) -> list[Island]:
+        """Each connected piece of the net, given the links it still has."""
+        pieces = [replace(island, cells=dict(island.cells)) for island in job.islands]
         for link in job.links:
-            merged: dict = {}
-            rest = []
-            for piece in pieces:
-                if any(c in piece for c in link.cells):
-                    merged.update(piece)
-                else:
-                    rest.append(piece)
+            met = [p for p in pieces if p.holds(link)]
+            rest = [p for p in pieces if not any(p is m for m in met)]
+            whole = Island({}, (0, 0))
+            for piece in met:
+                whole.cells.update(piece.cells)
+                whole.area = _both(whole.area, piece.area)
             for c in link.cells:
                 if c < self.joints * self.n:
-                    merged.setdefault(c, None)
-            pieces = [merged, *rest]
+                    whole.cells.setdefault(c, None)
+            pieces = [whole, *rest]
         return pieces
 
     def _route_net(self, job: NetJob, pressure: float, hard: bool = False) -> None:
@@ -405,26 +435,40 @@ class Negotiator:
                 self._reserve_vias(link.cells, via)
         waiting = []
         for piece in self._pieces(job):
-            cells = {c: at for c, at in piece.items() if cost[c] < inf}
-            if cells:
+            cells = {c: at for c, at in piece.cells.items() if cost[c] < inf}
+            if cells or piece.area is not None:
                 flat = np.fromiter(cells, np.int64, len(cells)) % n
-                waiting.append((cells, flat % w, flat // w))
+                waiting.append((cells, flat % w, flat // w, piece.area))
             else:
                 job.failed += 1
         if not waiting:
             return
-        tree, tx, ty = waiting.pop(max(range(len(waiting)), key=lambda i: len(waiting[i][0])))
+
+        def weight(piece) -> tuple[bool, int]:
+            return piece[3] is not None, len(piece[0])
+
+        tree, tx, ty, area = waiting.pop(max(range(len(waiting)), key=lambda i: weight(waiting[i])))
+        inner = len(self.layers) * n
+        ax, ay = self._landings(area, cost, via)
         while waiting:
             choice = None
-            for k, (_, px, py) in enumerate(waiting):
+            for k, (_, px, py, _) in enumerate(waiting):
+                if not len(px):
+                    continue
                 cx, cy = int(np.median(px)), int(np.median(py))
-                dx, dy = np.abs(tx - cx), np.abs(ty - cy)
-                d = np.maximum(dx, dy) + (ROOT2 - 1) * np.minimum(dx, dy)
-                at = int(d.argmin())
-                if choice is None or d[at] < choice[0]:
-                    choice = (float(d[at]), k, (int(tx[at]), int(ty[at])))
+                for gx, gy in ((tx, ty), (ax, ay)):
+                    if not len(gx):
+                        continue
+                    dx, dy = np.abs(gx - cx), np.abs(gy - cy)
+                    d = np.maximum(dx, dy) + (ROOT2 - 1) * np.minimum(dx, dy)
+                    at = int(d.argmin())
+                    if choice is None or d[at] < choice[0]:
+                        choice = (float(d[at]), k, (int(gx[at]), int(gy[at])))
+            if choice is None:
+                job.failed += len(waiting)
+                return
             _, k, goal = choice
-            cells, px, py = waiting.pop(k)
+            cells, px, py, other = waiting.pop(k)
             sources = {}
             for cell, anchor in cells.items():
                 if anchor is None:
@@ -435,20 +479,39 @@ class Negotiator:
                 cy = (anchor[1] - self.grid.y0) / self.grid.step
                 sources[cell] = math.hypot(x - cx, y - cy)
             path = find_path(
-                cost, via, n, w, sources, tree, goal, self.tables, self.weight, self.budget
-            )
+                cost, via, n, w, sources, tree, goal, self.tables, self.weight, self.budget,
+                None if area is None else area.data, inner,
+            )  # fmt: skip
             if path is None:
                 job.failed += 1
-                if len(cells) > len(tree):
-                    tree, tx, ty = cells, px, py
+                if weight((cells, px, py, other)) > weight((tree, tx, ty, area)):
+                    tree, tx, ty, area = cells, px, py, other
+                    ax, ay = self._landings(area, cost, via)
                 continue
-            job.links.append(Link(path, cells[path[0]], tree[path[-1]]))
+            last, plane = path[-1], None
+            if last >= inner:
+                plane, path[-1] = last, last % n + (n if path[-2] < n else 0)
+            end = self.grid.point(last % n) if last not in tree else tree[last]
+            job.links.append(Link(path, cells[path[0]], end, plane))
             if via is not None:
                 self._reserve_vias(path, via)
             solid = (c for c in path if c < self.joints * n)
             tree = {**dict.fromkeys(solid), **tree, **cells}
             flat = np.fromiter(tree, np.int64, len(tree)) % n
             tx, ty = flat % w, flat // w
+            if other is not None:
+                area = _both(area, other)
+                ax, ay = self._landings(area, cost, via)
+
+    def _landings(self, area: np.ndarray | None, cost, via) -> tuple[np.ndarray, np.ndarray]:
+        """Columns and rows where a track may end in a pour, or a via on a plane."""
+        if area is None:
+            return np.zeros(0, int), np.zeros(0, int)
+        open_ = np.asarray(cost) < np.inf
+        if via is not None:
+            open_ = np.concatenate([open_, np.asarray(via) < np.inf])
+        cells = np.flatnonzero(area[: len(open_)] & open_) % self.n
+        return cells % self.grid.w, cells // self.grid.w
 
     def _reserve_vias(self, path: list[int], via: Sequence[float]) -> None:
         for a, b in itertools.pairwise(path):
@@ -479,7 +542,7 @@ class Negotiator:
         ]
         return True
 
-    def run(self, rounds: int, patience: int = 12) -> list[NetJob]:
+    def run(self, rounds: int, patience: int = 12, repairs: int = REPAIRS) -> list[NetJob]:
         todo = sorted(self.jobs, key=lambda j: (j.span * (1 + 0.2 * self.rng.random()), j.name))
         pressure, growth, limit = PRESSURE
         fewest, kept, stale = len(self.jobs) + 1, {}, 0
@@ -514,11 +577,11 @@ class Negotiator:
             job.links = kept[job.id]
             self._press(job)
         budget.cap = last
-        self._settle()
+        self._settle(repairs)
         self.prune()
         return self.jobs
 
-    def _settle(self) -> None:
+    def _settle(self, repairs: int) -> None:
         """No agreement: lift crowded links until none clash, then lay them where there is room."""
         lifted = []
         while True:
@@ -532,7 +595,7 @@ class Negotiator:
         try:
             for job in sorted(lifted, key=lambda j: (j.span, j.name)):
                 self._reroute(job, 0, hard=True)
-            self._repair()
+            self._repair(repairs)
         except OutOfWork:
             for job in self.jobs:
                 job.failed = len(self._pieces(job)) - 1
@@ -558,7 +621,7 @@ class Negotiator:
                     changed = True
                     job.links.remove(link)
                     if last - first > 1:
-                        job.links.append(Link(cells[first:last], link.start, link.end))
+                        job.links.append(Link(cells[first:last], link.start, link.end, link.plane))
 
     def _strip(self, job: NetJob) -> None:
         """Remove the links of a net that sit in another net's space."""
@@ -575,10 +638,10 @@ class Negotiator:
         finally:
             self._press(job)
 
-    def _repair(self) -> None:
+    def _repair(self, repairs: int) -> None:
         """Push a failed net through, relay whatever it displaced, and keep the result if no worse."""
         hopeless: set[int] = set()
-        for turn in range(REPAIRS):
+        for turn in range(repairs):
             failed = [job for job in self.jobs if job.failed and job.id not in hopeless]
             if not failed:
                 return

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 
-from ..machine.check import check_machine
+from ..machine.check import KICAD_HOLE_GAP, check_machine
 from ..machine.shapes import (
     Shape,
     board_shapes,
@@ -20,12 +20,10 @@ from ..models import Design, Finding, Location, Machine, Node, Severity
 SPACING = {
     "machine.gap", "machine.uncut_gap", "machine.edge", "machine.track", "machine.hole_gap",
 }  # fmt: skip
-# KiCad's own default, used when the maker publishes nothing.
-HOLE_GAP = 0.25
 
 
 def hole_gap(machine: Machine) -> float:
-    return HOLE_GAP if machine.min_hole_gap is None else machine.min_hole_gap
+    return KICAD_HOLE_GAP if machine.min_hole_gap is None else machine.min_hole_gap
 
 
 def _near_holes(design: Design, limit: float) -> list[tuple[Shape, Shape, float]]:
@@ -40,33 +38,6 @@ def _near_holes(design: Design, limit: float) -> list[tuple[Shape, Shape, float]
         lambda a, b: a.kind != "hole" and b.kind == "hole" and (a.net is None or a.net != b.net),
     )
     return [(both[i], both[j], d) for i, j, d in pairs]
-
-
-def _hole_findings(design: Design, machine: Machine) -> list[Finding]:
-    """`check_machine` judges a published limit; without one, KiCad's default earns a warning."""
-    if machine.min_hole_gap is not None:
-        return []
-    worst: dict[tuple[str, str], tuple[float, Shape, Shape]] = {}
-    for copper, hole, gap in _near_holes(design, HOLE_GAP):
-        key = (copper.label, hole.label)
-        if key not in worst or gap < worst[key][0]:
-            worst[key] = (gap, copper, hole)
-    return [
-        Finding(
-            id=f"route.hole_gap-{a}-{b}",
-            rule="route.hole_gap",
-            severity=Severity.warning,
-            title=f"{a} is too close to the {b}",
-            detail=f"The gap to the edge of the hole is {gap:.3f} mm; KiCad's default limit is "
-            f"{HOLE_GAP:g} mm. {machine.name} publishes none.",
-            locations=[
-                Location(net=copper.net, x=copper.at[0], y=copper.at[1]),
-                Location(ref=hole.ref, pin=hole.pin or None, net=hole.net, x=hole.at[0],
-                         y=hole.at[1]),
-            ],
-        )
-        for (a, b), (gap, copper, hole) in sorted(worst.items())
-    ]  # fmt: skip
 
 
 def unrouted(design: Design) -> list[tuple[str, Node, Node]]:
@@ -117,7 +88,7 @@ def verify(
     old = {(f.id, f.detail) for f in known}
     findings = [
         f
-        for f in check_machine(design, machine) + _hole_findings(design, machine)
+        for f in check_machine(design, machine)
         if (f.id, f.detail) not in old
     ]
     for net, a, b in missing:

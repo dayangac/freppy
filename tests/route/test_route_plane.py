@@ -42,8 +42,10 @@ def test_a_plane_counts_as_a_connection():
     assert len(unrouted(design)) == 1
     result = route(design, FAB, nets=["GND"])
     assert result.complete, result.unrouted
+    # The pad goes down to the plane right beside itself, not across to another part.
     new = result.design.board.tracks[5:]
-    assert sum(math.dist((t.x1, t.y1), (t.x2, t.y2)) for t in new) < 9
+    assert sum(math.dist((t.x1, t.y1), (t.x2, t.y2)) for t in new) < 2
+    assert len(result.design.board.vias) == 6
     # Copper of the same net leaves the plane as it was.
     assert result.design.board.zones == design.board.zones
     assert unrouted(result.design) == [] and result.design.warnings == []
@@ -98,3 +100,27 @@ def test_a_straight_link_is_not_forced_through_other_copper():
     assert not [t for t in result.design.board.tracks[1:]
                 if t.layer == F and min(t.x1, t.x2) < 5.7 < max(t.x1, t.x2)
                 and 3 < (t.y1 + t.y2) / 2 < 7]  # fmt: skip
+
+
+def test_a_plane_is_reached_beside_a_plane_of_another_net():
+    design = on_a_plane(cut=[1, 4])
+    board = design.board
+    board.layers = [F, PLANE, "In2.Cu", B]
+    border = board.zones[0].polygon
+    board.zones.append(Zone(net="VCC", layers=["In2.Cu"], polygon=border, filled={"In2.Cu": [border]}))
+    result = route(design, FAB, nets=["GND"])
+    assert result.complete and len(result.design.board.vias) == 6
+    ground, power = result.design.board.zones
+    assert ground.filled and power.filled == {}
+    assert result.design.warnings == [f"{NEEDS_REFILLING} net VCC"]
+
+
+def test_no_via_lands_in_a_gap_of_the_plane():
+    design = on_a_plane(cut=[4])
+    # The saved copper leaves out the whole neighbourhood of R4.
+    left, right = box(1, 1, 7, 19), box(16, 1, 23, 19)
+    design.board.zones[0].filled = {PLANE: [left, right]}
+    design.board.tracks.append(Track(net="GND", x1=5.95, y1=6.5, x2=17.95, y2=6.5, width=0.3, layer=B))
+    result = route(design, FAB, nets=["GND"])
+    assert result.complete, result.unrouted
+    assert all(not 7 < v.x < 16 for v in result.design.board.vias[5:] if v.y > 9)

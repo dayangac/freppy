@@ -70,11 +70,15 @@ def find_path(
     tables,
     weight: float,
     budget: Budget,
+    area: Sequence[bool] | None = None,
+    inner: int = 0,
 ) -> list[int] | None:
     """A* over cells of one or two layers; `cost` is per step length, infinite when blocked.
 
     The estimate aims at `goal`, one point of the target copper, but any target cell ends the
     search, so a path that meets the net early may be slightly longer than the best one.
+    Cells set in `area` are targets too. From `inner` on it holds planes between the layers, which
+    only a via reaches; the path then ends with that number plus the cell.
     """
     gx, gy = goal
     front, back = tables
@@ -95,7 +99,7 @@ def find_path(
         if i in done:
             continue
         done.add(i)
-        if i in targets:
+        if i in targets or area is not None and area[i]:
             budget.spend(pops & 2047)
             path = [i]
             while i in parent:
@@ -127,6 +131,10 @@ def find_path(
             cell = i % n
             c = via[cell]
             if c != INF:
+                if area is not None and area[inner + cell] and g + c < get(inner + cell, INF):
+                    best[inner + cell] = g + c
+                    parent[inner + cell] = i
+                    heappush(heap, (g + c, g + c, inner + cell, 8))
                 j = cell if i >= n else cell + n
                 new = g + c
                 if j not in done and cost[j] != INF and new < get(j, INF):

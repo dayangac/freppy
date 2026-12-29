@@ -173,5 +173,5 @@ def test_hole_gap_is_judged_apart_from_the_router():
     assert not done and [(f.rule, f.severity) for f in found] == [("machine.hole_gap", "error")]
     # Nobody published this one, so it is KiCad's default and only a warning.
     done, _, found = verify(design, machine.model_copy(update={"min_hole_gap": None}))
-    assert done and [(f.rule, f.severity) for f in found] == [("route.hole_gap", "warning")]
+    assert done and [(f.rule, f.severity) for f in found] == [("machine.hole_gap", "warning")]
     assert "KiCad" in found[0].detail
