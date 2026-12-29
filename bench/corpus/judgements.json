@@ -1,0 +1,1214 @@
+[
+ {
+  "id": "i20-can-txd-rxd-crossed",
+  "cases": [
+   "i20"
+  ],
+  "claim": "CAN TXD/RXD crossed",
+  "verdict": "fault",
+  "reason": "TCAN1046 p.4: TXD1 input, RXD1 output; PB8=FDCAN1_RX, PB9=FDCAN1_TX in STM32G0B1 pin table",
+  "kinds": [
+   "swapped_signals"
+  ],
+  "refs": [
+   "U1",
+   "U2"
+  ],
+  "pins": [
+   "U1.62",
+   "U1.63",
+   "U2.1",
+   "U2.4"
+  ],
+  "nets": [
+   "/CAN1_RX",
+   "/CAN1_TX"
+  ],
+  "keys": [
+   "08258f753820dadd",
+   "35aaeb162ddcdbbd",
+   "4905baf8b0130576",
+   "740109f00caf6891",
+   "e4b985e4961c724c"
+  ]
+ },
+ {
+  "id": "i20-stb1-held-high",
+  "cases": [
+   "i20"
+  ],
+  "claim": "STB1 held high",
+  "verdict": "fault",
+  "reason": "TCAN1046AV: STB=VIO is standby; only R7 to +3V3 on the net",
+  "kinds": [
+   "floating_pin",
+   "missing_pull"
+  ],
+  "refs": [
+   "R7",
+   "U2"
+  ],
+  "pins": [
+   "R7.2",
+   "U2.14"
+  ],
+  "nets": [
+   "+3V3",
+   "Net-(U2-STB1)"
+  ],
+  "keys": [
+   "1740a719e859a29e",
+   "ab19fc59187a7bc1",
+   "abb920396e5303e2",
+   "adf294f376af9379",
+   "d6e366a9d833c310"
+  ]
+ },
+ {
+  "id": "i20-mipa-b-on-e1-pd1-left-alone",
+  "cases": [
+   "i20"
+  ],
+  "claim": "MIPA_B on /E1, PD1 left alone",
+  "verdict": "fault",
+  "reason": "netlist",
+  "truth": "exchange_labels",
+  "kinds": [
+   "wrong_pinout"
+  ],
+  "refs": [
+   "J3",
+   "R35",
+   "U1"
+  ],
+  "pins": [
+   "J3.2",
+   "R35.2",
+   "U1.51"
+  ],
+  "nets": [
+   "/E1",
+   "/MIPA_B A2"
+  ],
+  "keys": [
+   "116748bc86d228e3",
+   "6b74da29d2c84ed3",
+   "e98090e16c3b7c92"
+  ]
+ },
+ {
+  "id": "i20-j5-6-pin-mpn-on-5-pin-footprint",
+  "cases": [
+   "i20"
+  ],
+  "claim": "J5 6-pin MPN on 5-pin footprint",
+  "verdict": "fault",
+  "reason": "MPN field B6B-PH-K-S, footprint B5B 1x05",
+  "kinds": [
+   "wrong_footprint"
+  ],
+  "refs": [
+   "J5"
+  ],
+  "keys": [
+   "2015e6b11726596d",
+   "6af1bed8386eb3fd",
+   "d6d41f3baed56981",
+   "d712c3c9be23040d"
+  ]
+ },
+ {
+  "id": "i20-blue-led-headroom",
+  "cases": [
+   "i20"
+  ],
+  "claim": "blue LED headroom",
+  "verdict": "harmless",
+  "reason": "about 1-3 mA at Vf 2.7-3.0 V; dimmer, still lights",
+  "kinds": [
+   "wrong_value"
+  ],
+  "refs": [
+   "D7",
+   "R15"
+  ],
+  "pins": [
+   "D7.2",
+   "R15.1",
+   "R15.2"
+  ],
+  "nets": [
+   "/LED2",
+   "Net-(D7-A)"
+  ],
+  "keys": [
+   "4dabd7f636ee3ca9",
+   "a24077d916160296"
+  ]
+ },
+ {
+  "id": "i20-thermocouple-bias-not-fitted",
+  "cases": [
+   "i20"
+  ],
+  "claim": "thermocouple bias not fitted",
+  "verdict": "open",
+  "reason": "facts right for AIN8-11, VBIAS reaches AIN0-5 only (p. VBIAS); a grounded junction would set the level",
+  "kinds": [
+   "missing_part"
+  ],
+  "refs": [
+   "R36",
+   "R39",
+   "R41",
+   "R44",
+   "R45",
+   "R50"
+  ],
+  "pins": [
+   "R36.1",
+   "R39.1",
+   "R41.1",
+   "R44.1",
+   "R45.1",
+   "R50.1"
+  ],
+  "nets": [
+   "+5VA",
+   "Net-(J18-Pin_2)",
+   "Net-(J20-Pin_2)",
+   "Net-(J21-Pin_2)"
+  ],
+  "keys": [
+   "eafca8280f758288"
+  ]
+ },
+ {
+  "id": "i21-uart2-tx-on-pa1",
+  "cases": [
+   "i21"
+  ],
+  "claim": "UART2.TX on PA1",
+  "verdict": "fault",
+  "reason": "PA1 has no USART2_TX",
+  "truth": "exchange_pins",
+  "kinds": [
+   "wrong_pinout"
+  ],
+  "refs": [
+   "U201",
+   "U501"
+  ],
+  "pins": [
+   "U201.35",
+   "U201.36",
+   "U501.2"
+  ],
+  "nets": [
+   "/MCU/UART2.TX",
+   "/MCU/USER_LED1"
+  ],
+  "keys": [
+   "04540be5cc1cafed",
+   "33f039060e67e869",
+   "3b33e829e4b81fbd",
+   "548ffb0a55c74943",
+   "89726cdbe328aa09"
+  ]
+ },
+ {
+  "id": "i21-user-led1-net-split",
+  "cases": [
+   "i21"
+  ],
+  "claim": "USER_LED1 net split",
+  "verdict": "fault",
+  "reason": "netlist: two one-pin nets; a side effect of the seeded edit",
+  "kinds": [
+   "swapped_signals"
+  ],
+  "refs": [
+   "R405",
+   "U201"
+  ],
+  "pins": [
+   "R405.2",
+   "U201.36"
+  ],
+  "nets": [
+   "/Low level IO/USER_LED1",
+   "/MCU/USER_LED1"
+  ],
+  "keys": [
+   "3f799bdf2c21a3b9",
+   "b2c61030bf961489",
+   "c3de19c20928fb63",
+   "e845b16eced4e9fc"
+  ]
+ },
+ {
+  "id": "stlinux-pdr-on-at-gnd-no-supervisor",
+  "cases": [
+   "i21",
+   "i22"
+  ],
+  "claim": "PDR_ON at GND, no supervisor",
+  "verdict": "fault",
+  "reason": "STM32F446 p.25: device must be kept in reset below 1.7 V; nothing on NRST does",
+  "kinds": [
+   "floating_pin",
+   "missing_pull"
+  ],
+  "refs": [
+   "U201"
+  ],
+  "pins": [
+   "U201.143"
+  ],
+  "nets": [
+   "GND"
+  ],
+  "keys": [
+   "164a89a0c10de068",
+   "3f5ddb69d6e5fe9c",
+   "545da219058e4aa1",
+   "5ef2300013325c28",
+   "77d10322bbdcc8cd",
+   "a0a70f53f30ca627"
+  ]
+ },
+ {
+  "id": "i22-ld1117str-adjustable-adj-at-gnd",
+  "cases": [
+   "i22"
+  ],
+  "claim": "LD1117STR adjustable, ADJ at GND",
+  "verdict": "fault",
+  "reason": "LD1117 order table",
+  "truth": "other_variant",
+  "kinds": [
+   "wrong_value"
+  ],
+  "refs": [
+   "U601"
+  ],
+  "pins": [
+   "U601.1",
+   "U601.2"
+  ],
+  "nets": [
+   "/Power/+3V3",
+   "GND"
+  ],
+  "keys": [
+   "2865eea634f810b6",
+   "65a43a2680ce9b5e"
+  ]
+ },
+ {
+  "id": "r19-flash-we-open",
+  "cases": [
+   "r19"
+  ],
+  "claim": "flash WE# open",
+  "verdict": "fault",
+  "reason": "SST39SF020: WE# must be VIH for read",
+  "truth": "flash-we",
+  "kinds": [
+   "floating_pin",
+   "missing_connection",
+   "missing_pull"
+  ],
+  "refs": [
+   "U8"
+  ],
+  "pins": [
+   "U8.31"
+  ],
+  "nets": [
+   "(unconnected)"
+  ],
+  "keys": [
+   "9ae02b74b3001d16",
+   "9dcf224c1c4c3c32",
+   "a9a41aec8dd8dafb",
+   "fd94ff9c09e1858b"
+  ]
+ },
+ {
+  "id": "r19-7805-pins-1-and-3-exchanged",
+  "cases": [
+   "r19"
+  ],
+  "claim": "7805 pins 1 and 3 exchanged",
+  "verdict": "fault",
+  "reason": "TO-220 7805: 1=IN, 3=OUT (TI LM340/LM7805 pin table); pad 1 is on VCC. Same in the later revision",
+  "kinds": [
+   "swapped_signals",
+   "wrong_pinout"
+  ],
+  "refs": [
+   "VR1"
+  ],
+  "pins": [
+   "VR1.1",
+   "VR1.3"
+  ],
+  "nets": [
+   "Net-(D1-K)",
+   "VCC"
+  ],
+  "keys": [
+   "79fc73d740d20176",
+   "b9b3ac2efaf73e85"
+  ]
+ },
+ {
+  "id": "r19-acia-dsr-open",
+  "cases": [
+   "r19"
+  ],
+  "claim": "ACIA ~DSR open",
+  "verdict": "harmless",
+  "reason": "status bit unused, ~IRQ pin not connected, datasheet sets no rule",
+  "kinds": [
+   "floating_pin",
+   "missing_connection",
+   "missing_pull"
+  ],
+  "refs": [
+   "U11"
+  ],
+  "pins": [
+   "U11.17"
+  ],
+  "nets": [
+   "(unconnected)"
+  ],
+  "keys": [
+   "21a073dd72513022",
+   "2eebe5ae0ea3072b",
+   "52f8b1e7eac3d4ed",
+   "b9eed389d4267d96"
+  ]
+ },
+ {
+  "id": "r19-5-v-bus-on-pico",
+  "cases": [
+   "r19"
+  ],
+  "claim": "5 V bus on Pico",
+  "verdict": "fault",
+  "reason": "sheet says Pico 2: most GPIO take 5.5 V, but PH2 is on GPIO26, limit IOVDD+0.5 V (RP2350 table)",
+  "kinds": [
+   "level_mismatch"
+  ],
+  "refs": [
+   "J7",
+   "J8"
+  ],
+  "pins": [
+   "J7.1",
+   "J7.2",
+   "J7.9",
+   "J8.10",
+   "J8.12"
+  ],
+  "nets": [
+   "D0",
+   "PH2",
+   "R/~{W}",
+   "~{IO4CS}",
+   "~{RES}"
+  ],
+  "keys": [
+   "54ba99691dfd7b59",
+   "5bf8179d4f87deb7",
+   "6bceae3e8e43ed44",
+   "dcefdbd7390e2587"
+  ]
+ },
+ {
+  "id": "r19-y2-1-8342-mhz",
+  "cases": [
+   "r19"
+  ],
+  "claim": "Y2 1.8342 MHz",
+  "verdict": "fault",
+  "reason": "W65C51 needs 1.8432 MHz; value would be ordered wrong",
+  "kinds": [
+   "wrong_value"
+  ],
+  "refs": [
+   "U11",
+   "Y2"
+  ],
+  "pins": [
+   "U11.6",
+   "Y2.5"
+  ],
+  "nets": [
+   "Net-(U11-XTAL1)"
+  ],
+  "keys": [
+   "447fe942457cec49",
+   "4ef8ce653062d1cc",
+   "6bf91442a3147fea",
+   "b59a15dc34454b38"
+  ]
+ },
+ {
+  "id": "r19-rom-a13-a14-at-gnd",
+  "cases": [
+   "r19"
+  ],
+  "claim": "ROM A13/A14 at GND",
+  "verdict": "open",
+  "reason": "depends on the CPLD equations",
+  "kinds": [
+   "wrong_pinout"
+  ],
+  "refs": [
+   "U8"
+  ],
+  "pins": [
+   "U8.28",
+   "U8.29"
+  ],
+  "nets": [
+   "GND"
+  ],
+  "keys": [
+   "7b444fd599d1561f"
+  ]
+ },
+ {
+  "id": "r19-y1-capacitor-distance",
+  "cases": [
+   "r19"
+  ],
+  "claim": "Y1 capacitor distance",
+  "verdict": "harmless",
+  "reason": "distance right, no placement rule",
+  "kinds": [
+   "layout",
+   "missing_decoupling"
+  ],
+  "refs": [
+   "C13",
+   "Y1"
+  ],
+  "pins": [
+   "Y1.8"
+  ],
+  "nets": [
+   "VCC"
+  ],
+  "keys": [
+   "57edd2a231c7d777"
+  ]
+ },
+ {
+  "id": "r19-u11-capacitor-distance",
+  "cases": [
+   "r19"
+  ],
+  "claim": "U11 capacitor distance",
+  "verdict": "harmless",
+  "reason": "distance right, W65C51 gives no rule",
+  "kinds": [
+   "layout",
+   "missing_decoupling"
+  ],
+  "refs": [
+   "C6",
+   "U11"
+  ],
+  "pins": [
+   "U11.15"
+  ],
+  "nets": [
+   "VCC"
+  ],
+  "keys": [
+   "1bb9268bc86dc3d4"
+  ]
+ },
+ {
+  "id": "r19-u12-capacitor-distance",
+  "cases": [
+   "r19"
+  ],
+  "claim": "U12 capacitor distance",
+  "verdict": "harmless",
+  "reason": "distance right, reset chip, no rule",
+  "kinds": [
+   "layout",
+   "missing_decoupling"
+  ],
+  "refs": [
+   "C4",
+   "U12"
+  ],
+  "pins": [
+   "U12.2"
+  ],
+  "nets": [
+   "VCC"
+  ],
+  "keys": [
+   "ecd7bf01609c2a3b"
+  ]
+ },
+ {
+  "id": "r19-y1-pads-without-symbol-pin",
+  "cases": [
+   "r19"
+  ],
+  "claim": "Y1 pads without symbol pin",
+  "verdict": "false",
+  "reason": "empty socket contacts of a 4-pin oscillator; there is no thermal or ground pad",
+  "kinds": [
+   "wrong_footprint",
+   "wrong_pinout"
+  ],
+  "refs": [
+   "Y1"
+  ],
+  "pins": [
+   "Y1.2",
+   "Y1.3",
+   "Y1.6",
+   "Y1.7"
+  ],
+  "keys": [
+   "431f1b9a0f08be05"
+  ]
+ },
+ {
+  "id": "r20-u17-vdda-open",
+  "cases": [
+   "r20"
+  ],
+  "claim": "U17 VDDA open",
+  "verdict": "fault",
+  "reason": "supply pin without net",
+  "kinds": [
+   "floating_pin",
+   "missing_connection",
+   "wrong_supply"
+  ],
+  "refs": [
+   "U17"
+  ],
+  "pins": [
+   "U17.13"
+  ],
+  "keys": [
+   "3c3f99df550c4f10",
+   "86b5db681f3d78bd",
+   "9beb77a34f1aaca4",
+   "c2e0692007e340b5",
+   "e76c5038aeb35171",
+   "f056268cfe216591"
+  ]
+ },
+ {
+  "id": "r20-u7-pdr-on-open",
+  "cases": [
+   "r20"
+  ],
+  "claim": "U7 PDR_ON open",
+  "verdict": "fault",
+  "reason": "STM32F746: must be high or at VSS",
+  "kinds": [
+   "floating_pin",
+   "missing_connection",
+   "missing_pull"
+  ],
+  "refs": [
+   "U7"
+  ],
+  "pins": [
+   "U7.143"
+  ],
+  "nets": [
+   "(unconnected)"
+  ],
+  "keys": [
+   "55208e8bc90a81af",
+   "bdc0d70cef3f7bdb",
+   "f012dc8b447c3418",
+   "f5948a3375693371"
+  ]
+ },
+ {
+  "id": "r20-32-mhz-crystal-on-lse-pins",
+  "cases": [
+   "r20"
+  ],
+  "claim": "32 MHz crystal on LSE pins",
+  "verdict": "fault",
+  "reason": "PC14/PC15 is the 32.768 kHz oscillator; order code is a 32 MHz part",
+  "refs": [
+   "U17",
+   "Y2"
+  ],
+  "pins": [
+   "U17.3",
+   "U17.4",
+   "Y2.1",
+   "Y2.3"
+  ],
+  "nets": [
+   "Net-(U17-PC14)",
+   "Net-(U17-PC15)"
+  ],
+  "keys": [
+   "544bf3835e01ebb7",
+   "6e4f5abb43de1ab1",
+   "9995b32bf18edc9b",
+   "d4ba153cd7ce9326"
+  ]
+ },
+ {
+  "id": "r20-4-3-pf-load-at-y4",
+  "cases": [
+   "r20"
+  ],
+  "claim": "4.3 pF load at Y4",
+  "verdict": "harmless",
+  "reason": "below the 'recommended' 5-25 pF; frequency shifts, start is not shown to fail",
+  "refs": [
+   "C13",
+   "C15",
+   "Y4"
+  ],
+  "pins": [
+   "C13.1",
+   "C15.1",
+   "Y4.1"
+  ],
+  "nets": [
+   "Net-(U7-PH0)",
+   "Net-(U7-PH1)"
+  ],
+  "keys": [
+   "005c5a0237dc3de0",
+   "a3283bf5b92c1c08"
+  ]
+ },
+ {
+  "id": "r20-u3-canh-canl-crossed",
+  "cases": [
+   "r20"
+  ],
+  "claim": "U3 CANH/CANL crossed",
+  "verdict": "fault",
+  "reason": "netlist against U19 and J6",
+  "truth": "can-crossed",
+  "kinds": [
+   "swapped_signals"
+  ],
+  "refs": [
+   "U3"
+  ],
+  "pins": [
+   "U3.6",
+   "U3.7"
+  ],
+  "nets": [
+   "/CAN_S_H",
+   "/CAN_S_L"
+  ],
+  "keys": [
+   "5c69d6a7c5ccd731",
+   "7549a1b90d78109f",
+   "aff7eb86b3d793ee",
+   "d358d25bb3786ba7",
+   "fe93aebc2c058ef2"
+  ]
+ },
+ {
+  "id": "r20-ldo-heat-from-12-v",
+  "cases": [
+   "r20"
+  ],
+  "claim": "LDO heat from 12 V",
+  "verdict": "open",
+  "reason": "110 C/W; load depends on firmware clock and the XBee plugged in",
+  "refs": [
+   "U16",
+   "U8"
+  ],
+  "pins": [
+   "U16.2",
+   "U16.3",
+   "U8.3"
+  ],
+  "nets": [
+   "+12V",
+   "+3.3VT"
+  ],
+  "keys": [
+   "9b0caafeee484114",
+   "c24d1ccfe6d5b50f"
+  ]
+ },
+ {
+  "id": "r20-opto-outputs-without-pull-down",
+  "cases": [
+   "r20"
+  ],
+  "claim": "opto outputs without pull-down",
+  "verdict": "open",
+  "reason": "internal pull-down in firmware would do",
+  "kinds": [
+   "missing_pull"
+  ],
+  "refs": [
+   "U12",
+   "U6"
+  ],
+  "pins": [
+   "U12.11",
+   "U12.13",
+   "U12.15",
+   "U12.9",
+   "U6.11",
+   "U6.13",
+   "U6.15",
+   "U6.9"
+  ],
+  "nets": [
+   "/Input Shift/DOUT_1",
+   "/Input Shift/DOUT_2",
+   "/Input Shift/DOUT_3",
+   "/Input Shift/DOUT_4",
+   "/Telemetry/telemetry input shift/DOUT_1",
+   "/Telemetry/telemetry input shift/DOUT_2",
+   "/Telemetry/telemetry input shift/DOUT_3",
+   "/Telemetry/telemetry input shift/DOUT_4"
+  ],
+  "keys": [
+   "9c1bbfb78aa2e2f9",
+   "ba5e91514d512e42",
+   "bad42e014ead46ad"
+  ]
+ },
+ {
+  "id": "r21-bbsy-pulled-to-gnd",
+  "cases": [
+   "r21"
+  ],
+  "claim": "BBSY* pulled to GND",
+  "verdict": "harmless",
+  "reason": "sheet note: the board is arbiter and never grants the bus; kept in rev B",
+  "kinds": [
+   "missing_pull",
+   "wrong_supply"
+  ],
+  "refs": [
+   "J701",
+   "R705"
+  ],
+  "pins": [
+   "J701.b1",
+   "R705.1",
+   "R705.2"
+  ],
+  "nets": [
+   "/Expansion/~{EXP_BBSY}",
+   "GND"
+  ],
+  "keys": [
+   "26149bd78157d620",
+   "62f11c04ddc626b9",
+   "e6b16043c87c1704"
+  ]
+ },
+ {
+  "id": "r21-d6-d7-crossed",
+  "cases": [
+   "r21"
+  ],
+  "claim": "D6/D7 crossed",
+  "verdict": "fault",
+  "reason": "erratum A.1",
+  "truth": "d6-d7",
+  "kinds": [
+   "swapped_signals"
+  ],
+  "refs": [
+   "J701",
+   "J702",
+   "J703"
+  ],
+  "pins": [
+   "J701.a7",
+   "J701.a8",
+   "J702.a7",
+   "J702.a8",
+   "J703.a7",
+   "J703.a8"
+  ],
+  "nets": [
+   "/Expansion/EXP_D6",
+   "/Expansion/EXP_D7"
+  ],
+  "keys": [
+   "30ee6b97841b847b",
+   "50e9d141bbf8f325",
+   "79851c3e29744e99"
+  ]
+ },
+ {
+  "id": "r21-u204-capacitor-distance",
+  "cases": [
+   "r21"
+  ],
+  "claim": "U204 capacitor distance",
+  "verdict": "harmless",
+  "reason": "distance right, reset chip, no rule",
+  "kinds": [
+   "layout",
+   "missing_decoupling"
+  ],
+  "refs": [
+   "C709",
+   "U204"
+  ],
+  "pins": [
+   "U204.2"
+  ],
+  "nets": [
+   "+5V"
+  ],
+  "keys": [
+   "b36935f7ceee0087"
+  ]
+ },
+ {
+  "id": "r21-no-capacitor-on-5vsb",
+  "cases": [
+   "r21"
+  ],
+  "claim": "no capacitor on +5Vsb",
+  "verdict": "harmless",
+  "reason": "fact right; on/off controller, unchanged in rev B, no required value found",
+  "kinds": [
+   "missing_decoupling",
+   "missing_part"
+  ],
+  "refs": [
+   "U801"
+  ],
+  "pins": [
+   "U801.6"
+  ],
+  "nets": [
+   "+5Vsb"
+  ],
+  "keys": [
+   "23efb601f0d105ea"
+  ]
+ },
+ {
+  "id": "r22-cdone-without-pull-up",
+  "cases": [
+   "r22"
+  ],
+  "claim": "CDONE without pull-up",
+  "verdict": "false",
+  "reason": "iCE40 LP/HX p.40: permanent weak pull-up on CDONE",
+  "kinds": [
+   "missing_pull"
+  ],
+  "refs": [
+   "IC1",
+   "J2"
+  ],
+  "pins": [
+   "IC1.11",
+   "J2.2"
+  ],
+  "nets": [
+   "/CDONE"
+  ],
+  "keys": [
+   "1202422d3ef5530c"
+  ]
+ },
+ {
+  "id": "r22-fpga-centre-pad-open",
+  "cases": [
+   "r22"
+  ],
+  "claim": "FPGA centre pad open",
+  "verdict": "harmless",
+  "reason": "both GND pins connected; no requirement found in the datasheet; author joined it in v2",
+  "kinds": [
+   "floating_pin",
+   "missing_connection",
+   "wrong_connection"
+  ],
+  "refs": [
+   "IC1"
+  ],
+  "pins": [
+   "IC1.33"
+  ],
+  "keys": [
+   "05defa709de7b0b7",
+   "3247456eca64ad10",
+   "49fc4a7332f0d8fa",
+   "c4bef3652c910ec4"
+  ]
+ },
+ {
+  "id": "r22-ss-without-pull-up",
+  "cases": [
+   "r22"
+  ],
+  "claim": "/SS without pull-up",
+  "verdict": "fault",
+  "reason": "author's erratum 2: programming fails without it",
+  "kinds": [
+   "missing_pull"
+  ],
+  "refs": [
+   "IC1",
+   "U2"
+  ],
+  "pins": [
+   "IC1.14",
+   "U2.1"
+  ],
+  "nets": [
+   "/SS"
+  ],
+  "keys": [
+   "48943c5dbb5b6f86"
+  ]
+ },
+ {
+  "id": "r22-flash-package-against-footprint",
+  "cases": [
+   "r22"
+  ],
+  "claim": "flash package against footprint",
+  "verdict": "fault",
+  "reason": "author's erratum 1; the package named in the claim is wrong, the remedy is right",
+  "truth": "flash-package",
+  "kinds": [
+   "wrong_footprint"
+  ],
+  "refs": [
+   "U2"
+  ],
+  "keys": [
+   "2509ad19472300ff",
+   "2754047d14d04496"
+  ]
+ },
+ {
+  "id": "r22-2v5-without-capacitor",
+  "cases": [
+   "r22"
+  ],
+  "claim": "+2V5 without capacitor",
+  "verdict": "harmless",
+  "reason": "fact right; no required value found; kept in v2",
+  "kinds": [
+   "missing_decoupling"
+  ],
+  "refs": [
+   "D4",
+   "IC1"
+  ],
+  "pins": [
+   "D4.1",
+   "IC1.24"
+  ],
+  "nets": [
+   "+2V5"
+  ],
+  "keys": [
+   "a3467f363a1c7ac8",
+   "b26277695c26b691"
+  ]
+ },
+ {
+  "id": "r22-button-on-sdi",
+  "cases": [
+   "r22"
+  ],
+  "claim": "button on /SDI",
+  "verdict": "harmless",
+  "reason": "weak pull-up in the FPGA; only when pressed during start",
+  "kinds": [
+   "level_mismatch",
+   "missing_pull"
+  ],
+  "refs": [
+   "SW1",
+   "U2"
+  ],
+  "pins": [
+   "SW1.2",
+   "U2.2"
+  ],
+  "nets": [
+   "/SDI"
+  ],
+  "keys": [
+   "ab5b74cf071cf04d"
+  ]
+ },
+ {
+  "id": "r23-182-v-zener-margin",
+  "cases": [
+   "r23"
+  ],
+  "claim": "182 V zener margin",
+  "verdict": "harmless",
+  "reason": "9.5 mA against 8.4 mA; at -10% mains the rail sags about 4 V",
+  "refs": [
+   "D3",
+   "D4",
+   "R21"
+  ],
+  "pins": [
+   "D3.1",
+   "D4.2",
+   "R21.2"
+  ],
+  "nets": [
+   "+182V",
+   "GND-HV"
+  ],
+  "keys": [
+   "51963a18eb160c26",
+   "a9f736de13774e71"
+  ]
+ },
+ {
+  "id": "r23-595-mr-open",
+  "cases": [
+   "r23"
+  ],
+  "claim": "595 MR# open",
+  "verdict": "fault",
+  "reason": "74HC595 clear input",
+  "truth": "shift-reset",
+  "kinds": [
+   "floating_pin",
+   "missing_connection",
+   "missing_pull"
+  ],
+  "refs": [
+   "U5",
+   "U6",
+   "U7"
+  ],
+  "pins": [
+   "U5.10",
+   "U6.10",
+   "U7.10"
+  ],
+  "nets": [
+   "(unconnected)"
+  ],
+  "keys": [
+   "013270b979111d3a",
+   "11e880b2df159786",
+   "4a085ad5be80ca38",
+   "de7da81c4944647b"
+  ]
+ },
+ {
+  "id": "r23-u4-pads-4-5-without-symbol-pin",
+  "cases": [
+   "r23"
+  ],
+  "claim": "U4 pads 4, 5 without symbol pin",
+  "verdict": "open",
+  "reason": "stated effect does not apply; they are the current path of the sensor, wired off the board or not at all",
+  "kinds": [
+   "wrong_footprint",
+   "wrong_pinout"
+  ],
+  "refs": [
+   "U4"
+  ],
+  "pins": [
+   "U4.4",
+   "U4.5"
+  ],
+  "keys": [
+   "484bb4b4c8395db3"
+  ]
+ },
+ {
+  "id": "r23-hall-divider-3-67-v",
+  "cases": [
+   "r23"
+  ],
+  "claim": "hall divider 3.67 V",
+  "verdict": "false",
+  "reason": "sensor field says 2.5 +/- 2 V, so at most 4.5 V, which gives 3.30 V",
+  "kinds": [
+   "level_mismatch",
+   "overvoltage",
+   "wrong_value"
+  ],
+  "refs": [
+   "R24",
+   "R25",
+   "U3"
+  ],
+  "pins": [
+   "R24.2",
+   "R25.2",
+   "U3.15"
+  ],
+  "nets": [
+   "Net-(U3-GP6)",
+   "Net-(U4-OUT)"
+  ],
+  "keys": [
+   "5a465734f6ac09a5",
+   "8f441f1134033c68",
+   "c64609e1192b8a20",
+   "ceda5f143e12a56c"
+  ]
+ },
+ {
+  "id": "r23-16-a-fuse",
+  "cases": [
+   "r23"
+  ],
+  "claim": "16 A fuse",
+  "verdict": "harmless",
+  "reason": "fact right; no datasheet limit broken; a short still trips it",
+  "kinds": [
+   "wrong_value"
+  ],
+  "refs": [
+   "D1",
+   "U2"
+  ],
+  "pins": [
+   "D1.3",
+   "U2.1"
+  ],
+  "nets": [
+   "+325V",
+   "Net-(AC1-Pad1)"
+  ],
+  "keys": [
+   "1d09525258a65d1c",
+   "e0263debfe5d7bca"
+  ]
+ }
+]

@@ -1,0 +1,104 @@
+{
+ "records": [
+  {
+   "when": "2026-12-29 14:25 to 16:12",
+   "who": "ingest",
+   "board_used": true,
+   "cases": [
+    "c06"
+   ],
+   "what": "The project of c06 was cloned and used to develop the KiCad reader, and facts about it were passed to the checks, router and lead agents.",
+   "effect": "c06 is a dev case since the audit, before any model run on held-out cases."
+  },
+  {
+   "when": "2026-12-29 15:24 to 16:05",
+   "who": "router",
+   "board_used": true,
+   "cases": [
+    "r04",
+    "r09",
+    "r10",
+    "r11",
+    "r12",
+    "c05",
+    "c07"
+   ],
+   "what": "Seven held-out boards were stripped and rerouted to tune the router; two of them changed its settings. Only sizes, layers and, for one board, pads and nets of one area were looked at.",
+   "effect": "They stay held out for fault finding and are excluded from repair, routing and build scores. Fault finding is reported with and without them."
+  },
+  {
+   "when": "2026-12-29 17:00",
+   "who": "checks",
+   "board_used": true,
+   "cases": [
+    "r02",
+    "r05",
+    "r14",
+    "r16",
+    "i07",
+    "i10",
+    "i11",
+    "i16",
+    "i18",
+    "i19",
+    "i23",
+    "c04"
+   ],
+   "what": "Six old builds of three held-out projects were still in the case cache under the dev numbers i12 to i14, an error of the benchmark. One script loaded them with the dev cases and ran the electrical checks on them. Finding titles and single parts of two of the projects were read, and parts of the third may have been in a merged part list.",
+   "effect": "All held-out cases of these projects count as seen. The copies were deleted. Words for recognising a part's kind that only these boards needed were removed before the work reached the shared tree; no electrical rule or threshold came from them."
+  },
+  {
+   "when": "2026-12-29 15:24 to 16:05",
+   "who": "router",
+   "board_used": false,
+   "cases": [],
+   "what": "The layout files of 49 boards in the case cache, held-out ones included, were read by script for part counts, sizes and layers.",
+   "effect": "No fault, name or net was printed, so no case is excluded for this."
+  },
+  {
+   "when": "2026-12-29, before 16:45",
+   "who": "ingest",
+   "board_used": false,
+   "cases": [],
+   "what": "One text search opened every schematic in the case cache, held-out ones included, to count uses of alternate pin functions.",
+   "effect": "Only counts were printed, so no case is excluded for this."
+  },
+  {
+   "when": "2026-12-29, before 16:45",
+   "who": "parts",
+   "board_used": false,
+   "cases": [
+    "r02",
+    "r09",
+    "r10",
+    "r11",
+    "r14",
+    "r17",
+    "i11",
+    "i16",
+    "i19",
+    "i23"
+   ],
+   "what": "Three datasheets of held-out cases were used to tune reading footprints from datasheets, and all stored datasheets were searched as text.",
+   "effect": "Footprint results on these cases count as seen. Fault finding is not affected."
+  },
+  {
+   "when": "2026-12-29 15:47",
+   "who": "engine",
+   "board_used": false,
+   "cases": [
+    "x01"
+   ],
+   "what": "The definition of the challenge board, faults included, was printed while looking for case fields.",
+   "effect": "The challenge board has public answers and is reported on its own, outside all totals."
+  },
+  {
+   "when": "2026-12-29 from 16:30",
+   "who": "checks",
+   "board_used": false,
+   "cases": [],
+   "what": "The electrical checks were run on KiCad's own demo projects. One placement test board was a copy of a demo board. The placement solvers did not use it.",
+   "effect": "That board was withdrawn from the placement test before any placement was run, and the next board in the fixed order took its place."
+  }
+ ]
+}

@@ -1,0 +1,225 @@
+[
+ {
+  "case": "c01",
+  "ref": "U201",
+  "pins": {
+   "143": "GND"
+  },
+  "sheet": "STM32F446ZCTx.pdf",
+  "page": 24,
+  "quote": "An external power supply supervisor should monitor VDD and maintain the device in reset mode",
+  "verdict": "wrong",
+  "note": "PDR_ON is at VSS, which turns the internal reset off. NRST has only a 10k pull-up and a button, so nothing holds reset while VDD rises."
+ },
+ {
+  "case": "c01",
+  "ref": "U201",
+  "pins": {
+   "6": "VDD"
+  },
+  "sheet": "STM32F446ZCTx.pdf",
+  "page": 31,
+  "quote": "VBAT pin has to be connected to VDD",
+  "verdict": "right"
+ },
+ {
+  "case": "c02",
+  "ref": "U201",
+  "pins": {
+   "1": "/2-Power/DC_IN_POS",
+   "2": "/2-Power/DC_IN_POS",
+   "5": "/2-Power/DC_IN_POS",
+   "6": "/2-Power/DC_IN_POS",
+   "3": "/2-Power/RP_GATE",
+   "4": "Vbi"
+  },
+  "sheet": "ZXMP3A17E6TA.pdf",
+  "page": 1,
+  "figure": "Pin-out drawing: 1, 2, 5, 6 drain; 3 gate; 4 source.",
+  "verdict": "right",
+  "note": "Drain at the input and source at the load is right for reverse-polarity protection."
+ },
+ {
+  "case": "c02",
+  "ref": "U301",
+  "pins": {
+   "1": "GND",
+   "4": "GND",
+   "2": "/3-BatteryIndicator/BI_B2",
+   "5": "/3-BatteryIndicator/BI_B1",
+   "6": "/3-BatteryIndicator/BI_B1",
+   "3": "/3-BatteryIndicator/BI_C1"
+  },
+  "sheet": "MMDT2222A-7-F.pdf",
+  "page": 1,
+  "figure": "Device schematic: 1 E2, 2 B2, 3 C1, 4 E1, 5 B1, 6 C2.",
+  "verdict": "right"
+ },
+ {
+  "case": "c02",
+  "ref": "U101",
+  "pins": {
+   "5": "VS",
+   "2": "GND"
+  },
+  "sheet": "OPA145.pdf",
+  "page": 3,
+  "quote": "V+ 7 5 \u2014 Positive (highest) power supply",
+  "verdict": "right"
+ },
+ {
+  "case": "c02",
+  "ref": "U102",
+  "pins": {
+   "5": "VS",
+   "2": "GND"
+  },
+  "sheet": "OPA145.pdf",
+  "page": 3,
+  "quote": "V+ 7 5 \u2014 Positive (highest) power supply",
+  "verdict": "right"
+ },
+ {
+  "case": "c01",
+  "ref": "U201",
+  "pins": {
+   "71": "Net-(U201-VCAP_1)",
+   "106": "Net-(U201-VCAP_2)"
+  },
+  "sheet": "STM32F446ZCTx.pdf",
+  "page": 26,
+  "quote": "Two external ceramic capacitors should be connected on VCAP_1 and VCAP_2 pin.",
+  "verdict": "right"
+ },
+ {
+  "case": "c01",
+  "ref": "U301",
+  "pins": {
+   "7": "GND"
+  },
+  "sheet": "24LC08.pdf",
+  "page": 5,
+  "quote": "The WP pin must be connected to either VSS or VCC.",
+  "verdict": "right"
+ },
+ {
+  "case": "c01",
+  "ref": "U301",
+  "pins": {
+   "1": "GND",
+   "2": "GND",
+   "3": "GND"
+  },
+  "sheet": "24LC08.pdf",
+  "page": 5,
+  "quote": "The A0, A1 and A2 pins are not used by the 24XX08.",
+  "verdict": "right"
+ },
+ {
+  "case": "c01",
+  "ref": "U303",
+  "pins": {
+   "3": "VDD",
+   "9": "VDD",
+   "43": "VDD",
+   "49": "VDD"
+  },
+  "sheet": "IS42S16160J.pdf",
+  "page": 3,
+  "quote": "Vddq Power Supply for I/O Pin",
+  "verdict": "right",
+  "note": "Pins 1 to 54 follow the x16 drawing on p. 3."
+ },
+ {
+  "case": "c01",
+  "ref": "U601",
+  "pins": {
+   "1": "GND",
+   "2": "/Power/+3V3",
+   "3": "+5V"
+  },
+  "sheet": "LD1117S33TR_SOT223.pdf",
+  "page": 6,
+  "figure": "SOT-223 drawing: 1 ADJ/GND, 2 VOUT, 3 VIN.",
+  "verdict": "right"
+ },
+ {
+  "case": "c01",
+  "ref": "U501",
+  "pins": {
+   "10": "VDD",
+   "8": "Net-(U501-3V3OUT)"
+  },
+  "sheet": "FT230XQ.pdf",
+  "page": 7,
+  "quote": "If VCC is 3V3 then 3V3OUT must also be driven with 3V3 input",
+  "verdict": "wrong",
+  "note": "VCC is on the 3.3 V rail, but 3V3OUT only has a capacitor, VCCIO and RESET# on it."
+ },
+ {
+  "case": "c01",
+  "ref": "U501",
+  "pins": {
+   "2": "/MCU/UART2.TX"
+  },
+  "sheet": "FT230XQ.pdf",
+  "page": 8,
+  "quote": "Receiving Asynchronous Data Input",
+  "verdict": "right"
+ },
+ {
+  "case": "c01",
+  "ref": "U501",
+  "pins": {
+   "15": "/MCU/UART2.RX"
+  },
+  "sheet": "FT230XQ.pdf",
+  "page": 8,
+  "quote": "Transmit Asynchronous Data Output",
+  "verdict": "right"
+ },
+ {
+  "case": "c01",
+  "ref": "U501",
+  "pins": {
+   "17": "GND",
+   "3": "GND",
+   "13": "GND"
+  },
+  "sheet": "FT230XQ.pdf",
+  "page": 7,
+  "quote": "Pin 17 is the centre pad under the IC. Connect to GND",
+  "verdict": "right"
+ },
+ {
+  "case": "c01",
+  "ref": "U501",
+  "pins": {
+   "6": "Net-(U501-USBDP)",
+   "7": "Net-(U501-USBDM)",
+   "9": "Net-(U501-3V3OUT)"
+  },
+  "sheet": "FT230XQ.pdf",
+  "page": 7,
+  "quote": "Reset input (active low)",
+  "verdict": "right"
+ },
+ {
+  "case": "c01",
+  "ref": "U302",
+  "pins": {
+   "1": "/MCU/QSPI.NCS",
+   "2": "/MCU/QSPI.IO1",
+   "3": "/MCU/QSPI.IO2",
+   "4": "GND",
+   "5": "/MCU/QSPI.IO0",
+   "6": "/MCU/QSPI.SCK",
+   "7": "/MCU/QSPI.IO3",
+   "8": "VDD"
+  },
+  "sheet": "IS25LP064A-JBLE.pdf",
+  "page": 7,
+  "figure": "8-pin SOIC 208mil: 1 CE#, 2 SO (IO1), 3 WP# (IO2), 4 GND, 5 SI (IO0), 6 SCK, 7 HOLD# (IO3), 8 Vcc.",
+  "verdict": "right"
+ }
+]
