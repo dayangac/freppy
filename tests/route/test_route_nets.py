@@ -170,7 +170,7 @@ def test_hole_gap_is_judged_apart_from_the_router():
     machine = get_machine("jlcpcb-2layer")
     known = machine.model_copy(update={"min_hole_gap": 0.25})
     done, _, found = verify(design, known)
-    assert not done and [(f.rule, f.severity) for f in found] == [("route.hole_gap", "error")]
+    assert not done and [(f.rule, f.severity) for f in found] == [("machine.hole_gap", "error")]
     # Nobody published this one, so it is KiCad's default and only a warning.
     done, _, found = verify(design, machine.model_copy(update={"min_hole_gap": None}))
     assert done and [(f.rule, f.severity) for f in found] == [("route.hole_gap", "warning")]

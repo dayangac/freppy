@@ -76,12 +76,12 @@ def test_same_seed_same_board():
 
 def test_crossing_nets_need_two_layers():
     clean(route(spoke(4), FAB))
-    result = route(spoke(4), MILL, timeout=10)
+    result = route(spoke(4), MILL)
     assert not result.complete
     # Two of the four can go round the ends of the rows at best.
     assert 1 <= len(result.unrouted) <= 3
-    assert {f.rule for f in result.findings} == {"route.unrouted"}
-    assert len(result.findings) == len(result.unrouted)
+    rules = [f.rule for f in result.findings]
+    assert sorted(rules) == ["route.jumpers", *["route.unrouted"] * len(result.unrouted)]
     for net, a, b in result.unrouted:
         assert {f"{a.ref}.{a.pin}", f"{b.ref}.{b.pin}"} == {
             f"{n.ref}.{n.pin}" for n in result.design.net(net).nodes
@@ -174,7 +174,11 @@ def test_saved_fill_connects_until_the_board_changes():
                                  layers=[F]))  # fmt: skip
     result = route(design, FAB)
     clean(result)
-    assert result.design.board.zones[0].filled == {}
+    assert result.design.board.tracks
+    # A track of the same net cannot cut the pour, one of another net can.
+    assert result.design.board.zones[0].filled == {F: [area]}
+    design.board.zones[0].net = "B"
+    assert route(design, FAB).design.board.zones[0].filled == {}
     assert len(design.board.zones[0].filled) == 1
 
 

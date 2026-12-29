@@ -3,6 +3,7 @@ from __future__ import annotations
 import itertools
 import math
 import random
+from collections import deque
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field, replace
 
@@ -10,7 +11,7 @@ import numpy as np
 
 from ..machine.shapes import Shape, groups, outline_edges
 from ..models import Board
-from .field import Clearance, Grid, edge_field, shape_distance
+from .field import Clearance, Grid, cells_inside, edge_field, shape_distance
 from .search import ROOT2, Budget, OutOfWork, find_path, moves
 
 # KiCad's default between two drilled holes.
@@ -49,6 +50,7 @@ class Link:
 class Island:
     cells: dict[int, tuple[float, float]]
     centre: tuple[float, float]
+    label: str = ""
 
 
 @dataclass
@@ -102,10 +104,17 @@ class Negotiator:
         bias: float = 1.0,
         nets: Collection[str] | None = None,
         window: Box | None = None,
+        planes: Sequence[Shape] = (),
+        ties: dict | None = None,
+        via_mm: float = VIA_COST_MM,
+        weight: float = WEIGHT,
+        joints: int = 2,
     ) -> None:
         self.rules, self.rng, self.budget = rules, rng, budget
         self.layers = layers
-        self.weight = WEIGHT
+        self.weight = weight
+        # Only this many layers can be joined anywhere; a wire has no copper between its ends.
+        self.joints = joints
         edges = outline_edges(board)
         if len(edges):
             box = (edges[:, [0, 2]].min(), edges[:, [1, 3]].min(),
@@ -141,8 +150,10 @@ class Negotiator:
         rim = np.zeros((grid.h, grid.w), bool)
         b = grid.border - 1
         rim[b:-b, b:-b] = True
+        self.loose_edge = None
         if len(edges):
             edge = edge_field(grid, edges, max(r_track_edge, r_via_edge) + step)
+            self.loose_edge = [rim & (edge >= r - half_step) for r in (r_track_edge, r_via_edge)]
             self.track_room = rim & (edge >= safe(r_track_edge))
             self.via_room = rim & (edge >= safe(r_via_edge))
         else:
@@ -163,10 +174,10 @@ class Negotiator:
         self.via_busy = np.zeros(self.n, np.int16)
         self.history = np.zeros(size, np.float32)
         self.via_history = np.zeros(self.n, np.float32)
-        self.via_cost = VIA_COST_MM / step
+        self.via_cost = via_mm / step
         across, down = moves(grid.w, 1, bias), moves(grid.w, bias, 1)
         self.tables = (across, down) if len(layers) == 2 else (moves(grid.w),) * 2
-        self.jobs = self._jobs(shapes, ids, nets)
+        self.jobs = self._jobs([*shapes, *planes], ids, nets, ties)
 
     def _stamp(self, radius: float, direction: int) -> np.ndarray:
         """Cells nearer than `radius` to a step in one of four directions, or to a point (4)."""
@@ -180,8 +191,8 @@ class Negotiator:
         near = d < radius - 1e-6
         return (dy[near] * w + dx[near]).astype(np.int64)
 
-    def _jobs(self, shapes: list[Shape], ids: list[int], wanted) -> list[NetJob]:
-        group = groups(shapes)
+    def _jobs(self, shapes: list[Shape], ids: list[int], wanted, ties) -> list[NetJob]:
+        group = groups(shapes, ties)
         nets: dict[str, dict[int, list[int]]] = {}
         for i, s in enumerate(shapes):
             if s.kind in ("hole", "keepout") or s.net is None:
@@ -193,20 +204,29 @@ class Negotiator:
             # Loose copper of the net joins in, but is no reason to route by itself.
             if sum(any(shapes[i].kind == "pad" for i in v) for v in parts.values()) < 2:
                 continue
-            islands = [self._island([shapes[i] for i in members]) for members in parts.values()]
+            # A piece of a pour that holds nothing needs no link.
+            parts = [v for v in parts.values() if any(shapes[i].kind != "fill" for i in v)]
+            islands = [self._island([shapes[i] for i in members]) for members in parts]
             at = np.array([i.centre for i in islands])
             span = float(np.ptp(at[:, 0]) + np.ptp(at[:, 1]))
-            jobs.append(NetJob(name, ids[next(iter(parts.values()))[0]], islands, span))
+            jobs.append(NetJob(name, ids[parts[0][0]], islands, span))
         return jobs
 
     def _island(self, members: list[Shape]) -> Island:
         grid, cells = self.grid, {}
         for shape in sorted(members, key=lambda s: s.kind != "pad"):
+            if shape.kind == "fill":
+                on = [k for k, name in enumerate(self.layers) if name in shape.layers]
+                for cell in cells_inside(grid, shape.points).tolist() if on else ():
+                    for k in on:
+                        cells.setdefault(k * self.n + cell, grid.point(cell))
+                continue
             rows, cols = grid.window(shape.box, 0)
             x, y = np.meshgrid(grid.xs[cols], grid.ys[rows])
             inside = shape_distance(shape, x, y) <= 1e-9
             yy, xx = np.nonzero(inside)
             flat = (yy + rows.start) * grid.w + xx + cols.start
+            wide = len(flat) > 0 and (len(shape.points) > 4 or shape.kind == "drawing")
             if not len(flat):
                 col = round((shape.at[0] - grid.x0) / grid.step)
                 row = round((shape.at[1] - grid.y0) / grid.step)
@@ -216,14 +236,15 @@ class Negotiator:
             for cell in flat.tolist():
                 if shape.kind == "track":
                     anchor = self._on_line(shape, cell)
-                elif len(shape.points) > 4:
+                elif wide:
                     anchor = grid.point(cell)
                 else:
                     anchor = shape.at
                 for k, name in enumerate(self.layers):
                     if name in shape.layers:
                         cells.setdefault(k * self.n + cell, anchor)
-        return Island(cells, members[0].at)
+        first = min(members, key=lambda s: s.kind != "pad")
+        return Island(cells, first.at, first.label)
 
     def _on_line(self, shape: Shape, cell: int) -> tuple[float, float]:
         x, y = self.grid.point(cell)
@@ -309,6 +330,51 @@ class Negotiator:
             count += sum(not flat[list(island.cells)].any() for island in job.islands)
         return count
 
+    def walled_in(self, names: Collection[str]) -> list[tuple[str, str]]:
+        """Nets with a pad that no path leaves, even with every other net off the board.
+
+        A legal path is never farther than half a cell diagonal from a grid point, so cells are
+        open here when they are that much too close. What stays shut is shut for certain.
+        """
+        if self.loose_edge is None:
+            return []
+        slack = self.grid.step / ROOT2 + 1e-6
+        near = self.rules.width / 2 + self.rules.gap - slack
+        near_via = self.rules.via_size / 2 + self.rules.gap - slack
+        w, n = self.grid.w, self.n
+        around = [dy * w + dx for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dx or dy]
+        found = []
+        for job in self.jobs:
+            if job.name not in names:
+                continue
+            others = self.field.to_others(job.id)
+            open_ = np.concatenate([(others[k] >= near) & self.loose_edge[0] for k in self.pick])
+            free = open_.ravel().tobytes()
+            swap = None
+            if len(self.pick) == 2:
+                swap = ((others.min(axis=0) >= near_via) & self.loose_edge[1]).ravel().tobytes()
+            own = [{c + d for c in island.cells for d in (0, *around)} for island in job.islands]
+            for k in sorted(range(len(own)), key=lambda k: len(own[k])):
+                rest = set().union(*(own[j] for j in range(len(own)) if j != k))
+                seen, todo = set(own[k]), deque(own[k])
+                met = not rest.isdisjoint(seen)
+                while todo and not met:
+                    c = todo.popleft()
+                    steps = [c + d for d in around]
+                    if swap and swap[c % n]:
+                        steps.append(c + n if c < n else c - n)
+                    for e in steps:
+                        if e in rest:
+                            met = True
+                        elif e not in seen and 0 <= e < len(free) and free[e]:
+                            seen.add(e)
+                            todo.append(e)
+                self.budget.used += len(seen)
+                if not met:
+                    found.append((job.name, job.islands[k].label))
+                    break
+        return found
+
     def _pieces(self, job: NetJob) -> list[dict[int, tuple[float, float] | None]]:
         """Cells of each connected piece of the net, given the links it still has."""
         pieces: list[dict] = [dict(island.cells) for island in job.islands]
@@ -321,7 +387,8 @@ class Negotiator:
                 else:
                     rest.append(piece)
             for c in link.cells:
-                merged.setdefault(c, None)
+                if c < self.joints * self.n:
+                    merged.setdefault(c, None)
             pieces = [merged, *rest]
         return pieces
 
@@ -378,7 +445,8 @@ class Negotiator:
             job.links.append(Link(path, cells[path[0]], tree[path[-1]]))
             if via is not None:
                 self._reserve_vias(path, via)
-            tree = {**dict.fromkeys(path), **tree, **cells}
+            solid = (c for c in path if c < self.joints * n)
+            tree = {**dict.fromkeys(solid), **tree, **cells}
             flat = np.fromiter(tree, np.int64, len(tree)) % n
             tx, ty = flat % w, flat // w
 

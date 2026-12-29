@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import itertools
 import math
+from collections.abc import Collection
 
 import numpy as np
 
-from ..machine.shapes import Shape, edges_of, segment_distance
+from ..machine.shapes import Shape, close_pairs, edges_of, groups, segment_distance
 from ..models import Track, Via
-from .negotiate import Negotiator, NetJob, Rules, fit
+from .negotiate import Negotiator, NetJob, Rules, fit, net_ids
 from .search import Budget
 
 Point = tuple[float, float]
@@ -26,6 +27,17 @@ class Copper:
         self.count = 0
         for segment, radius, net, on in rows:
             self.add(segment, radius, net, on)
+
+    @classmethod
+    def of(cls, shapes: list[Shape], ids: list[int], edges, stack: list[str], rules: Rules):
+        rows = [
+            (edge, fit(s, rules).radius, net, [stack.index(k) for k in s.layers if k in stack])
+            for s, net in zip(shapes, ids, strict=True)
+            for edge in edges_of(s.points)
+        ]
+        every = list(range(len(stack)))
+        rows += [(tuple(e), rules.edge - rules.gap, -2, every) for e in edges]
+        return cls(rows, len(stack))
 
     def add(self, segment, radius: float, net: int, on: list[int]) -> int:
         if self.count == len(self.data):
@@ -151,13 +163,7 @@ def lay_copper(
     """Turn grid paths into tracks: snapped to pads, straightened, supplies widened."""
     n = plan.n
     every = list(range(len(stack)))
-    rows = [
-        (edge, fit(s, rules).radius, net, [stack.index(k) for k in s.layers if k in stack])
-        for s, net in zip(shapes, ids, strict=True)
-        for edge in edges_of(s.points)
-    ]
-    rows += [(tuple(e), rules.edge - rules.gap, -2, every) for e in edges]
-    copper = Copper(rows, len(stack))
+    copper = Copper.of(shapes, ids, edges, stack, rules)
 
     runs = []
     vias: dict[tuple[int, int], Via] = {}
@@ -236,4 +242,84 @@ def lay_copper(
     return tracks, list(vias.values())
 
 
-__all__ = ["lay_copper", "merge", "straighten"]
+def _nearest(p: Point, shape: Shape) -> Point:
+    """The point of the shape's border nearest to `p`."""
+    best, found = math.inf, shape.at
+    for ax, ay, bx, by in edges_of(shape.points):
+        dx, dy = bx - ax, by - ay
+        size = dx * dx + dy * dy
+        t = min(1, max(0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / size)) if size else 0
+        q = ax + t * dx, ay + t * dy
+        if math.dist(p, q) < best:
+            best, found = math.dist(p, q), q
+    return found
+
+
+def join_close_pads(
+    shapes: list[Shape],
+    planes: list[Shape],
+    nets: Collection[str] | None,
+    layers: list[str],
+    edges: np.ndarray,
+    stack: list[str],
+    rules: list[Rules],
+    tied: dict,
+) -> list[Track]:
+    """Straight tracks between pads of one net that no other track could pass between.
+
+    They run from the exact middle of a pad, which the grid may miss on a fine pitch.
+    """
+    ids = net_ids(shapes)
+    limit = max(r.width + 2 * r.gap for r in rules)
+    group = dict(enumerate(groups([*shapes, *planes], tied)))
+    pads = [
+        i
+        for i, s in enumerate(shapes)
+        if s.kind == "pad" and s.net and (nets is None or s.net in nets)
+    ]
+    pairs = close_pairs([shapes[i] for i in pads], limit, lambda a, b: a.net == b.net)
+    pairs = [(d, pads[i], pads[j]) for i, j, d in pairs if group[pads[i]] != group[pads[j]]]
+    if not pairs:
+        return []
+    fields = [(r, Copper.of(shapes, ids, edges, stack, r)) for r in rules]
+    tracks = []
+    for gap, i, j in sorted(pairs):
+        a, b = shapes[i], shapes[j]
+        shared = [k for k in layers if k in a.layers and k in b.layers]
+        if group[i] == group[j] or not shared or gap <= 0:
+            continue
+        found = None
+        for (r, copper), layer in itertools.product(fields, shared):
+            if gap >= r.width + 2 * r.gap:
+                continue
+            for one, two in ((a, b), (b, a), (a, None)):
+                start, end = one.at, b.at
+                if two is not None:
+                    end = _nearest(start, two)
+                    size = math.dist(start, end) or 1
+                    # Far enough in to overlap with the full width of the track.
+                    into = 1 + min(r.width / 2, 0.45 * min(_sides(two))) / size
+                    end = tuple(s + into * (e - s) for s, e in zip(start, end, strict=True))
+                start, end = _round(start), _round(end)
+                if copper.room(start, end, stack.index(layer), ids[i]) >= r.width / 2 + r.gap - 1e-6:
+                    found = Track(net=a.net, x1=start[0], y1=start[1], x2=end[0], y2=end[1],
+                                  width=r.width, layer=layer)  # fmt: skip
+                    break
+            if found:
+                break
+        if found:
+            tracks.append(found)
+            old, new = group[i], group[j]
+            group = {k: new if g == old else g for k, g in group.items()}
+            for _, copper in fields:
+                copper.add((found.x1, found.y1, found.x2, found.y2), found.width / 2, ids[i],
+                           [stack.index(found.layer)])  # fmt: skip
+    return tracks
+
+
+def _sides(shape: Shape) -> tuple[float, float]:
+    x0, y0, x1, y1 = shape.box
+    return x1 - x0, y1 - y0
+
+
+__all__ = ["join_close_pads", "lay_copper", "merge", "straighten"]

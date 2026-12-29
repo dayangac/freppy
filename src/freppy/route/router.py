@@ -15,22 +15,37 @@ from ..machine.shapes import (
     bores,
     close_pairs,
     copper_layers,
+    drawings,
+    fills,
     keepouts,
     on_layers,
     outline_edges,
+    ties,
 )
-from ..models import Design, Finding, Location, Machine, RouteResult, Severity, Zone
-from .cleanup import lay_copper
-from .negotiate import Box, Negotiator, Rules, net_ids
+from ..models import (
+    Design,
+    Finding,
+    Location,
+    Machine,
+    Part,
+    RouteResult,
+    Severity,
+    Track,
+    Via,
+    Zone,
+)
+from .cleanup import join_close_pads, lay_copper
+from .jumpers import add_wires, describe
+from .negotiate import WEIGHT, Box, Negotiator, Rules, net_ids
 from .search import Budget
-from .verify import faulty_tracks, hole_gap, verify
+from .verify import SPACING, faulty_tracks, hole_gap, verify
 
 SUPPLY = re.compile(
     r"^[+-]?\d+(\.\d+)?V\d*|(^|[^A-Z])[ADP]?(GND|VCC|VDD|VSS|VEE|VIN|VOUT|VBAT|VBUS|VSYS)", re.IGNORECASE
 )
 ROUNDS = 30
 # Search steps for one board, over all attempts.
-WORK = 6_000_000
+WORK = 4_000_000
 # Room around the named nets that a partial reroute looks at first.
 MARGIN_MM = 15
 # No common pour clearance is wider, so copper farther away leaves a fill as it was.
@@ -100,6 +115,64 @@ def _note(rule: str, title: str, detail: str) -> Finding:
     return Finding(id=rule, rule=rule, severity=Severity.warning, title=title, detail=detail)
 
 
+def _too_close(findings: list[Finding], machine: Machine) -> list[Finding]:
+    """Fixed copper that already breaks a limit, which no routing can mend."""
+    bad = [f for f in findings if f.rule in SPACING and f.severity == Severity.error]
+    if not bad:
+        return []
+    more = f" There are {len(bad) - 1} more such places." if len(bad) > 1 else ""
+    return [
+        Finding(
+            id="route.hopeless",
+            rule="route.hopeless",
+            severity=Severity.warning,
+            title=f"No routing can make this placement legal on {machine.name}",
+            detail=f"{bad[0].title}. {bad[0].detail}{more} Move the parts, or use other footprints "
+            "or another machine. The router stopped early.",
+            locations=bad[0].locations,
+        )
+    ]
+
+
+def _shut_in(net: str, pin: str, rules: Rules, machine: Machine) -> Finding:
+    return Finding(
+        id=f"route.hopeless-{net}",
+        rule="route.hopeless",
+        severity=Severity.warning,
+        title=f"No track can reach {pin} on net {net}",
+        detail=f"With {rules.width:g} mm tracks and {rules.gap:g} mm gaps, the smallest that the "
+        f"router uses on {machine.name}, fixed copper and the board edge close every way out, "
+        "whatever the other nets do. Move the parts, or use another footprint or machine.",
+        locations=[Location(ref=pin.split(".")[0] if "." in pin else None, net=net)],
+    )
+
+
+def _with_wires(
+    empty: Design,
+    partial: Design,
+    missing,
+    machine: Machine,
+    layer: str,
+    area: float,
+    seed: int,
+    budget: Budget,
+    nets: set[str] | None,
+) -> tuple[Design, list[Part]] | None:
+    """A complete board with wire links: around the tracks found so far, else from the start."""
+    rules = _rules(machine)[-1]
+    step = max(0.2, (area / MAX_CELLS) ** 0.5)
+    for number, (base, names) in enumerate(((partial, {m[0] for m in missing}), (empty, nets))):
+        own = Budget(WORK // 8, budget.deadline)
+        wired, parts = add_wires(
+            base, machine, layer, rules, step, names, f"{seed}/wire{number}", own
+        )
+        budget.late = budget.late or own.late
+        done, _, findings = verify(wired, machine, nets, verify(base, machine, nets)[2])
+        if parts and done and not [f for f in findings if f.severity == Severity.error]:
+            return wired, parts
+    return None
+
+
 def _refill(design: Design, tracks: int, vias: int) -> tuple[Design, list[Finding]]:
     """Drop the fills that new copper made stale, and say which pours must be filled again."""
     board = design.board
@@ -115,7 +188,8 @@ def _refill(design: Design, tracks: int, vias: int) -> tuple[Design, list[Findin
             continue
         area = Shape("zone", zone.net, tuple(map(tuple, zone.polygon)), 0.0,
                      on_layers(zone.layers, stack))  # fmt: skip
-        if close_pairs([area, *new], POUR_REACH_MM, lambda a, b: a.kind == "zone"):
+        others = [s for s in new if zone.net is None or s.net != zone.net]
+        if close_pairs([area, *others], POUR_REACH_MM, lambda a, b: a.kind == "zone"):
             stale[i] = zone
     if not stale:
         return design, []
@@ -155,12 +229,11 @@ def _area(box: Box) -> float:
     return (box[2] - box[0] + 1) * (box[3] - box[1] + 1)
 
 
-def _windows(design: Design, shapes: list[Shape], nets: set[str] | None) -> list[Box | None]:
-    """Where to route: near the named nets first, where a fine grid is affordable, then anywhere."""
-    if nets is None:
-        return [None]
+def _windows(design: Design, shapes: list[Shape], missing) -> list[Box | None]:
+    """Where to route: near the open links first, where a fine grid is affordable, then anywhere."""
     whole = _board_box(design, shapes)
-    boxes = np.array([s.box for s in shapes if s.kind == "pad" and s.net in nets])
+    ends = {(node.ref, node.pin) for _, *link in missing for node in link}
+    boxes = np.array([s.box for s in shapes if s.kind == "pad" and (s.ref, s.pin) in ends])
     low, high = boxes[:, :2].min(0) - MARGIN_MM, boxes[:, 2:].max(0) + MARGIN_MM
     near = (*map(max, whole[:2], low), *map(min, whole[2:], high))
     return [near, None] if _area(near) < 0.7 * _area(whole) else [None]
@@ -173,6 +246,7 @@ def route(
     seed: int = 0,
     timeout: float = 60,
     nets: Collection[str] | None = None,
+    jumpers: bool = False,
 ) -> RouteResult:
     """Route the unconnected nets of a placed board and judge the result from its geometry.
 
@@ -182,9 +256,15 @@ def route(
 
     Tracks may cross the pour of another net. That pour then loses its saved fill, and a
     `route.refill` finding and a line in `Design.warnings` ask for a new one. A net joined only by
-    pours gets tracks. The search stops after a fixed
+    pours gets tracks when the whole board is routed. With `nets`, the saved fills of those nets
+    count as connections; if a `route.refill` finding names one of them, check it again after the
+    refill, because new copper of another net may have cut it. The search stops after a fixed
     amount of work, so the same seed gives the same board on any machine. `timeout` is a safety
     stop; when it fires, a `route.timeout` finding says so.
+
+    A `route.hopeless` finding means that no routing can finish this placement on this machine.
+    When one copper layer is not enough, a `route.jumpers` finding lists wire links that would
+    complete the board. They are added, as parts W1, W2 and so on, only with `jumpers`.
     """
     if isinstance(nets, str):
         raise TypeError("nets must be a collection of net names, not one string")
@@ -200,61 +280,86 @@ def route(
     known = [] if nets is None else verify(work, machine, ())[2]
     done, missing, findings = verify(work, machine, nets, known)
     best = (len(missing), 0.0, work, done, missing, findings)
+    notes = _too_close(findings, machine) if nets is None and missing else []
+    most = WORK // 4 if notes else WORK
 
     if missing and timeout > 0:
         stack = copper_layers(board)
         layers = _routing_layers(work, machine, stack)
-        shapes = board_shapes(work) + bores(work) + keepouts(board)
-        ids = net_ids(shapes)
+        shapes = board_shapes(work) + drawings(work) + bores(work) + keepouts(board)
+        # A full reroute may cut any pour, so only a partial one relies on them.
+        planes = [] if nets is None else [s for s in fills(board) if s.net in nets]
         edges = outline_edges(board)
+        tied = ties(work)
         supplies = supply_nets(work)
-        windows = _windows(work, shapes, nets)
-        attempts = [
-            (window, last, attempt)
-            for window in windows
-            for listed in [
-                list(_attempts(machine, _area(window or _board_box(work, shapes))))
-            ]
-            for last in [listed[-1][1]]
-            for attempt in (listed[:-2] if window else listed)
-        ]
-        for number, (window, finest, (rules, step, bias)) in enumerate(attempts):
+        size = _area(_board_box(work, shapes))
+        links = join_close_pads(
+            shapes, planes, nets, layers, edges, stack, _rules(machine), tied
+        )
+        old = len(board.tracks), len(board.vias)
+
+        def judge(tracks: list[Track], vias: list[Via]) -> bool:
+            """Keep this board if it beats the best one; true when nothing is missing."""
+            nonlocal best
+            trial = board.model_copy(
+                update={"tracks": board.tracks + links + tracks, "vias": board.vias + vias}
+            )
+            trial = _drop_faults(work.model_copy(update={"board": trial}), machine, *old)
+            filled, refill = _refill(trial, *old)
+            done, missing, findings = verify(filled if nets is None else trial, machine, nets, known)
+            new = trial.board.tracks[old[0] :]
+            size = sum(abs(t.x1 - t.x2) + abs(t.y1 - t.y2) for t in new) + 5 * len(vias)
+            # The untouched board ranks last at equal links, so partial copper is kept.
+            if best[1] == 0 or (len(missing), size) < best[:2]:
+                best = (len(missing), size, filled, done, missing, findings + refill)
+            return not missing
+
+        if links:
+            start = work.model_copy(
+                update={"board": board.model_copy(update={"tracks": board.tracks + links})}
+            )
+            shapes = board_shapes(start) + drawings(work) + bores(work) + keepouts(board)
+        attempts = []
+        if not (links and judge([], [])):
+            for window in [None] if nets is None else _windows(work, shapes, best[4]):
+                listed = list(_attempts(machine, _area(window) if window else size, len(layers)))
+                finest = listed[-1][1]
+                attempts += [(window, finest, a) for a in (listed[:-2] if window else listed)]
+        ids = net_ids(shapes)
+        for number, (window, finest, (rules, step, bias, weight)) in enumerate(attempts):
             if number and budget.spent:
                 break
-            # The search near the nets must leave work to try the whole board.
-            budget.cap = WORK // 2 if window else WORK
+            # The search near the open links must leave work to try the whole board.
+            budget.cap = most // 2 if window else most
             if budget.used >= budget.cap:
                 continue
             plan = Negotiator(
                 board, shapes, stack, layers, rules, step,
-                random.Random(f"{seed}/{number}"), budget, bias, nets, window,
+                random.Random(f"{seed}/{number}"), budget, bias, nets, window, planes, tied,
+                weight=weight,
             )  # fmt: skip
             # A finer grid follows, and it may reach pads that this one cannot.
             if step > finest and plan.sealed():
                 continue
             jobs = plan.run(ROUNDS)
             wide = {name: max(0.5, 2 * rules.width) for name in supplies}
-            tracks, vias = lay_copper(
-                plan, jobs, shapes, ids, edges, stack, rules, wide, budget
-            )
-            trial = work.model_copy(
-                update={
-                    "board": board.model_copy(
-                        update={"tracks": board.tracks + tracks, "vias": board.vias + vias}
-                    )
-                }
-            )
-            trial = _drop_faults(trial, machine, len(board.tracks), len(board.vias))
-            trial, refill = _refill(trial, len(board.tracks), len(board.vias))
-            done, missing, findings = verify(trial, machine, nets, known)
-            findings += refill
-            size = sum(abs(t.x1 - t.x2) + abs(t.y1 - t.y2) for t in tracks) + 5 * len(vias)
-            # The untouched board ranks last at equal links, so partial copper is kept.
-            if best[1] == 0 or (len(missing), size) < best[:2]:
-                best = (len(missing), size, trial, done, missing, findings)
-            if not missing:
+            if judge(*lay_copper(plan, jobs, shapes, ids, edges, stack, rules, wide, budget)):
                 break
+            if not notes and window is None and rules == _rules(machine)[-1] and not budget.late:
+                shut = plan.walled_in({name for name, _, _ in best[4]})
+                if shut:
+                    notes += [_shut_in(net, pin, rules, machine) for net, pin in shut]
+                    break
+        if len(layers) == 1 and best[4] and most == WORK and not budget.late:
+            wired = _with_wires(work, best[2], best[4], machine, layers[0], size, seed, budget, nets)
+            if wired:
+                offer = describe(*wired, added=jumpers)
+                notes = [offer] if jumpers else [*notes, offer]
+                if jumpers:
+                    done, missing, findings = verify(wired[0], machine, nets, known)
+                    best = (len(missing), 0.0, wired[0], done, missing, findings)
     _, _, result, done, missing, findings = best
+    findings = findings + notes
     if budget.late:
         findings = [
             *findings,
@@ -274,15 +379,16 @@ def route(
     )
 
 
-def _attempts(machine: Machine, area: float):
+def _attempts(machine: Machine, area: float, layers: int):
+    """Sizes, grid step, layer bias and search weight of each try, in order."""
     finest = max(0.1, (area / MAX_CELLS) ** 0.5)
     rules = _rules(machine)
     for sizes in rules:
         if finest < 0.2:
-            yield sizes, 0.2, 1.2
-        yield sizes, finest, 1.2
-    yield rules[-1], finest, 1.0
-    yield rules[-1], finest, 1.5
+            yield sizes, 0.2, 1.2, WEIGHT
+        yield sizes, finest, 1.2, WEIGHT
+    yield rules[-1], finest, 1.0, WEIGHT
+    yield rules[-1], finest, 1.5, WEIGHT
 
 
 def _drop_faults(design: Design, machine: Machine, tracks: int, vias: int) -> Design:

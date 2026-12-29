@@ -3,12 +3,22 @@ from __future__ import annotations
 from collections.abc import Collection
 
 from ..machine.check import check_machine
-from ..machine.shapes import Shape, board_shapes, bores, close_pairs, fills, groups, keepouts
+from ..machine.shapes import (
+    Shape,
+    board_shapes,
+    bores,
+    close_pairs,
+    drawings,
+    fills,
+    groups,
+    keepouts,
+    ties,
+)
 from ..models import Design, Finding, Location, Machine, Node, Severity
 
 # Placement or footprint faults outside copper spacing do not make a routing incomplete.
 SPACING = {
-    "machine.gap", "machine.uncut_gap", "machine.edge", "machine.track", "route.hole_gap",
+    "machine.gap", "machine.uncut_gap", "machine.edge", "machine.track", "machine.hole_gap",
 }  # fmt: skip
 # KiCad's own default, used when the maker publishes nothing.
 HOLE_GAP = 0.25
@@ -33,11 +43,11 @@ def _near_holes(design: Design, limit: float) -> list[tuple[Shape, Shape, float]
 
 
 def _hole_findings(design: Design, machine: Machine) -> list[Finding]:
-    limit = hole_gap(machine)
-    published = machine.min_hole_gap is not None
-    whose = f"{machine.name} needs" if published else "KiCad's default limit is"
+    """`check_machine` judges a published limit; without one, KiCad's default earns a warning."""
+    if machine.min_hole_gap is not None:
+        return []
     worst: dict[tuple[str, str], tuple[float, Shape, Shape]] = {}
-    for copper, hole, gap in _near_holes(design, limit):
+    for copper, hole, gap in _near_holes(design, HOLE_GAP):
         key = (copper.label, hole.label)
         if key not in worst or gap < worst[key][0]:
             worst[key] = (gap, copper, hole)
@@ -45,9 +55,10 @@ def _hole_findings(design: Design, machine: Machine) -> list[Finding]:
         Finding(
             id=f"route.hole_gap-{a}-{b}",
             rule="route.hole_gap",
-            severity=Severity.error if published else Severity.warning,
+            severity=Severity.warning,
             title=f"{a} is too close to the {b}",
-            detail=f"The gap to the edge of the hole is {gap:.3f} mm; {whose} {limit:g} mm.",
+            detail=f"The gap to the edge of the hole is {gap:.3f} mm; KiCad's default limit is "
+            f"{HOLE_GAP:g} mm. {machine.name} publishes none.",
             locations=[
                 Location(net=copper.net, x=copper.at[0], y=copper.at[1]),
                 Location(ref=hole.ref, pin=hole.pin or None, net=hole.net, x=hole.at[0],
@@ -62,8 +73,8 @@ def unrouted(design: Design) -> list[tuple[str, Node, Node]]:
     """Missing links per net, from exact copper overlap; N separate groups give N-1 links."""
     if design.board is None:
         return []
-    shapes = board_shapes(design) + fills(design.board)
-    group = groups(shapes)
+    shapes = board_shapes(design) + drawings(design) + fills(design.board)
+    group = groups(shapes, ties(design))
     nets: dict[str, dict[int, list[int]]] = {}
     for i, s in enumerate(shapes):
         if s.kind == "pad" and s.net is not None:
@@ -131,7 +142,7 @@ def faulty_tracks(
     design: Design, gap: float, holes: float, fixed: int, fixed_vias: int
 ) -> set[tuple[str, int]]:
     """New tracks and vias that crowd foreign copper, holes or keep-outs, as (kind, index)."""
-    shapes = board_shapes(design)
+    shapes = board_shapes(design) + drawings(design)
 
     def new(s: Shape) -> bool:
         return s.kind == "track" and s.index >= fixed or s.kind == "via" and s.index >= fixed_vias

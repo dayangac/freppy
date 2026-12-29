@@ -64,6 +64,19 @@ class Grid:
         )
 
 
+def cells_inside(grid: Grid, points) -> np.ndarray:
+    """Flat indices of the grid points inside a polygon, by row, so large pours stay cheap."""
+    crossed = np.zeros((grid.h, grid.w + 1), bool)
+    for (ax, ay), (bx, by) in zip(points, [*points[1:], points[0]], strict=True):
+        if ay == by:
+            continue
+        low, high = np.searchsorted(grid.ys, sorted((ay, by)))
+        rows = np.arange(low, high)
+        at = ax + (grid.ys[rows] - ay) * (bx - ax) / (by - ay)
+        crossed[rows, np.searchsorted(grid.xs, at)] ^= True
+    return np.flatnonzero(np.logical_xor.accumulate(crossed, axis=1)[:, :-1])
+
+
 class Clearance:
     """Per layer: distance to the nearest net, that net, and distance to the nearest other net."""
 
