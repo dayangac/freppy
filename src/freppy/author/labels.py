@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import math
 
 from ..models import Design, Label, Machine, Pad
@@ -84,7 +85,8 @@ def label(plan: Plan, design: Design, machine: Machine) -> tuple[Design, list[st
         r: sum(_hit(b, o, 2) for o in taken[sides[r]]) for r, b in bodies.items()
     }  # fmt: skip
     for ref in sorted(bodies, key=lambda r: (-crowd[r], r)):
-        found = _place(ref, bodies[ref], taken[sides[ref]], frame, sizes, pen)
+        others = [b for r, b in bodies.items() if r != ref and sides[r] == sides[ref]]
+        found = _place(ref, bodies[ref], taken[sides[ref]], frame, sizes, pen, others)
         if found is None:
             hidden.append(ref)
             x0, y0, x1, y1 = bodies[ref]
@@ -105,11 +107,18 @@ def _text_box(ref: str, at: Label) -> Box:
     return at.x - w / 2, at.y - h / 2, at.x + w / 2, at.y + h / 2
 
 
+def _away(a: Box, b: Box) -> float:
+    dx, dy = max(a[0] - b[2], b[0] - a[2], 0), max(a[1] - b[3], b[1] - a[3], 0)
+    return math.hypot(dx, dy)
+
+
 def _place(
-    ref: str, body: Box, taken: list[Box], frame: Box, sizes: list[float], pen: float
-) -> Label | None:
-    for size in sizes:
-        for turn in (0, 90):
+    ref: str, body: Box, taken: list[Box], frame: Box, sizes: list[float], pen: float,
+    others: list[Box],
+) -> Label | None:  # fmt: skip
+    # First only where the text is clearly nearer to its own part than to any other.
+    for clear in (0.3, 0.0, -math.inf):
+        for size, turn in itertools.product(sizes, (0, 90)):
             thick = max(pen, round(size * 0.15, 3))
             one = Label(x=0, y=0, size=size, thickness=thick, rotation=turn)
             x0, y0, x1, y1 = _text_box(ref, one)
@@ -119,6 +128,8 @@ def _place(
                     spot[0] >= frame[0] + ROOM and spot[1] >= frame[1] + ROOM
                     and spot[2] <= frame[2] - ROOM and spot[3] <= frame[3] - ROOM
                 )  # fmt: skip
-                if inside and not any(_hit(spot, t, 0.05) for t in taken):
+                if not inside or any(_hit(spot, t, 0.05) for t in taken):
+                    continue
+                if all(_away(spot, o) >= _away(spot, body) + clear for o in others):
                     return one.model_copy(update={"x": round(x, 3), "y": round(y, 3)})
     return None

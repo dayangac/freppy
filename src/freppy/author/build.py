@@ -174,7 +174,7 @@ class _Build:
             size_limit=spec.width > 0 and spec.size_is == "at most",
         )
         self.emit("step_started", step="parts")
-        parts = await choose_parts(self.caller, self.toolkit, self.machine, spec.parts)
+        parts = await choose_parts(self.caller, self.toolkit, self.machine, spec.parts, self.text)
         plan = plan.model_copy(update={"parts": parts})
         self._must_fit(plan, asked + assumed)
         self.emit(
@@ -193,7 +193,7 @@ class _Build:
         self._must_fit(plan, asked + assumed)
         # Circuit rules run again on every board, so only our own findings are carried along.
         own = [f for f in standing if f.rule.startswith("author.")]
-        return plan, [*asked, *assumed, *own, *_unknown_mouths(plan)]
+        return plan, [*asked, *assumed, *own, *_doubts(plan), *_unknown_mouths(plan)]
 
     def _must_fit(self, plan: Plan, notes: list[Finding]) -> None:
         if problem := size_problem(plan, self.machine):
@@ -252,7 +252,7 @@ class _Build:
         unmet = [
             finding(
                 "author.unmet-demand",
-                f"Nothing checks this demand: {demands[d.number - 1]}"[:200],
+                f"{'Only partly' if d.rules else 'Not'} ensured: {demands[d.number - 1]}"[:200],
                 d.unmet,
                 Severity.warning,
                 key=str(d.number),
@@ -261,7 +261,7 @@ class _Build:
             for d in reply.demands
             if d.unmet
         ]
-        return [with_demands(i, reply.demands) for i in ideas], unmet
+        return [with_demands(i, reply.demands, len(self.placement)) for i in ideas], unmet
 
     async def _boards(self, plan: Plan, notes: list[Finding]) -> list[Candidate]:
         trouble: list[str] = []
@@ -322,6 +322,17 @@ class _Build:
             ],
         )
         return found
+
+
+def _doubts(plan: Plan) -> list[Finding]:
+    return [
+        finding(
+            "author.assumed-size", f"Check the size of {p.ref} before buying it",
+            f"Footprint {p.source}: {p.doubt}. The assumption was wrong or the part differs.",
+            Severity.warning, p.ref, locations=[{"ref": p.ref}],
+        )
+        for p in plan.parts if p.doubt
+    ]  # fmt: skip
 
 
 def _unknown_mouths(plan: Plan) -> list[Finding]:

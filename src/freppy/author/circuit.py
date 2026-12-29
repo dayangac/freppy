@@ -23,7 +23,7 @@ from .plan import (
     resolve_pin,
 )
 from .schemas import NetlistReply, PartNeed, Pick, PickReply, RefuteReply, SpecReply
-from .sizes import forgotten, is_upper_limit, mismatch, pitch
+from .sizes import forgotten, in_text, is_upper_limit, mismatch, pitch
 from .toolkit import Toolkit, place_pads
 
 SYMBOLS, FOOTPRINTS = 6, 8
@@ -65,7 +65,8 @@ async def read_spec(caller: Caller, text: str, machine: Machine) -> SpecReply:
         errors = _bad_refs(reply.parts, set())
         if not reply.parts:
             errors.append("parts is empty: list every component")
-        errors += forgotten(text, reply.parts)
+        said = [text, *reply.assumptions, *(f"{p.value}. {p.role}" for p in reply.parts)]
+        errors += forgotten("\n".join(said), reply.parts)
         given = (reply.width, reply.height)
         same = [
             limit for a, b, limit in sizes for c, d in (given, given[::-1])
@@ -119,12 +120,13 @@ def _search(toolkit: Toolkit, need: PartNeed) -> tuple[list, list]:
 
 
 async def choose_parts(
-    caller: Caller, toolkit: Toolkit, machine: Machine, needs: list[PartNeed]
+    caller: Caller, toolkit: Toolkit, machine: Machine, needs: list[PartNeed], text: str = ""
 ) -> list[PlanPart]:
     """Real library parts for each need, with pins and pads that agree."""
     wanted = {n.ref: n for n in needs}
     found: dict[str, tuple[list, list]] = {}
     chosen: dict[str, PlanPart] = {}
+    refused: set[tuple[str, str]] = set()
 
     async def search() -> list[dict]:
         for ref, need in wanted.items():
@@ -135,7 +137,10 @@ async def choose_parts(
                 "ref": ref,
                 "role": need.role,
                 "value": need.value,
-                "stated_sizes": [f"{d.kind} {d.mm:g} mm" for d in need.dimensions],
+                "stated_sizes": [
+                    f"{d.kind} {d.mm:g} mm{'' if in_text(text, d.mm) else ' (assumed)'}"
+                    for d in need.dimensions
+                ],
                 "symbols": [
                     f"{n}: {h.name[:60]} - {h.description[:120]}" for n, h in enumerate(found[ref][0])
                 ],
@@ -161,6 +166,18 @@ async def choose_parts(
                     errors.append(f"{ref}: no choice given")
                     continue
                 part, problem, retry = _take(toolkit, machine, need, picks[ref], *found[ref])
+                if part and (wrong := mismatch(part, need.dimensions)):
+                    sure = [d for d in need.dimensions if in_text(text, d.mm)]
+                    # An assumed size may itself be wrong, so a second equal choice stands.
+                    if mismatch(part, sure) or (ref, part.source) not in refused:
+                        refused.add((ref, part.source))
+                        errors.append(
+                            f"{ref}: footprint {part.shape.name} does not fit: {wrong}. Choose "
+                            "another, or answer -1 with new search words. If only the assumed "
+                            "size is wrong, choose it again"
+                        )
+                        continue
+                    part.doubt = wrong
                 if part:
                     chosen[ref] = part
                 elif retry:
@@ -227,11 +244,6 @@ def _take(
             f"{ref}: symbol {symbol.name} has pins {listed}, but footprint {shape.name} only has "
             f"pads {', '.join(part.numbers[:20])}. Choose a matching pair"
         ), []  # fmt: skip
-    if problem := mismatch(part, need.dimensions):
-        return None, (
-            f"{ref}: footprint {shape.name} does not fit the description: {problem}. Choose "
-            "another, or answer -1 with new search words"
-        ), []  # fmt: skip
     part.joined = touching_pads(toolkit, part)
     if problem := unmakeable(toolkit, machine, part):
         return None, f"{ref}: {machine.name} cannot make footprint {shape.name}: {problem}", []
@@ -293,6 +305,37 @@ def _objections(plan: Plan, reply: RefuteReply) -> tuple[list[Finding], int]:
     return kept, dropped
 
 
+def _outside(plan: Plan, reply: RefuteReply) -> list[Finding]:
+    """Pins that the circuit can drive beyond what their datasheet allows."""
+    index = {p.ref: p for p in plan.parts}
+    found = {}
+    for item in reply.ranges:
+        pins = resolve_pin(index, re.sub(r"\s*\(.*\)$", "", item.pin))[0]
+        # Without datasheet facts for the chip the range would come from memory.
+        if not pins or pins[0][0] not in plan.facts:
+            continue
+        ref, number = pins[0]
+        low, high = item.allowed_low, item.allowed_high
+        room = 0.01 * max(1.0, abs(item.low), abs(item.high))
+        if (low is None or item.low >= low - room) and (high is None or item.high <= high + room):
+            continue
+        shown = f"{'' if low is None else f'{low:g}'} to {'' if high is None else f'{high:g}'} V"
+        name = f"{ref}.{index[ref].label(number)}"
+        found[ref, number, item.kind] = finding(
+            "author.pin-range",
+            f"{name} can leave its {item.kind} range",
+            f"The circuit can put {item.low:g} to {item.high:g} V on it; allowed is {shown}. "
+            f"{item.when} Datasheet: {item.fact}",
+            Severity.error if item.kind == "absolute" else Severity.warning,
+            key=f"{ref}.{number}-{item.kind}",
+            locations=[{"ref": ref, "pin": number}],
+            evidence=[{"source": plan.facts[ref].source, "quote": item.fact[:300]}],
+            origin="review",
+            confidence=0.7,
+        )
+    return list(found.values())
+
+
 async def write_circuit(
     caller: Caller,
     toolkit: Toolkit,
@@ -330,7 +373,7 @@ async def write_circuit(
             system=prompts.REFUTE_SYSTEM,
         )
         objections, dropped = _objections(plan, reply)
-        standing = [*checks, *objections]
+        standing = [*checks, *objections, *_outside(plan, reply)]
         emit(
             "review",
             attempt=attempt,
@@ -347,7 +390,11 @@ async def write_circuit(
             "Fix each point that is right. If a point is wrong, keep the circuit and say why in "
             "notes."
         )
-    return plan, [*standing, *facts.gaps]
+    said = [
+        finding("author.note", f"Designer's note: {n}"[:160], n, Severity.info, key=str(k))
+        for k, n in enumerate(previous.notes)
+    ]
+    return plan, [*standing, *facts.gaps, *said]
 
 
 class _Facts:
@@ -450,7 +497,9 @@ async def _netlist(
         if not reply.add_parts and not reply.remove_parts:
             return apply_netlist(plan, reply)[0], reply
         added = (
-            await choose_parts(caller, toolkit, machine, reply.add_parts) if reply.add_parts else []
+            await choose_parts(caller, toolkit, machine, reply.add_parts, text)
+            if reply.add_parts
+            else []
         )
         values = {v.ref: v.value for v in reply.values}
         kept = [

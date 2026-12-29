@@ -67,8 +67,8 @@ resistors and connectors. Use common parts and the fewest that do the job proper
 0805 passives and packages with leads.
 - Add mounting holes only if the description asks for them. They are parts too: refs H1, H2, symbol MountingHole_Pad and a footprint such as \
 "MountingHole_2.2mm_M2_Pad".
-- dimensions: sizes the description states for a part, such as a lead spacing. The footprint is \
-checked against them.
+- dimensions: sizes that the description or your own assumptions state for a part, such as a lead \
+spacing. The footprint is checked against them, so do not assume a size you are not sure of.
 - symbol_queries search KiCad symbols by name first: an exact part number works best. Generic \
 symbols are named R, C, C_Polarized, L, LED, D, D_Schottky, Conn_01x02, Conn_01x03, Conn_02x03_Odd_Even, \
 SW_Push.
@@ -83,7 +83,8 @@ def pick(found: list[dict]) -> str:
 {data("search_results", found)}
 
 - Give the numbers shown. The symbol's pins must exist on the footprint.
-- stated_sizes come from the description and must agree with the footprint.
+- stated_sizes must agree with the footprint. One marked "assumed" may be wrong: trust the size of \
+the real part over it.
 - Match the package to the exact part number. Prefer plain footprints over HandSolder variants.
 - If nothing fits, answer -1 and give new search words. Never pick a wrong part to fill a gap."""
 
@@ -100,8 +101,9 @@ def netlist(
 {data("datasheet_facts", facts or {})}
 {extra}
 - datasheet_facts are quoted from the chips' own datasheets and outrank what you remember. Keep \
-every pin inside its limits over the whole range of its signal, and meet each requirement that \
-applies here.
+every pin inside its limits over the whole range of its signal, also with a trimmer at either end \
+and a sensor at its extremes. Change the circuit when a signal can leave its range; a note is not \
+enough. Meet each requirement that applies here.
 - currents: for each supply net, the highest continuous current its loads draw: what the \
 description states, or the sum of what is on the net.
 - Name pins as `U1.VCC` or `U1.8`. A name shared by several pads joins them all.
@@ -126,8 +128,13 @@ Check each function in the description, then: supply and ground of each chip, po
 pins, pull-ups, resistor and capacitor values, required external parts (for a regulator also the \
 capacitor type and ESR it needs to be stable), and pins that must not float.
 Then take each entry of datasheet_facts, which are quoted from the chips' own datasheets, and work \
-out from the netlist whether the circuit stays inside it. For an analog input, find the lowest and \
-highest voltage the circuit can put on it and compare both with its input range at this supply.
+out from the netlist whether the circuit stays inside it.
+
+ranges: list every signal and supply pin whose voltage range follows from datasheet_facts. For low \
+and high take the extremes of everything a user or the surroundings can do: a trimmer at either \
+end, a sensor at its limits, a load on or off. Work out allowed values for this board's supply \
+voltage, so "V+ - 1.5 V" at 5 V is 3.5. Code compares the numbers, so report them even when they \
+seem harmless, and do not repeat them as objections.
 
 - error: the board as wired would not do what is asked, could be damaged, or breaks a datasheet \
 requirement you are sure of. If a datasheet fact is broken, quote it in requirement.

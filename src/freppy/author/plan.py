@@ -9,7 +9,7 @@ from pydantic import Field
 
 from ..models import Design, Machine, Model, Net, Node, Pad, Part, PartFacts, PartShape, Pin
 from .mouth import Mouth
-from .schemas import Demand, Idea, LayoutReply, NetlistReply
+from .schemas import Demand, Idea, LayoutReply, NetlistReply, Rule
 
 REF = re.compile(r"[A-Z]{1,4}[1-9]\d{0,2}")
 NET = re.compile(r"[A-Za-z0-9_+\-./~]{1,40}")
@@ -25,6 +25,7 @@ class PlanPart(Model):
     joined: list[list[str]] = Field(default_factory=list)
     datasheet: str = ""
     mouth: Mouth | None = None
+    doubt: str = ""
 
     @property
     def numbers(self) -> list[str]:
@@ -300,16 +301,36 @@ def check_demands(count: int, demands: list[Demand]) -> list[str]:
     return errors
 
 
-def with_demands(idea: Idea, demands: list[Demand]) -> Idea:
-    """The idea with every demanded rule, which replaces the idea's own spot for those parts."""
-    asked = [r.model_copy(update={"must": True}) for d in demands for r in d.rules]
+def with_demands(idea: Idea, demands: list[Demand], stated: int = 1000) -> Idea:
+    """The idea with every demanded rule, which replaces the idea's own spot for those parts.
+
+    Only the first `stated` demands come from the description. How near the others put two parts
+    is our own guess, so the search may loosen it.
+    """
+    asked = [
+        r.model_copy(update={"must": d.number <= stated or r.kind != "near"})
+        for d in demands for r in d.rules
+    ]  # fmt: skip
     held = {i for r in asked if r.kind in PLACED for i in r.items}
     own = []
     for rule in idea.rules:
         items = [i for i in rule.items if i not in held] if rule.kind in PLACED else rule.items
         if items:
             own.append(rule.model_copy(update={"items": items}))
-    return idea.model_copy(update={"rules": [*asked, *own]})
+    return idea.model_copy(update={"rules": _one_near_each([*asked, *own])})
+
+
+def _one_near_each(rules: list[Rule]) -> list[Rule]:
+    """A small part cannot sit by two far pins of one chip, so the first such wish wins."""
+    kept, seen = [], set()
+    for rule in rules:
+        if rule.kind == "near":
+            pair = frozenset(i.partition(".")[0] for i in rule.items)
+            if pair in seen and not rule.must:
+                continue
+            seen.add(pair)
+        kept.append(rule)
+    return kept
 
 
 def check_mouths(sideways: list[str], reply: LayoutReply) -> list[str]:

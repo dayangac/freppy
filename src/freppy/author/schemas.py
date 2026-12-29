@@ -14,7 +14,7 @@ Millimetres = Annotated[float, Field(ge=0, le=1000)]
 
 
 class Dimension(Model):
-    """A size of a part that the description itself states."""
+    """A size of a part that the description or an assumption states."""
 
     kind: Literal["pitch", "hole", "body"] = Field(
         description="pitch: spacing between leads or pins. hole: drill diameter. body: outer size"
@@ -32,7 +32,7 @@ class PartNeed(Model):
     footprint_queries: list[Short] = Field(max_length=2, description="Footprint search words")
     dimensions: list[Dimension] = Field(
         default_factory=list, max_length=4,
-        description="Sizes the description states for this part; empty if it states none",
+        description="Sizes the description or your assumptions state for this part, if any",
     )  # fmt: skip
 
 
@@ -149,5 +149,22 @@ class Objection(Model):
     nets: list[Short] = Field(max_length=20)
 
 
+class PinRange(Model):
+    """The voltages the circuit can put on a pin, beside what its datasheet allows."""
+
+    pin: PinName
+    low: float = Field(description="Lowest voltage the circuit can put on it, in V")
+    high: float = Field(description="Highest voltage the circuit can put on it, in V")
+    when: Text = Field(description="What makes it lowest and highest")
+    allowed_low: float | None = Field(description="Null if the facts give none")
+    allowed_high: float | None = Field(description="At this board's supply; null if none")
+    kind: Literal["operating", "absolute"]
+    fact: Text = Field(description="The entry of datasheet_facts that sets the range")
+
+
 class RefuteReply(Model):
+    ranges: list[PinRange] = Field(
+        default_factory=list, max_length=60,
+        description="One entry per chip pin that has a voltage range in datasheet_facts",
+    )  # fmt: skip
     objections: list[Objection] = Field(max_length=20)

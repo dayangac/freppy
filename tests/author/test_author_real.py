@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import math
 
 import author_fakes as f
@@ -11,11 +10,13 @@ from freppy.author import Toolkit, build
 from freppy.author.plan import NetlistReply, Plan, PlanPart, apply_netlist
 from freppy.author.symbols import load_symbol, search_symbols, symbol_dirs
 from freppy.author.toolkit import place_pads, realise
-from freppy.ingest.kicad_cli import KicadCliMissing, find_kicad_cli, run_kicad_cli
+from freppy.ingest.kicad_cli import KicadCliMissing, find_kicad_cli
 from freppy.machine import get_machine
 from freppy.models import Pad, PartShape, Placement
 from freppy.review import FakeWorker
 
+# Datasheets come from the network, so these tests go without.
+OFFLINE = Toolkit(gather_facts=f.no_facts, facts_notes=f.nothing)
 needs_kicad = pytest.mark.skipif(not symbol_dirs(), reason="KiCad libraries are not installed")
 
 SPEC = f.SPEC | {
@@ -63,27 +64,28 @@ def test_symbol_that_extends_another_keeps_its_own_footprint():
 @needs_kicad
 async def test_real_modules_build_a_board_that_kicad_accepts(tmp_path):
     machine = get_machine("jlcpcb-2layer")
-    found = await build(f.SPEC_TEXT, machine, blinky(), candidates=1, jobs=0)
+    found = await build(f.SPEC_TEXT, machine, blinky(), candidates=1, jobs=0,
+                        toolkit=OFFLINE)  # fmt: skip
     assert found[0].legal, [x.title for x in found[0].findings]
     try:
         find_kicad_cli()
     except KicadCliMissing:
         return
-    from freppy.export import write_kicad_pcb
+    from freppy.engine.drc import export_and_check
+    from freppy.engine.modules import Modules
 
-    board, report = tmp_path / "b.kicad_pcb", tmp_path / "drc.json"
-    write_kicad_pcb(found[0].design, board, machine)
-    command = ["pcb", "drc", "--severity-error", "--format", "json"]
-    await asyncio.to_thread(run_kicad_cli, command, board, report)
-    result = json.loads(report.read_text())
-    assert result["violations"] == [] and result["unconnected_items"] == []
+    design = found[0].design
+    assert design.board.zones and all(p.label for p in design.parts)
+    board = tmp_path / "drc" / "b.kicad_pcb"
+    said, _ = await asyncio.to_thread(export_and_check, Modules(), design, board, machine)
+    assert [x.title for x in said if x.severity != "info"] == []
 
 
 @needs_kicad
 async def test_real_search_is_repeatable_across_processes():
     machine = get_machine("jlcpcb-2layer")
-    one = await build(f.SPEC_TEXT, machine, blinky(), candidates=9, jobs=2)
-    two = await build(f.SPEC_TEXT, machine, blinky(), candidates=9, jobs=0)
+    one = await build(f.SPEC_TEXT, machine, blinky(), candidates=9, jobs=2, toolkit=OFFLINE)
+    two = await build(f.SPEC_TEXT, machine, blinky(), candidates=9, jobs=0, toolkit=OFFLINE)
     assert len(one) == 9 and one[0].legal
     assert [c.model_dump() for c in one] == [c.model_dump() for c in two]
 

@@ -7,12 +7,13 @@ All values are JSON-ready. Text that came from the model or a library (`title`, 
 | type | fields | when |
 |---|---|---|
 | `build_started` | `machine`, `candidates`, `seed` | once, first |
-| `step_started` | `step`: `spec`, `parts`, `netlist`, `layout` or `search`; `round` for the last two; `count` for `search` | a step begins; the next `step_started` or `build_finished` ends it |
-| `model_started` | `step` | a model call begins; `step` can also be `refute` |
+| `step_started` | `step`: `spec`, `parts`, `netlist`, `facts`, `layout` or `search`; `round` for the last two; `count` for `search` | a step begins; the next `step_started` or `build_finished` ends it. `facts` runs inside `netlist` and ends with the `facts` event |
+| `model_started` | `step` | a model call begins; `step` can also be `refute`. Calls of step `facts` overlap |
 | `model_finished` | `step`, `seconds`, `usage` (`Usage`), `error` or null | a model call ends |
 | `retry` | `step`, `attempt`, `errors: [str]` | a reply was rejected; the errors go back to the model |
-| `requirements` | `title`, `requirements`, `assumptions`, `questions`, `impossible`, `placement` (demands about where parts sit), `width`, `height` (0 = free) | the description was read |
+| `requirements` | `title`, `requirements`, `assumptions`, `questions`, `impossible`, `placement` (demands about where parts sit), `functional` (placement assumed from what the board does), `width`, `height` (0 = free), `size_is` (`exact` or `at most`) | the description was read |
 | `parts` | `parts: [{ref, value, role, footprint, pads, warnings}]` | library parts were chosen |
+| `facts` | `parts: [{ref, mpn, source, pins, limits, requirements}]` (the last three are counts), `missing: [str]` | datasheets of the chosen chips were read; again when parts change |
 | `netlist` | `attempt`, `parts: [{ref, value, footprint, pins: {number: name}}]`, `nets: {name: [pin]}`, `not_connected: [pin]` | every pin name was resolved |
 | `review` | `attempt`, `findings: [Finding]`, `dropped` | circuit checks and the independent reviewer ran; `dropped` counts objections that named nothing real |
 | `ideas` | `ideas: [{name, rationale, rules, width, height}]` | layouts to explore; `baseline` is made without the model |
@@ -45,6 +46,7 @@ All values are JSON-ready. Text that came from the model or a library (`title`, 
 - `note` is the name of the layout idea, plus any machine limit the maker does not publish.
 - The design is never in an event. Take it from `on_candidate`, or from the list that `build` returns, which holds every candidate by the same id.
 - Candidates of one batch arrive in the order they finish, which can differ between runs. Ids, scores and the returned list do not.
+- `metrics` describe the routed board before the ground pour, so vias that only join ground areas are not counted.
 - An illegal candidate has `score: null`. If placement failed, `metrics` holds only `placement_off_mm`.
 - `legal` here covers geometry and code checks. If the reviewer's objections still stand, or a placement demand could not be applied, the returned candidates are illegal even though these events said legal; `ranking` and `build_finished` are the final word.
 

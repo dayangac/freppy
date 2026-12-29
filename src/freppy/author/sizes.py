@@ -41,34 +41,38 @@ def pitch(shape: PartShape) -> float | None:
     return round(min(gaps), 3) if gaps else None
 
 
+def in_text(text: str, mm: float) -> bool:
+    return any(abs(float(n) - mm) < 1e-6 for n in re.findall(_NUMBER, text, re.IGNORECASE))
+
+
 def forgotten(text: str, needs: list[PartNeed]) -> list[str]:
-    """Spacings the description states and no part was given."""
+    """Spacings the text states and no part was given."""
     given = {d.mm for n in needs for d in n.dimensions if d.kind == "pitch"}
     stated = {float(a or b): m for m in _PITCH.finditer(text) for a, b in [m.groups()]}
     return [
-        f"dimensions: the description says {m[0].strip()!r}. Add it as a pitch to the part it "
+        f"dimensions: you or the description say {m[0].strip()!r}. Add it as a pitch to the part it "
         "belongs to"
         for value, m in stated.items() if not any(abs(value - g) < 1e-6 for g in given)
     ]  # fmt: skip
 
 
 def mismatch(part: PlanPart, wanted: list[Dimension]) -> str:
-    """How the footprint differs from the sizes the description states, or an empty string."""
+    """How the footprint differs from the stated sizes, or an empty string."""
     for want in wanted:
         if want.kind == "pitch":
             have = pitch(part.shape)
             if have is not None and abs(have - want.mm) > PITCH_ROOM:
-                return f"its pads are {have:g} mm apart, the description says {want.mm:g} mm"
+                return f"its pads are {have:g} mm apart, not {want.mm:g} mm as stated"
         elif want.kind == "hole":
             holes = sorted({p.drill for p in part.shape.pads if p.drill})
             if not any(-0.05 <= h - want.mm <= HOLE_ROOM for h in holes):
                 shown = ", ".join(f"{h:g}" for h in holes) or "none"
-                return f"its holes are {shown} mm, the description says {want.mm:g} mm"
+                return f"its holes are {shown} mm, not {want.mm:g} mm as stated"
         else:
             x0, y0, x1, y1 = box(part)
             if max(x1 - x0, y1 - y0) < want.mm - BODY_ROOM:
                 return (
                     f"it is {x1 - x0:.1f} x {y1 - y0:.1f} mm, smaller than the {want.mm:g} mm "
-                    "body in the description"
+                    "body as stated"
                 )
     return ""
