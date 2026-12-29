@@ -167,12 +167,15 @@ class Verdict:
     apart: tuple[int, ...] = ()
 
 
-def judge(near: np.ndarray, who: np.ndarray, count: int, cut: np.ndarray, step: float) -> Verdict:
+def judge(
+    near: np.ndarray, who: np.ndarray, count: int, cut: np.ndarray, step: float, links=()
+) -> Verdict:  # fmt: skip
     """Copper islands after milling. `near`, the distance to copper, and `who` lie on the cells
-    of `cut`."""
+    of `cut`. `links` are pairs of cells (row, column) that a soldered wire connects."""
     copper = near <= 0
     crumb = max(4, 0.01 / step**2)
-    before, _ = _islands(components(copper), copper, who, count, crumb)
+    label = components(copper)
+    before, _ = _islands(label, copper, who, count, crumb)
     after, many = _islands(components(~cut), copper & ~cut, who, count, crumb)
     had = _groups(before)
     joined = [g for g in _groups(after) if not any(set(g) <= set(old) for old in had)]
@@ -182,8 +185,18 @@ def judge(near: np.ndarray, who: np.ndarray, count: int, cut: np.ndarray, step: 
     live = [i for i in range(count) if before[i]]
     ok = sum(i not in bad and i not in split and i not in lost for i in live)
     bitten = abs(float(near[copper & cut].min(initial=0)))
-    apart = tuple(i for i in live if len(before[i]) > 1)
+    wires = [(int(label[a]), int(label[b])) for a, b in links if label[a] and label[b]]
+    apart = tuple(i for i in live if _pieces(before[i], wires) > 1)
     return Verdict(tuple(joined), split, lost, bitten, ok, len(live), apart)
+
+
+def _pieces(islands: set[int], wires: list[tuple[int, int]]) -> int:
+    group = {i: i for i in islands}
+    for a, b in wires:
+        if a in group and b in group:
+            old, new = group[a], group[b]
+            group = {i: new if g == old else g for i, g in group.items()}
+    return len(set(group.values()))
 
 
 def _islands(label, mask, who, count, crumb):

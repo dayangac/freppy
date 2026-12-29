@@ -12,9 +12,11 @@ from ..models import (
     FindingStatus,
     Location,
     Run,
+    RunConfig,
     RunStatus,
     Severity,
     StageName,
+    WorkerChoice,
 )
 from .changes import changes
 from .fills import swap
@@ -338,6 +340,22 @@ def headline(run: Run) -> str:
     return head + tail
 
 
+# The worker and model with which the benchmark was run.
+MEASURED = WorkerChoice(worker="claude-cli", model="claude-sonnet-5-5")
+
+
+def unmeasured(config: RunConfig) -> str:
+    """Says that the accuracy numbers do not hold, if another model looks for or judges faults."""
+    usual = WorkerChoice(worker=config.worker, model=config.model)
+    used = [config.jobs.get(job, usual) for job in ("review", "facts", "verify")]
+    if not (others := dict.fromkeys(c.model for c in used if c != MEASURED)):
+        return ""
+    return (
+        f"Not measured with this model: {', '.join(others)}. "
+        f"The accuracy numbers of freppy come from {MEASURED.model} only."
+    )
+
+
 def offer(run: Run) -> str:
     """How to have more parts checked, if a deeper run can do it."""
     if run.config.deep or not run.unchecked_parts:
@@ -361,7 +379,8 @@ def render(run: Run, outputs: dict, state: State) -> str:
         repair = RepairResult.model_validate(swap(outputs[StageName.repair], lambda filled: {}))
     accepted = repair.accepted if repair else []
     out = [f"# {esc(run.design_path)}", "", f"**Result: {headline(run)}**", ""]
-    out += [line for more in (offer(run), ask(run)) if more for line in (more, "")]
+    said = (esc(unmeasured(run.config)), offer(run), ask(run))
+    out += [line for more in said if more for line in (more, "")]
     if run.error:
         out += [esc(run.error), ""]
     attempts = repair.attempts if repair else []

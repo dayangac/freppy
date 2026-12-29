@@ -198,7 +198,11 @@ def cut_out(work: Work, setup: Setup) -> Job:
             spots = tab_spots(path, setup.tabs, setup.tab_width + tool.diameter) if top > 0 else []
             if setup.tabs and top > 0 and len(spots) < setup.tabs:
                 what = "the outline" if wanted else "a cutout"
-                notes.append(f"room for only {len(spots)} of {setup.tabs} tabs on {what}")
+                notes.append(
+                    f"room for only {len(spots)} of {setup.tabs} tabs on {what}"
+                    if spots
+                    else f"no room for tabs on {what}, so that piece comes loose at the end"
+                )
             runs.append(Run(np.vstack([_tabbed(path, d, top, spots) for d in depths])))
     inner = sum(not outer for outer, _ in found)
     wanted = len(work.board.outline.loops) - 1

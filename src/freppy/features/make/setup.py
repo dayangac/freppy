@@ -138,12 +138,15 @@ class Setup(Form):
 
 
 class Place(Form):
-    """A machine that somebody makes a board on, and its program in mods."""
+    """A machine that somebody makes a board on, and its program in mods.
+
+    `presets` says that the program has the buttons of the module `PCB defaults`."""
 
     title: str
     kind: Literal["mill", "laser"]
     program: str
     writes: Literal["rml", "gcode"] | None = None
+    presets: bool = False
     size: tuple[float, float] | None = None
     feed: float = 2.5
     plunge: float = 2.5
@@ -153,33 +156,34 @@ class Place(Form):
     source: str = ""
 
 
-def _mods(title: str, program: str, kind: str = "mill") -> Place:
+def _mods(title: str, program: str, kind: str = "mill", presets: bool = False) -> Place:
     profile = "mill-1-64" if kind == "mill" else "fiber-laser"
-    return Place(title=title, kind=kind, program=f"programs/machines/{program}", profile=profile)
+    program = f"programs/machines/{program}"
+    return Place(title=title, kind=kind, program=program, profile=profile, presets=presets)
 
 
 MACHINES: dict[str, Place] = {
     "srm-20": Place(
-        title="Roland SRM-20", kind="mill", writes="rml", size=(203.2, 152.4),
+        title="Roland SRM-20", kind="mill", presets=True, writes="rml", size=(203.2, 152.4),
         program="programs/machines/Roland/SRM-20 mill/mill 2D PCB",
         feed=4, plunge=4, fast=30, spindle=0,
         source=f"feed and plunge 4 mm/s: {DEFAULTS}; travel and 30 mm/s fast moves: {SRM20}",
     ),
     "grbl": Place(
-        title="GRBL mill (G-code)", kind="mill", writes="gcode",
+        title="GRBL mill (G-code)", kind="mill", presets=True, writes="gcode",
         program="programs/machines/G-code/mill 2D PCB",
         source=f"feed and plunge 2.5 mm/s, 11000 rpm, 2 mm lift: {GCODE}; "
         f"fast moves 10 mm/s for the time estimate only: {OWN}",
     ),
-    "mdx": _mods("Roland MDX", "Roland/MDX mill/PCB"),
-    "imodela": _mods("Roland iModela", "Roland/iModela mill/PCB"),
+    "mdx": _mods("Roland MDX", "Roland/MDX mill/PCB", presets=True),
+    "imodela": _mods("Roland iModela", "Roland/iModela mill/PCB", presets=True),
     "carvera": _mods("Makera Carvera, clamps", "Carvera/mill 2D PCB clamp"),
     "carvera-tape": _mods("Makera Carvera, tape", "Carvera/mill 2D PCB tape"),
     "carvera-air": _mods("Makera Carvera Air", "Carvera Air/PCB"),
     "makera-z1": _mods("Makera Z1", "Makera Z1/mill 2D pcb"),
-    "nomad": _mods("Carbide Nomad", "Carbide Nomad/PCB"),
-    "bantam": _mods("Bantam Tools, Othermill", "Othermill-Bantam Tools/PCB"),
-    "shopbot": _mods("ShopBot", "ShopBot/mill 2D PCB"),
+    "nomad": _mods("Carbide Nomad", "Carbide Nomad/PCB", presets=True),
+    "bantam": _mods("Bantam Tools, Othermill", "Othermill-Bantam Tools/PCB", presets=True),
+    "shopbot": _mods("ShopBot", "ShopBot/mill 2D PCB", presets=True),
     "laser": _mods("Laser cutter (G-code)", "Generic laser cutter/cut", "laser"),
     "epilog": _mods("Epilog laser", "Epilog/cut", "laser"),
     "trotec": _mods("Trotec laser", "Trotec/cut", "laser"),

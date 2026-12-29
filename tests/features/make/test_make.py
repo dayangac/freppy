@@ -3,7 +3,16 @@ import re
 import numpy as np
 import pytest
 from make_boards import design, one_sided, pad, track, two_sided
-from make_judge import RSVG, cut_lines, drawn_cut, kicad_mask, read_png
+from make_judge import (
+    RSVG,
+    cut_lines,
+    discs,
+    drawn_cut,
+    kicad_holes,
+    kicad_mask,
+    read_png,
+    shrunk,
+)  # fmt: skip
 
 from freppy.export import write_kicad_pcb
 from freppy.features.make import job as jobs
@@ -82,6 +91,33 @@ def test_pictures_match_kicad(tmp_path, layer):
     theirs = theirs[:, ::-1] if layer == "B.Cu" else theirs
     assert theirs.sum() > 10_000
     assert (ours ^ theirs).sum() < 0.002 * theirs.sum()
+
+
+@outside
+def test_holes_and_outline_match_kicad(tmp_path):
+    d = two_sided()
+    d.board.outline.append([(110.0, 58.0), (114.0, 58.0), (114.0, 62.0), (110.0, 62.0)])
+    path = tmp_path / "demo.kicad_pcb"
+    write_kicad_pcb(d, path)
+    w, dpi = work(d), 1000
+    holes, edge = ~pictures.holes(w, dpi), pictures.outline(w, dpi)
+    high, wide = holes.shape
+    step, f = 25.4 / dpi, w.frame
+    box = f.x0, f.y0 + f.height - high * step, step, wide, high
+    found = kicad_holes(path)
+    assert len(found) == 4
+    wrong = holes ^ discs(found, *box)
+    assert not shrunk(wrong).any()
+    assert holes.sum() > 1000
+    line = kicad_mask(path, "Edge.Cuts", *box)
+    label = components(~line)
+    assert label.max() == 3
+    inside = (label != label[0, 0]) & (
+        label != label[int((60 - box[1]) / step), int((112 - box[0]) / step)]
+    )
+    # KiCad draws the edge as a line, so half of it hangs over.
+    assert not (shrunk(edge ^ inside) & ~line).any()
+    assert edge[line].mean() == pytest.approx(0.5, abs=0.1)
 
 
 # Files for machines
@@ -386,3 +422,65 @@ def test_netless_copper_is_kept_apart():
     )
     made, _ = build(d, Setup())
     assert (made.reach[0].total, made.reach[0].ok) == (3, 3)
+
+
+def test_specks_on_the_edge_layer_do_not_stretch_the_job():
+    d = one_sided()
+    clean, _ = build(d, Setup())
+    d.board.outline.append([(110.0, 90.0), (110.001, 90.0), (110.001, 90.001)])
+    made, _ = build(d, Setup())
+    assert made.size == clean.size
+    assert any("1 speck" in n for n in made.notes)
+
+
+def test_values_to_compare_in_mods():
+    made, files = build(two_sided(), Setup())
+    tell = {(f.job, f.side): f.compare for f in made.files if f.kind == "picture"}
+    pixels, (density, _, unit) = read_png(files[made.files[0].name])
+    high, wide = (25.4 * n / (density * 0.0254) for n in pixels.shape[:2])
+    assert unit == 1
+    size = f"picture {wide:.2f} x {high:.2f} mm"
+    assert (wide, high) == pytest.approx(made.size, abs=0.03)
+    assert tell["traces", "top"] == f"tool 0.396 mm, depth 0.102 mm, {size}"
+    assert tell["holes", "top"].startswith("tool 0.792 mm, depth 0.254 mm for each pass, 1.80 mm")
+    sheet = text(files, "steps.txt")
+    assert all(line in sheet for line in tell.values())
+    made, _ = build(one_sided(), Setup(tool="v60"))
+    assert made.files[0].compare.startswith("tool 0.371 mm")
+
+
+def bridged(*ends, value="wire link"):
+    """Net A in two pieces, and a part JP1 whose pads lie at `ends`."""
+    pads = [pad("J1", "1", "A", 104, 60), pad("J2", "1", "A", 126, 60)]
+    pads += [pad("JP1", str(n), net, x, 60) for n, (net, x) in enumerate(ends, 1)]
+    d = design(pads, [track("A", 104, 60, 110, 60), track("A", 120, 60, 126, 60)])
+    next(p for p in d.parts if p.ref == "JP1").value = value
+    return d
+
+
+def test_a_wire_link_joins_its_net_and_is_named_with_its_place():
+    made, files = build(bridged(("A", 110), ("A", 120)), Setup())
+    assert not any("in pieces" in n for n in made.notes)
+    assert made.reach[0].apart == []
+    # Machine zero is at 98, 72 on the board.
+    said = "Solder in 1 wire link: JP1 from 12.00, 12.00 to 22.00, 12.00."
+    assert made.steps[-1].startswith(said)
+    assert said in text(files, "steps.txt")
+
+
+@pytest.mark.parametrize(
+    ("ends", "value"),
+    [
+        ((("A", 110), ("A", 107)), "wire link"),
+        ((("A", 110), ("A", 120)), "10k"),
+    ],
+)
+def test_a_net_that_no_link_closes_is_still_a_fault(ends, value):
+    made, _ = build(bridged(*ends, value=value), Setup())
+    assert "The design itself leaves 1 net in pieces: A" in made.notes
+
+
+def test_a_link_between_two_nets_is_not_a_link():
+    made, _ = build(bridged(("A", 110), ("B", 116)), Setup())
+    assert any("in pieces: A" in n for n in made.notes)
+    assert not any("Solder" in s for s in made.steps)

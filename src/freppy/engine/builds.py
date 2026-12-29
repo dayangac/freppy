@@ -13,6 +13,7 @@ from typing import Any
 from pydantic import BaseModel, TypeAdapter
 
 from ..models import (
+    Board,
     Build,
     BuildConfig,
     Candidate,
@@ -396,7 +397,7 @@ class Builder(Jobs[Build]):
 
     def _as_built(self, machine: Machine, best: Candidate) -> Machine:
         """The description can ask for more layers than the profile has."""
-        copper = sum(n.endswith(".Cu") for n in best.design.board.layers) if best.design else 0
+        copper = _copper_layers(best.design.board) if best.design else 0
         if copper <= machine.max_layers:
             return machine
         return self.modules.with_layers(machine, copper)
@@ -525,6 +526,18 @@ def _why_worse(loser: Candidate, winner: Candidate) -> str:
 
 def _same_rule(rules: set[str]) -> str:
     return f"break {', '.join(sorted(rules))}, so the search probably does not know that limit"
+
+
+def _copper_layers(board: Board) -> int:
+    """A one-sided board names both outer layers too, so an unused back does not count."""
+    named = sum(n.endswith(".Cu") for n in board.layers)
+    back = (
+        board.vias
+        or any(t.layer == "B.Cu" for t in board.tracks)
+        or any("B.Cu" in z.layers for z in board.zones)
+        or any("B.Cu" in p.layers and not p.drill for p in board.pads)
+    )
+    return named if named != 2 or back else 1
 
 
 def _text(finding: Finding) -> str:

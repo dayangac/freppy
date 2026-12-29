@@ -132,3 +132,46 @@ def cut_lines(text: str):
         else:
             now = None
     return lines
+
+
+def kicad_holes(board: Path) -> list[tuple[float, float, float, float, float]]:
+    """Diameter, start and end of each hole or slot from KiCad's own drill files, y down."""
+    found = []
+    with tempfile.TemporaryDirectory() as tmp:
+        run_kicad_cli(
+            ["pcb", "export", "drill", "--format", "excellon", "--excellon-units", "mm",
+             "--drill-origin", "absolute", "--excellon-zeros-format", "decimal"], board, f"{tmp}/",
+        )  # fmt: skip
+        for path in Path(tmp).glob("*.drl"):
+            sizes, size = {}, 0.0
+            for line in path.read_text().splitlines():
+                if m := re.fullmatch(r"T(\d+)C([\d.]+)", line):
+                    sizes[m[1]] = float(m[2])
+                elif m := re.fullmatch(r"T(\d+)", line):
+                    size = sizes.get(m[1], 0.0)
+                elif m := re.fullmatch(r"X([-\d.]+)Y([-\d.]+)(?:G85X([-\d.]+)Y([-\d.]+))?", line):
+                    x, y = float(m[1]), -float(m[2])
+                    found.append((size, x, y, float(m[3] or x), -float(m[4] or -y)))
+    return found
+
+
+def discs(holes, x0, y0, step, wide, high) -> np.ndarray:
+    out = np.zeros((high, wide), bool)
+    x = x0 + (np.arange(wide) + 0.5) * step
+    y = y0 + (np.arange(high) + 0.5) * step
+    for size, ax, ay, bx, by in holes:
+        long = max((bx - ax) ** 2 + (by - ay) ** 2, 1e-12)
+        k = np.clip(((x[None] - ax) * (bx - ax) + (y[:, None] - ay) * (by - ay)) / long, 0, 1)
+        out |= np.hypot(x[None] - ax - k * (bx - ax), y[:, None] - ay - k * (by - ay)) <= size / 2
+    return out
+
+
+def shrunk(mask: np.ndarray, by: int = 1) -> np.ndarray:
+    for _ in range(by):
+        inner = mask.copy()
+        inner[1:] &= mask[:-1]
+        inner[:-1] &= mask[1:]
+        inner[:, 1:] &= mask[:, :-1]
+        inner[:, :-1] &= mask[:, 1:]
+        mask = inner
+    return mask

@@ -23,9 +23,11 @@ from .setup import SOURCES, Setup
 from .simulate import BadFile, Verdict, dangers, judge, read_gcode, read_rml, removed
 from .write import SUFFIX, gcode, seconds, write
 
-FORM = 1
+FORM = 3
 KEEP = 30
 CHECK = 0.02
+WIRE_LINK = "wire link"
+SPECK = 0.1
 CAUTION = (
     "Feeds, speeds and depths are starting values. Check them for your own machine, tool and "
     "material before you cut."
@@ -40,6 +42,7 @@ class File(BaseModel):
     size: int
     tool: str = ""
     seconds: float | None = None
+    compare: str = ""
 
 
 class Place(BaseModel):
@@ -133,7 +136,7 @@ def _sides(work: Work, setup: Setup) -> list[str]:
     return [s for s in work.sides if s in setup.sides]
 
 
-def reach(work: Work, job: Job, setup: Setup, text: str, form: str) -> Reach:
+def reach(work: Work, job: Job, setup: Setup, text: str, form: str, links=()) -> Reach:
     """What a simulation of the file `text` leaves of the copper."""
     moves = (read_gcode if form == "gcode" else read_rml)(text)
     frame, copper = work.frame, work.conductors[job.side]
@@ -149,7 +152,9 @@ def reach(work: Work, job: Job, setup: Setup, text: str, form: str) -> Reach:
     turn = (slice(None, None, -1), slice(None, None, -1 if job.mirrored else 1))
     near, who = seen.near[turn], seen.who[turn]
     cut = removed(moves, job.tool, step, (half, half), near.shape)
-    verdict = judge(near, who, len(copper.names), cut, step)
+    cells = [_cells(frame.place(np.array(ends), job.mirrored), step, near.shape)
+             for _, ends in links]  # fmt: skip
+    verdict = judge(near, who, len(copper.names), cut, step, cells)
     limit = get_machine(setup.place.profile).min_track
     return Reach(
         layer=job.side, side="bottom" if job.mirrored else "top",
@@ -161,6 +166,24 @@ def reach(work: Work, job: Job, setup: Setup, text: str, form: str) -> Reach:
         places=_places(job, verdict), fits=_fits(job, verdict),
         thin=_thin(work, job, setup, limit), limit=limit, bitten=round(verdict.bitten, 4),
     )  # fmt: skip
+
+
+def _cells(points: np.ndarray, step: float, shape: tuple[int, int]) -> list[tuple[int, int]]:
+    column, row = np.floor(points / step).astype(int).T
+    return list(zip(np.clip(row, 0, shape[0] - 1).tolist(),
+                    np.clip(column, 0, shape[1] - 1).tolist(), strict=True))  # fmt: skip
+
+
+def wire_links(design: Design) -> list[tuple[str, list[tuple[float, float]]]]:
+    """Parts that are a piece of wire between two pads of one net."""
+    found = []
+    for part in design.parts:
+        if part.value != WIRE_LINK:
+            continue
+        pads = [p for p in design.board.pads if p.ref == part.ref]
+        if len(pads) == 2 and pads[0].net and pads[0].net == pads[1].net:
+            found.append((part.ref, [(p.x, p.y) for p in pads]))
+    return found
 
 
 def _places(job: Job, verdict: Verdict) -> list[Place]:
@@ -236,6 +259,7 @@ def make(design: Design, setup: Setup, folder: Path) -> Made:
 def build(design: Design, setup: Setup, name: str = "") -> tuple[Made, dict[str, bytes]]:
     if design.board is None:
         raise ValueError("this design has no board yet, only a circuit")
+    design, specks = _without_specks(design)
     board = from_design(design)
     if not board.copper:
         raise ValueError("this board has no copper yet")
@@ -246,6 +270,9 @@ def build(design: Design, setup: Setup, name: str = "") -> tuple[Made, dict[str,
     files: list[File] = []
     data: dict[str, bytes] = {}
     checks, notes, shown = [], list(_warnings(design, work, setup)), []
+    links = wire_links(design)
+    if specks:
+        notes.append(f"{specks} speck{'s' * (specks > 1)} on the edge layer left out")
 
     def keep(kind, job: Job, body: bytes, suffix: str, **more) -> None:
         title = f"{stem}-{job.name}{suffix}"
@@ -259,13 +286,14 @@ def build(design: Design, setup: Setup, name: str = "") -> tuple[Made, dict[str,
             "holes": lambda: pictures.holes(work, setup.dpi),
             "outline": lambda: pictures.outline(work, setup.dpi),
         }[job.kind]()
-        keep("picture", job, pictures.png(image, setup.dpi), ".png")
+        keep("picture", job, pictures.png(image, setup.dpi), ".png",
+             compare=_compare(job, setup, work, image.shape))  # fmt: skip
     for job in jobs:
         form = place.writes or "gcode"
         text = write(job, setup, design.name) if place.writes else gcode(job, setup, design.name)
         deepest = setup.depth if job.kind == "traces" else work.thickness + setup.below
         if job.kind == "traces":
-            checks.append(reach(work, job, setup, text, form))
+            checks.append(reach(work, job, setup, text, form, links))
         else:
             moves = (read_gcode if form == "gcode" else read_rml)(text)
             size = work.frame.width, work.frame.height
@@ -286,17 +314,43 @@ def build(design: Design, setup: Setup, name: str = "") -> tuple[Made, dict[str,
         ))  # fmt: skip
     if work.single and (open_ := [n for r in checks for n in r.apart]):
         notes.append(
-            f"The design itself leaves {len(open_)} nets in pieces: {', '.join(open_[:8])}"
+            f"The design itself leaves {len(open_)} net{'s' * (len(open_) > 1)} in pieces: {', '.join(open_[:8])}"
         )
     f = work.frame
     made = Made(
         id=name, title=design.name, setup=setup, margin=margin,
         size=(round(f.width, 3), round(f.height, 3)), frame=(f.x0, f.y0, f.width, f.height),
         files=files, reach=checks, shown=shown, notes=list(dict.fromkeys(notes)),
-        steps=_steps(jobs, setup),
+        steps=_steps(jobs, setup) + _solder(work, links, jobs[0].mirrored),
     )  # fmt: skip
     data[f"{stem}-steps.txt"] = _sheet(made).encode()
     return made, data
+
+
+def _compare(job: Job, setup: Setup, work: Work, shape: tuple[int, int]) -> str:
+    """What mods must show, because its presets can be wrong. The size is as mods computes it."""
+    high, wide = (25.4 * n / setup.dpi for n in shape)
+    size = f"picture {wide:.2f} x {high:.2f} mm"
+    if setup.place.kind == "laser":
+        return size
+    if job.kind == "traces":
+        return f"tool {job.tool.width(setup.depth):.3f} mm, depth {setup.depth:.3f} mm, {size}"
+    each = setup.hole_step if job.kind == "holes" else setup.cut_step
+    deepest = work.thickness + setup.below
+    return (
+        f"tool {job.tool.diameter:.3f} mm, depth {each:.3f} mm for each pass, "
+        f"{deepest:.2f} mm in all, {size}"
+    )
+
+
+def _without_specks(design: Design) -> tuple[Design, int]:
+    """Edge loops too small to be cut are drawing leftovers, and would stretch the job."""
+    rings = design.board.outline
+    real = [r for r in rings if len(r) and np.ptp(np.array(r), axis=0).max() >= SPECK]
+    if len(real) == len(rings):
+        return design, 0
+    board = design.board.model_copy(update={"outline": real})
+    return design.model_copy(update={"board": board}), len(rings) - len(real)
 
 
 def _warnings(design: Design, work: Work, setup: Setup):
@@ -353,11 +407,29 @@ def _steps(jobs: list[Job], setup: Setup) -> list[str]:
     return out
 
 
+def _solder(work: Work, links, mirrored: bool) -> list[str]:
+    if not links:
+        return []
+    places = []
+    for ref, ends in links:
+        (ax, ay), (bx, by) = work.frame.place(np.array(ends), mirrored)
+        places.append(f"{ref} from {ax:.2f}, {ay:.2f} to {bx:.2f}, {by:.2f}")
+    many = f"{len(links)} wire link{'s' * (len(links) > 1)}"
+    return [
+        (
+            f"Solder in {many}: {'; '.join(places)}. Places are in mm from the lower left corner of "
+            "the job, seen from the first milled side."
+        )
+    ]
+
+
 def _sheet(made: Made) -> str:
     s = made.setup
     lines = [made.title, "", CAUTION, "", f"Machine: {s.place.title}",
              f"Job: {made.size[0]} x {made.size[1]} mm, zero at the lower left corner", ""]  # fmt: skip
     lines += [f"{n}. {step}" for n, step in enumerate(made.steps, 1)]
+    lines += ["", "Compare in mods before you calculate, its presets can be wrong:"]
+    lines += [f"- {f.name}: {f.compare}" for f in made.files if f.compare]
     lines += ["", "Check:"]
     for r in made.reach:
         lines.append(f"- {r.side}: {r.ok} of {r.total} nets are separate and whole")
