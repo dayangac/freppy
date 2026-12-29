@@ -740,9 +740,15 @@ _locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
 
 async def _part_facts(
-    design: Design, part: Part, purse: Purse, cache: Path, shared: Path | None
+    design: Design,
+    part: Part,
+    purse: Purse,
+    cache: Path,
+    shared: Path | None,
+    decided: list[asyncio.Event],
 ) -> tuple[PartFacts, str, dict | None]:
-    """The facts, why the pin table is missing if it is, and any package conflict."""
+    """The facts, why the pin table is missing if it is, and any package conflict. `decided` holds
+    an event for each more useful part and, last, this one: set once it has or needs no money."""
     sheet = await find_sheet(part, design_folder(design), cache, shared)
     cache = sheet.store
     mpn = part.mpn or part.value or part.ref
@@ -750,11 +756,15 @@ async def _part_facts(
     stored = _cache_file(cache, digest, mpn, design, part)
     # Two designs may ask for the same chip at once; the second waits and reads the result.
     lock = _locks.setdefault(str(stored), asyncio.Lock())
+    # Before the lock, or two parts with one datasheet could wait for each other.
+    for event in decided[:-1]:
+        await event.wait()
     async with lock:
         found = _load(stored)
         if found is None:
             pages = await page_texts(sheet.content, cache)
             with purse.reserve(len(part.pins)):
+                decided[-1].set()
                 *found, complete = await _extract(design, part, mpn, sheet, pages, purse)
             # A partial result is useful now, but must not hide the missing half later.
             if complete:
@@ -875,7 +885,8 @@ class Purse:
 
     @contextmanager
     def reserve(self, pins: int) -> Iterator[None]:
-        likely = 0.09 + 0.0015 * pins
+        # Measured: about the same for a transceiver and a controller with 144 pins.
+        likely = 0.15 + 0.0005 * pins
         if likely > self._left:
             raise NoBudget("not read, because the budget for datasheets was used up")
         self._left -= likely
@@ -914,20 +925,23 @@ async def gather_facts(
         name = part.mpn or part.value or part.ref
         key = ((part.datasheet or "").strip(), name, part.footprint or "")
         groups.setdefault(key, []).append(part)
-    # First come, first served, so the most useful parts are paid for first.
     turn = asyncio.Semaphore(AT_ONCE)
+    decided = [asyncio.Event() for _ in groups]
 
-    async def one(parts: list[Part]) -> tuple[PartFacts | None, str, dict | None]:
+    async def one(place: int, parts: list[Part]) -> tuple[PartFacts | None, str, dict | None]:
         # Units of the same part may use different pins, so the fullest symbol is asked for.
         lead = max(parts, key=lambda p: len(p.pins))
         async with turn:
             try:
-                return await _part_facts(design, lead, purse, cache, shared)
+                order = decided[: place + 1]
+                return await _part_facts(design, lead, purse, cache, shared, order)
             except (DatasheetError, WorkerError, OSError) as e:
                 log.warning("%s: no datasheet facts: %s", lead.ref, e)
                 return None, str(e), None
+            finally:
+                decided[place].set()
 
-    results = await asyncio.gather(*(one(parts) for parts in groups.values()))
+    results = await asyncio.gather(*(one(i, parts) for i, parts in enumerate(groups.values())))
     found: dict[str, PartFacts] = {}
     kept: dict[str, dict] = {}
     for parts, (facts, note, conflict) in zip(groups.values(), results, strict=True):

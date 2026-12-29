@@ -130,6 +130,14 @@ async def test_cli_error_is_not_retried(cli):
     assert len(cli.calls()) == 1
 
 
+async def test_a_reply_the_cli_could_not_parse_is_asked_for_again(cli):
+    error = "The model's tool call could not be parsed (retry also failed)."
+    body = f"print({envelope(is_error=True, result=error)!r}); sys.exit(1)"
+    with pytest.raises(WorkerError, match="could not be parsed"):
+        await ClaudeCliWorker("m", executable=cli(body)).run("p", SCHEMA)
+    assert len(cli.calls()) == 2
+
+
 async def test_missing_executable():
     with pytest.raises(WorkerError, match="not installed"):
         await ClaudeCliWorker("m", executable="no-such-binary").run("p", SCHEMA)

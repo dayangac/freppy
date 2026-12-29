@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 
 import pytest
@@ -61,13 +62,29 @@ async def test_the_budget_stops_new_parts_but_not_cached_ones(tmp_path):
     first, second = chip("U1", ["A"] * 5), chip("U2", ["A"] * 5, value="XR3301B")
     both = board(tmp_path, first, second)
     claims = [claim("U1"), claim("U2")]
-    options = {"claims": claims, "budget_usd": 0.12}
+    options = {"claims": claims, "budget_usd": 0.2}
     facts = await gather_facts(both, scripted(cost=0.03), tmp_path / "c", **options)
     assert set(facts) == {"U1"}
     notes = facts_notes(both, facts, tmp_path / "c")
     assert any("budget" in n and "Raise the budget" in n for n in notes)
     again = await gather_facts(both, FakeWorker(), tmp_path / "c", claims=claims, budget_usd=0)
     assert set(again) == {"U1"}
+
+
+async def test_money_goes_to_the_most_useful_part_even_if_it_starts_late(tmp_path, monkeypatch):
+    from freppy.review import facts as module
+
+    real = module.find_sheet
+
+    async def slow(part, *rest):
+        await asyncio.sleep(0.2 if part.ref == "U1" else 0)
+        return await real(part, *rest)
+
+    monkeypatch.setattr(module, "find_sheet", slow)
+    both = board(tmp_path, chip("U1", ["A"] * 5), chip("U2", ["A"] * 5, value="XR3301B"))
+    claims = [claim("U1"), claim("U2")]
+    facts = await gather_facts(both, scripted(), tmp_path / "c", claims=claims, budget_usd=0.2)
+    assert set(facts) == {"U1"}
 
 
 async def test_only_public_downloads_go_to_the_shared_folder(tmp_path):

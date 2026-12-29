@@ -76,6 +76,9 @@ def _is_ground(pin: PinFact) -> bool:
     return _is_pad(pin) or bool(_GROUND.fullmatch(pin.name.strip()))
 
 
+_UNUSED = re.compile(r"N\.?C\.?|DNC|NU|RSVD|RESERVED|NO CONNECT(?:ION)?", re.IGNORECASE)
+
+
 def pins_named(topic: str, demand: str, pins: list[PinFact], given: list[str]) -> list[str]:
     """The pins a demand is about. A pin named in the topic settles it. One named only in the
     demand may be mentioned in passing, so the reply must have given the same pin."""
@@ -98,6 +101,9 @@ def pins_named(topic: str, demand: str, pins: list[PinFact], given: list[str]) -
                 return []
             continue
         numbers = [p.number for p in found]
+        if all(_UNUSED.fullmatch(p.name.strip()) for p in found):
+            # Unused pins share a name but no role: some must float, others go to ground.
+            return [n for n in given if n in numbers]
         one = len({p.name for p in found}) == 1
         agreed = set(given) <= set(numbers) if one else set(given) == set(numbers)
         return numbers if agreed or (one and text is topic) else []

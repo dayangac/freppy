@@ -203,7 +203,9 @@ def _parse(out: bytes, err: bytes, code: int | None, schema: dict[str, Any], lab
         raise _InvalidOutput(f"{where}: no schema-valid output", usage)
     if envelope.get("is_error") or code:
         detail = envelope.get("result") or envelope.get("subtype") or f"exit {code}"
-        raise CallFailed(f"{where}: {str(detail)[:300]}", usage)
+        # A garbled reply is chance; other errors would only repeat.
+        kind = _InvalidOutput if "could not be parsed" in str(detail) else CallFailed
+        raise kind(f"{where}: {str(detail)[:300]}", usage)
     if not isinstance(data, dict):
         raise _InvalidOutput(f"{where}: reply had no structured output", usage)
     if problems := errors(data, schema):

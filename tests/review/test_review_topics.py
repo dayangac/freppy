@@ -43,6 +43,13 @@ def test_names_with_several_forms():
     assert pins_named("GPIO0 strapping", "", table, ["4"]) == ["5"]
 
 
+def test_unused_pins_share_a_name_but_not_their_demands():
+    table = pins(p6="NC", p7="NC", p10="NC", p11="N.C.")
+    assert pins_named("NC", "Tie these pins to GND", table, ["10"]) == ["10"]
+    assert pins_named("NC", "Leave floating", table, ["6", "7"]) == ["6", "7"]
+    assert pins_named("NC", "Tie to GND", table, [""]) == []
+
+
 def test_exposed_pad_needs_a_pin_marked_as_pad():
     text = ["Exposed pad", "Connect the exposed thermal pad to GND"]
     assert pins_named(*text, pins(p1="GND", p9="EP"), ["1"]) == ["9"]

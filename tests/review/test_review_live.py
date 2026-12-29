@@ -6,7 +6,7 @@ import pytest
 from review_helpers import LDO_PAGES, buck_design, design, ldo_design, make_pdf, part
 
 from freppy.checks import run_checks
-from freppy.models import Usage
+from freppy.models import Cite, Finding, Location, Usage
 from freppy.review import ClaudeCliWorker, gather_facts, propose_fix, review, verify
 
 pytestmark = pytest.mark.live
@@ -83,21 +83,16 @@ async def test_clean_design_has_no_open_errors(meter, tmp_path):
 async def test_false_claim_is_refuted(meter, tmp_path):
     board = ldo_design(folder(tmp_path), en="+5V")
     facts = await gather_facts(board, meter, tmp_path / "cache")
-    from freppy.review.core import RawFinding, accept
-
-    claim = accept(
-        board,
-        RawFinding(
-            topic="decoupling",
-            severity="error",
-            title="U1 has no output capacitor",
-            claim="Nothing is connected from +3V3 to GND near U1, so the regulator oscillates.",
-            locations=[{"ref": "U1", "pin": "5", "net": "+3V3"}],
-            nodes=[{"ref": "U1", "pin": "5", "net": "+3V3"}],
-            facts=[],
-            confidence=0.9,
-        ),
-        {},
+    claim = Finding(
+        id="c1",
+        rule="review.decoupling",
+        severity="error",
+        title="U1 has no output capacitor",
+        detail="Nothing is connected from +3V3 to GND near U1, so the regulator oscillates.",
+        locations=[Location(ref="U1", pin="5", net="+3V3")],
+        evidence=[Cite(source="design", quote="U1.5 -> +3V3")],
+        confidence=0.9,
+        origin="review",
     )
     [result] = await verify(board, facts, [claim], meter)
     print(result.verdict)

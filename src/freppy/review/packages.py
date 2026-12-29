@@ -60,7 +60,9 @@ def leads(footprint: str) -> int | None:
     """Lead count stated by a footprint name, without any exposed pad."""
     name = footprint.rsplit(":", 1)[-1].upper()
     if m := re.match(r"T?(SOT|SC)-?(\d+)(?:-(\d+))?(?![\d.])", name):
-        return int(m[3]) if m[3] else _BARE.get(f"{m[1]}-{m[2]}")
+        # An unknown ending may be a variant with more leads, such as the 14-pin SOT-23 of TI.
+        plain = re.fullmatch(r"W?(?:_(?:SC-?\d+(?:-\d+)?|HANDSOLDERING))*", name[m.end() :])
+        return int(m[3]) if m[3] else _BARE.get(f"{m[1]}-{m[2]}") if plain else None
     if m := re.match(r"TO-?\d+-(\d+)(?![\d.])", name):
         return int(m[1])
     if m := re.match(r"(?:X2)?[A-Z]+-?(\d+)(?![\d.X])", name):

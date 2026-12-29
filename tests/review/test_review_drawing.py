@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from pypdf.generic import DictionaryObject, NameObject
 from review_helpers import (
     design,
     facts_reply,
@@ -163,3 +164,23 @@ async def test_partly_verified_table_is_marked_and_lists_what_failed(tmp_path):
 async def test_a_page_that_fails_is_an_error():
     with pytest.raises(DatasheetError):
         await page_glyphs(make_pdf(["BT /F9 7 Tf (1) Tj ET"]), [1])
+
+
+def test_pypdf_still_has_the_private_font_class():
+    advice = "pypdf changed its private Font class: pinout drawings can no longer be read. "
+    advice += "Adapt src/freppy/review/glyphs.py or pin the older pypdf."
+    try:
+        from pypdf.generic._font import Font
+    except ImportError:
+        pytest.fail(advice)
+    font = DictionaryObject()
+    for key, value in {"Type": "Font", "Subtype": "Type1", "BaseFont": "Helvetica"}.items():
+        font[NameObject(f"/{key}")] = NameObject(f"/{value}")
+    try:
+        read = Font.from_font_resource(font)
+        codes = list(read.decode(b"A1"))
+        text = "".join("".join(read.get_unicode_characters(c)) for c in codes)
+        width = read.get_advance(codes[0], font_size=10, horizontal_scaling=1.0)
+    except (AttributeError, TypeError) as e:
+        pytest.fail(f"{advice} ({e})")
+    assert (text, width) == ("A1", pytest.approx(6670)), advice
