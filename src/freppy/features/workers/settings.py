@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import ipaddress
 import json
 import os
@@ -117,6 +118,11 @@ def load_settings() -> Settings:
         # Falling back to a default could send a design to a model that the user did not choose.
         why = exc.errors()[0]["msg"] if isinstance(exc, ValidationError) else exc
         raise ValueError(f"the model settings in {path} cannot be used: {why}") from None
+
+
+def revision_of(settings: Settings) -> str:
+    """What tells one state of the settings from another."""
+    return hashlib.sha256(settings.model_dump_json().encode()).hexdigest()[:16]
 
 
 def save_settings(settings: Settings) -> None:

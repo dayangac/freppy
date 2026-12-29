@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 from pathlib import Path
 from typing import Any
@@ -9,7 +10,7 @@ import httpx
 
 from ...models import Usage
 from ...review.schema import errors
-from ...review.worker import CallFailed, InvalidOutput, Reply, RetryingWorker
+from ...review.worker import CallFailed, InvalidOutput, Reply, RetryingWorker, _add
 from .answers import NotStrict, extract, strict, without_nulls
 from .attach import ROOM, with_files
 from .settings import Endpoint
@@ -49,7 +50,10 @@ async def fetch(
     endpoint: Endpoint, method: str, path: str, body: Any = None, *,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> Any:  # fmt: skip
-    """One request to the address that the user saw: no proxy, no redirect, no other host."""
+    """One request to the address that the user saw: no proxy, no redirect, no other host.
+
+    Raises ConnectionError only if nothing was sent.
+    """
     key = safe_key(endpoint)
     headers = {"Accept": "application/json", "User-Agent": "freppy"}
     if key:
@@ -71,8 +75,10 @@ async def fetch(
                 raw += chunk
                 if len(raw) > MAX_BODY:
                     raise CallFailed("the server sent too much")
-    except httpx.HTTPError as exc:
+    except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
         raise ConnectionError(clean(str(exc)) or type(exc).__name__) from None
+    except httpx.HTTPError as exc:
+        raise CallFailed(clean(str(exc)) or type(exc).__name__) from None
     text = clean(raw.decode(errors="replace"))
     if reply.is_redirect:
         raise CallFailed("the server points to another address; freppy does not follow it")
@@ -107,19 +113,30 @@ class HttpWorker(RetryingWorker):
             {"role": "system", "content": f"{system}\n\n{rules}\n{json.dumps(schema)}".strip()},
             {"role": "user", "content": prompt},
         ]
+        sent: list[Usage] = []
+
+        def spent(last: Usage | None = None) -> Usage:
+            return functools.reduce(_add, sent, last or Usage())
+
         try:
             async with asyncio.timeout(self.timeout):
-                body = await self._ask(messages, schema)
+                body = await self._ask(messages, schema, sent)
         except TimeoutError:
-            lost = Usage(calls=1, unpriced=1)
-            raise CallFailed(f"{where}: timed out after {self.timeout:g} s", lost) from None
+            raise CallFailed(f"{where}: timed out after {self.timeout:g} s", spent()) from None
+        except (CallFailed, Refused, ConnectionError) as exc:
+            raise CallFailed(f"{where}: {exc}", spent()) from None
+        try:
+            reply = self._read(body, messages, schema, where)
         except CallFailed as exc:
-            raise CallFailed(f"{where}: {exc}", exc.usage) from None
-        except (Refused, ConnectionError) as exc:
-            raise CallFailed(f"{where}: {exc}") from None
-        return self._read(body, messages, schema, where)
+            raise type(exc)(str(exc), spent(exc.usage)) from None
+        return Reply(reply.data, spent(reply.usage))
 
-    async def _ask(self, messages: list[dict[str, str]], schema: dict[str, Any]) -> Any:
+    async def _ask(
+        self, messages: list[dict[str, str]], schema: dict[str, Any], sent: list[Usage]
+    ) -> Any:
+        """The answer. `sent` gets what each request before it, or without an answer, has used."""
+        safe_key(self.endpoint)
+        size = sum(len(m["content"]) for m in messages)
         known = (self.endpoint.address, self.model)
         mode = _known.get(known, 0)
         try:
@@ -134,11 +151,18 @@ class HttpWorker(RetryingWorker):
                 body["response_format"] = {"type": "json_schema", "json_schema": form}
             elif MODES[mode] == "json_object":
                 body["response_format"] = {"type": "json_object"}
+            # Counted before it ends, because a time-out leaves no other trace of it.
+            sent.append(Usage(input_tokens=size // 3 + 1, calls=1, unpriced=1))
             try:
                 reply = await fetch(
                     self.endpoint, "POST", "/chat/completions", body, transport=self._transport
                 )
+            except ConnectionError:
+                sent.pop()
+                raise
             except Refused as exc:
+                free = self.endpoint.priced and exc.status < 500
+                sent[-1] = Usage(calls=1, unpriced=0 if free else 1)
                 if exc.status in (400, 422) and mode + 1 < len(MODES):
                     mode += 1
                     continue
@@ -152,6 +176,7 @@ class HttpWorker(RetryingWorker):
             else:
                 if shape is not None:
                     _known[known] = mode
+                sent.pop()
                 return reply
 
     def _usage(self, body: dict[str, Any], sent: int, said: str) -> Usage:

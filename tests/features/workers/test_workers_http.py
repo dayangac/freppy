@@ -129,9 +129,9 @@ async def test_a_server_without_json_modes_is_asked_in_plain_text_and_remembered
 
     server.answers = [pick]
     w = worker(server)
+    # The two requests that the server refused were sent as well.
+    assert (await w.run("p", SCHEMA)).usage.calls == len(server.seen) == 3
     assert (await w.run("p", SCHEMA)).usage.calls == 1
-    assert len(server.seen) == 3
-    await w.run("p", SCHEMA)
     assert len(server.seen) == 4
     assert '"answer"' in server.seen[-1][2]["messages"][0]["content"]
 
@@ -227,7 +227,7 @@ async def test_too_much_and_too_late(server, monkeypatch):
     with pytest.raises(WorkerError, match="timed out") as e:
         await w.run("p", SCHEMA)
     slow.set()
-    assert e.value.usage.unpriced == 1
+    assert (e.value.usage.calls, e.value.usage.unpriced) == (1, 1)
 
 
 async def test_text_files_go_into_the_prompt_and_others_are_refused(server, tmp_path):

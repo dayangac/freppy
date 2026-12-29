@@ -8,6 +8,8 @@ import { JOBS, placeOf, readLimit, same, SENT, stateOf, whom, withoutEndpoint, t
 import './workers.css'
 
 const url = (path = '') => featureUrl('workers', path)
+// The field that was changed may be far below the message.
+const show = (e: HTMLElement | null) => e?.scrollIntoView({ block: 'center' })
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 interface RowProps { label: string; choice: Choice | null; base: string; judged: boolean; view: View; workers: Worker[]; busy: boolean; onPick: (c: Choice | null) => void }
@@ -109,6 +111,8 @@ export function ModelsPage() {
       return null
     } catch (e) {
       setProblem(text(e))
+      // What another page or the terminal has saved since must be seen before the next try.
+      await featureJson<View>(url()).then(setSaved, () => undefined)
       return text(e)
     } finally {
       setBusy(false)
@@ -140,7 +144,7 @@ export function ModelsPage() {
     }
     return (
       <>
-        {problem && <Notice kind="fault" title="Not saved.">{problem}</Notice>}
+        {problem && <div ref={show}><Notice kind="fault" title="Not saved.">{problem}</Notice></div>}
         <section>
           <h2>Who does what</h2>
           <ModelRow label="All jobs" choice={s.default} judged view={view} base={`Shipped: ${view.shipped.model}`} workers={workers} busy={busy} onPick={(c) => void save({ ...s, default: c })} />

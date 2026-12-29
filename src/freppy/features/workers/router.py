@@ -5,12 +5,13 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import ValidationError
 
+from ...engine.errors import Conflict
 from ...engine.modules import check_model
 from ...models import Model
 from .choose import SHIPPED, maker_applies, open_worker
 from .health import check_endpoint, list_workers
 from .rules import FILE, Rules, RulesError, read_rules
-from .settings import HTTP, Settings, load_settings, save_settings
+from .settings import HTTP, Settings, load_settings, revision_of, save_settings
 
 PRESETS = [
     {"name": "ollama", "address": "http://localhost:11434/v1"},
@@ -69,7 +70,7 @@ def make_router(engine: Any) -> APIRouter:
     def view(settings: Settings, workers: list[Any]) -> dict[str, Any]:
         return {
             "workers": [w.model_dump() | {"ready": w.ready} for w in workers],
-            "settings": settings.model_dump(),
+            "settings": settings.model_dump() | {"revision": revision_of(settings)},
             "shipped": SHIPPED.model_dump(),
             "presets": [p for p in PRESETS if p["name"] not in settings.endpoints],
         }
@@ -92,12 +93,19 @@ def make_router(engine: Any) -> APIRouter:
 
     @router.post("/settings")
     async def save(body: dict[str, Any]) -> dict[str, Any]:
+        """`revision` is that of the settings that the caller changed; without it, of none."""
+        loaded = body.pop("revision", revision_of(Settings()))
         try:
             settings = checked(Settings.model_validate(body))
         except ValidationError as exc:
             # The rejected value may be a key that was typed into the wrong field.
             first = exc.errors(include_input=False)[0]
             raise ValueError(first["msg"].removeprefix("Value error, ")) from None
+        if loaded != revision_of(load_settings()):
+            raise Conflict(
+                "The settings were changed in another place after this page loaded them. "
+                "Look at them again, then repeat your change."
+            )
         save_settings(settings)
         return view(settings, await list_workers(settings))
 

@@ -1,7 +1,7 @@
 export type Job = 'review' | 'facts' | 'verify' | 'build' | 'chat'
 export interface Choice { worker: string; model: string }
 export interface Endpoint { address: string; key_env: string | null; price_in: number | null; price_out: number | null; timeout: number }
-export interface Settings { default: Choice | null; jobs: Partial<Record<Job, Choice>>; endpoints: Record<string, Endpoint>; max_calls: number | null; max_tokens: number | null }
+export interface Settings { default: Choice | null; jobs: Partial<Record<Job, Choice>>; endpoints: Record<string, Endpoint>; max_calls: number | null; max_tokens: number | null; revision?: string }
 export interface Worker {
   worker: string; title: string; kind: 'program' | 'address'; installed: boolean; signed_in: boolean | null; reachable: boolean | null
   models: string[]; price: 'known' | 'unknown'; model_runs: string; address: string | null; key_env: string | null; problem: string; ready: boolean

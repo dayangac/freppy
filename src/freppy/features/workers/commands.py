@@ -160,7 +160,8 @@ def add_commands(app: typer.Typer) -> None:
         max_tokens: Annotated[int | None, typer.Option(min=1)] = None,
     ) -> None:
         """Set the most calls and tokens for each check, build and chat. Without values: none."""
-        update = {"max_calls": max_calls, "max_tokens": max_tokens}
+        given = {"max_calls": max_calls, "max_tokens": max_tokens}
+        update = {k: v for k, v in given.items() if v is not None} or given
         _save(_settings().model_copy(update=update))
 
     @group.command()

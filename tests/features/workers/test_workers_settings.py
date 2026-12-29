@@ -186,6 +186,47 @@ def test_saving_checks_the_names_and_does_not_repeat_a_key(tmp_path):
     assert call(engine, "POST", "/settings", good).json()["settings"]["default"]["model"] == "m"
 
 
+def test_a_page_with_old_settings_cannot_undo_newer_ones(tmp_path):
+    engine = Engine(tmp_path)
+    one = call(engine, "GET", "").json()["settings"]
+    two = call(engine, "GET", "").json()["settings"]
+    first = call(engine, "POST", "/settings", one | {"max_calls": 5})
+    assert first.status_code == 200
+    late = call(engine, "POST", "/settings", two | {"max_tokens": 9000})
+    assert late.status_code == 409
+    assert "changed" in late.json()["detail"]
+    assert (load_settings().max_calls, load_settings().max_tokens) == (5, None)
+    again = first.json()["settings"] | {"max_tokens": 9000}
+    assert call(engine, "POST", "/settings", again).status_code == 200
+    assert (load_settings().max_calls, load_settings().max_tokens) == (5, 9000)
+
+
+def test_settings_changed_in_the_terminal_are_not_undone_by_a_page(tmp_path):
+    engine = Engine(tmp_path)
+    page = call(engine, "GET", "").json()["settings"]
+    assert CliRunner().invoke(app, ["workers", "add", "lm", LOCAL]).exit_code == 0
+    assert call(engine, "POST", "/settings", page | {"max_calls": 5}).status_code == 409
+    # Without a word on what was loaded, only an empty file may be replaced.
+    assert call(engine, "POST", "/settings", {"max_calls": 5}).status_code == 409
+    assert list(load_settings().endpoints) == ["lm"]
+
+
+def test_a_settings_file_that_cannot_be_read_is_not_replaced(tmp_path):
+    saved()
+    config_file().write_text("{")
+    assert call(Engine(tmp_path), "POST", "/settings", {"max_calls": 5}).status_code == 400
+    assert config_file().read_text() == "{"
+
+
+def test_one_limit_leaves_the_other_alone():
+    run = CliRunner().invoke
+    run(app, ["workers", "limits", "--max-calls", "7"])
+    run(app, ["workers", "limits", "--max-tokens", "9000"])
+    assert (load_settings().max_calls, load_settings().max_tokens) == (7, 9000)
+    run(app, ["workers", "limits"])
+    assert (load_settings().max_calls, load_settings().max_tokens) == (None, None)
+
+
 def test_commands(tmp_path):
     run = CliRunner().invoke
     assert run(app, ["workers", "add", "lm", LOCAL]).exit_code == 0

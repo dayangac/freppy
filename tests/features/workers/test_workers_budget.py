@@ -1,11 +1,17 @@
 import asyncio
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+from freppy.chat.chats import Chats
+from freppy.engine import Engine, Modules
 from freppy.engine.budget import UNPRICED_CALLS, BudgetWorker
+from freppy.features.workers import http
+from freppy.features.workers.codex import CodexCliWorker
 from freppy.interfaces import WorkerError
-from freppy.models import Usage
-from freppy.review.worker import CallFailed, Reply
+from freppy.models import ChatConfig, Usage
+from freppy.review.worker import CallFailed, ClaudeCliWorker, Reply
 
 
 class Blind:
@@ -94,3 +100,115 @@ def test_an_unknown_price_is_never_shown_as_zero():
         Usage(calls=4, unpriced=1, cost_usd=0.5).price() == "$0.50 plus an unknown price for 1 call"
     )
     assert Usage(calls=4).price() == "$0.00"
+
+
+class Broken(BaseHTTPRequestHandler):
+    """Takes a request and gives nothing that can be used."""
+
+    how, seen = "", 0
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers["content-length"]))
+        type(self).seen += 1
+        if self.how == "drop":
+            return self.connection.close()
+        raw = {"html": b"<html>hi", "list": b"[]", "json": b'{"choices": []}'}.get(self.how, b"{}")
+        self.send_response(int(self.how) if self.how.isdigit() else 200)
+        if self.how == "307":
+            self.send_header("location", "http://127.0.0.1:9/")
+        self.send_header("content-length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def broken(monkeypatch):
+    http._known.clear()
+    monkeypatch.setattr(http, "WAITS", (0.0, 0.0))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Broken)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def make(how, **more):
+        Broken.how, Broken.seen = how, 0
+        address = f"http://127.0.0.1:{server.server_port}/v1"
+        return http.HttpWorker("m", http.Endpoint(address=address, **more))
+
+    yield make
+    server.shutdown()
+    server.server_close()
+
+
+FORM = {"type": "object", "properties": {}, "additionalProperties": False}
+WAYS = ["html", "list", "json", "drop", "307", "401", "400", "404", "429", "500", "503"]
+
+
+@pytest.mark.parametrize("how", WAYS)
+async def test_each_request_that_was_sent_counts(broken, how):
+    worker = broken(how)
+    with pytest.raises(CallFailed) as e:
+        await worker.run("p", FORM)
+    assert Broken.seen >= 1
+    assert e.value.usage.calls == e.value.usage.unpriced == Broken.seen
+
+
+@pytest.mark.parametrize("how", ["html", "drop", "json"])
+async def test_a_text_that_was_read_counts_against_a_token_limit(broken, how):
+    with pytest.raises(CallFailed) as e:
+        await broken(how).run("p" * 3000, FORM)
+    assert e.value.usage.input_tokens > 1000
+
+
+async def test_a_refusal_with_known_prices_costs_nothing(broken):
+    with pytest.raises(CallFailed) as e:
+        await broken("429", price_in=1, price_out=1).run("p", FORM)
+    assert (e.value.usage.calls, e.value.usage.unpriced, e.value.usage.input_tokens) == (3, 0, 0)
+
+
+async def test_a_server_that_is_not_there_was_sent_nothing():
+    worker = http.HttpWorker("m", http.Endpoint(address="http://127.0.0.1:9/v1"))
+    with pytest.raises(CallFailed) as e:
+        await worker.run("p", FORM)
+    assert e.value.usage == Usage()
+
+
+@pytest.mark.parametrize("how", ["html", "drop", "404", "503"])
+async def test_a_failing_server_reaches_the_limit_of_a_run(broken, how):
+    spent = Usage()
+    worker = budget(broken(how), spent, max_calls=6)
+    await spend(worker, times=50)
+    assert spent.calls == spent.unpriced == Broken.seen == 6
+    assert "6 of 6 calls" in worker.message()
+
+
+async def test_a_failing_server_reaches_the_limit_that_nobody_set(broken):
+    await spend(budget(broken("html")))
+    assert Broken.seen == UNPRICED_CALLS
+
+
+async def test_a_failing_server_counts_in_a_chat(broken, tmp_path):
+    worker = broken("html")
+    engine = Engine(tmp_path, Modules(make_worker=lambda config: worker))
+    chats = Chats(engine)
+    chat = chats.create(ChatConfig(max_calls=2))
+    for _ in range(4):
+        chats.send(chat.id, "hello")
+        await chats.wait(chat.id)
+    found = chats.get(chat.id)
+    assert Broken.seen == found.usage.calls == found.usage.unpriced == 2
+    assert "2 of 2 calls" in found.items[-1].text
+
+
+@pytest.mark.parametrize(("make", "retries"), [(CodexCliWorker, 1), (ClaudeCliWorker, 1)])
+@pytest.mark.parametrize("does", ["exit 1", "echo nonsense", "sleep 30"])
+async def test_a_program_that_fails_counts_each_start(tmp_path, make, retries, does):
+    exe, log = tmp_path / "tool", tmp_path / "log"
+    exe.write_text(f"#!/bin/sh\necho x >> {log}\n{does}\n")
+    exe.chmod(0o755)
+    worker = make("m", executable=str(exe), timeout=1, retries=retries)
+    with pytest.raises(CallFailed) as e:
+        await worker.run("p", FORM)
+    starts = len(log.read_text().splitlines())
+    assert e.value.usage.calls == e.value.usage.unpriced == starts
