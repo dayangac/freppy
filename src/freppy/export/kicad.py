@@ -427,6 +427,8 @@ def _rules(machine: Machine, name: str) -> str:
         "min_via_diameter": ring,
         "min_copper_edge_clearance": machine.edge_clearance,
         "min_hole_clearance": machine.min_hole_gap,
+        "min_text_height": machine.min_text,
+        "min_text_thickness": machine.min_text_width,
     }
     # A null rule would not load; KiCad uses its own default for a missing one.
     rules = {k: v for k, v in rules.items() if v is not None}

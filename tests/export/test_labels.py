@@ -126,3 +126,23 @@ def test_copper_too_near_a_hole_is_reported(tmp_path):
         found.append([v["description"] for v in issues if v["type"] == "hole_clearance"])
     assert found[0] == found[1] == []
     assert found[2] and all("0.6000 mm" in text for text in found[2])
+
+
+@kicad
+def test_text_under_the_makers_limit_is_reported(tmp_path):
+    d = design()
+    d.parts[0].label = Label(x=10, y=7, size=0.8, thickness=0.1)
+    found = []
+    for name, limits in (("none", {}), ("maker", {"min_text": 1.0, "min_text_width": 0.15})):
+        machine = Machine(name="m", kind="fab", max_layers=2, min_track=0.1, min_gap=0.1,
+                          min_drill=0.2, **limits)  # fmt: skip
+        write_kicad_pcb(d, tmp_path / f"{name}.kicad_pcb", machine)
+        rules = json.loads((tmp_path / f"{name}.kicad_pro").read_text())
+        rules = rules["board"]["design_settings"]["rules"]
+        assert rules.get("min_text_height") == limits.get("min_text")
+        assert rules.get("min_text_thickness") == limits.get("min_text_width")
+        issues = drc(tmp_path / f"{name}.kicad_pcb", tmp_path)["violations"]
+        found.append({v["type"]: v["description"] for v in issues if v["type"].startswith("text_")})
+    assert "1.0000 mm" in found[1]["text_height"] and "0.8000 mm" in found[1]["text_height"]
+    assert "0.1500 mm" in found[1]["text_thickness"]
+    assert "1.0000 mm" not in str(found[0])

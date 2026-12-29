@@ -8,13 +8,12 @@ from .discover import circuit_name, find_designs
 from .edits import NEEDS_REFILLING, NEEDS_REROUTING, apply_edits
 from .errors import IngestError, KicadCliMissing
 from .kicad_board import load_board
-from .kicad_cli import kicad_environment, kicad_workspace, run_kicad_cli
-from .kicad_files import KicadProject, locate, sheet_tree
-from .kicad_schematic import parse_netlist, pin_net_names
+from .kicad_cli import kicad_environment, run_kicad_cli
+from .kicad_files import KicadProject, locate
 from .native import kicad_checks
+from .netlist import compare_board, read_netlist
 from .nets import build_nets
 from .reconcile import reconcile
-from .symbols import read_alternates
 from .tscircuit import read_circuit_json, tscircuit_errors
 
 __all__ = [
@@ -31,7 +30,6 @@ __all__ = [
 ]
 
 _KICAD_SUFFIXES = {".kicad_pro", ".kicad_sch", ".kicad_pcb"}
-_NETLIST_TIMEOUT = 300
 
 
 def _resolve(path: Path | str) -> Path | KicadProject:
@@ -57,16 +55,6 @@ def _resolve(path: Path | str) -> Path | KicadProject:
     if project is None or not (project.schematic or project.board):
         raise IngestError(f"{path.name} has no schematic or board next to it")
     return project
-
-
-def _read_schematic(project: KicadProject) -> tuple[list[Part], dict[tuple[str, str], str]]:
-    """Parts, and the netlist's net name for each pin."""
-    with kicad_workspace(project.source) as workspace:
-        command = ["sch", "export", "netlist", "--format", "kicadxml"]
-        netlist = workspace.run(command, project.schematic, "netlist.xml", _NETLIST_TIMEOUT)
-        alternates = read_alternates(sheet_tree(project.schematic))
-        xml = netlist.read_bytes()
-        return parse_netlist(xml, alternates), pin_net_names(xml)
 
 
 def _merge(schematic: list[Part], board: list[Part]) -> list[Part]:
@@ -95,9 +83,9 @@ def load(path: Path | str) -> Design:
     board, parts, warnings = load_board(found.board) if found.board else (None, [], [])
     if found.schematic:
         try:
-            schematic, names = _read_schematic(found)
+            schematic = [part.model_copy(deep=True) for part in read_netlist(found).parts]
             if board:
-                warnings += reconcile(schematic, names, board, parts)
+                warnings += reconcile(compare_board(found, board), board, parts)
             parts = _merge(schematic, parts)
         except KicadCliMissing:
             raise

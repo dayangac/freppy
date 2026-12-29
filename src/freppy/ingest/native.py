@@ -12,7 +12,9 @@ from .errors import IngestError
 from .findings import FindingIds, by_severity
 from .kicad_cli import KicadWorkspace, kicad_workspace
 from .kicad_files import KicadProject
-from .nets import clean_net
+from .netlist import compare_board
+from .nets import clean_net, unescape_net
+from .reconcile import Comparison, listed
 
 ERC_TIMEOUT = 300
 DRC_TIMEOUT = 900
@@ -29,6 +31,9 @@ _ON_LAYER = re.compile(r" on [\w.&*]+(?: - [\w.&*]+)?(?:, .*)?$")
 _PAD = re.compile(r"\b[Pp]ad (?P<pin>\S+)?\s*\[(?P<net>.*)\] of (?P<ref>\S+)$")
 _SYMBOL_PIN = re.compile(r"^Symbol (?P<ref>\S+) (?:Hidden )?[Pp]in (?P<pin>\S+)")
 _OWNER = re.compile(r"^(?:Footprint|Symbol|Missing footprint) (?P<ref>[^\s\[]+)| of (?P<of>\S+)$")
+_IN_BRACKETS = re.compile(r"\[(.*)\]")
+_BOTH_NETS = re.compile(r"\(nets (.+?) and (.+)\)")
+_OTHER_NET = re.compile(r"^Pad (?:net \(|missing net )")
 _NET = re.compile(r"^(?:Track|Via|Zone|Arc|.*?[Vv]ia|.*?[Zz]one)\b.*?\[(?P<net>.*)\]")
 
 
@@ -114,6 +119,117 @@ def convert_drc(report: dict[str, Any], ids: FindingIds | None = None) -> list[F
     ]
 
 
+def _renamed(report: dict[str, Any], renames: dict[Any, str]) -> dict[str, Any]:
+    """The report with the net names that `load` uses; the parity section keeps KiCad's."""
+
+    def new(name: str) -> str:
+        return renames.get(unescape_net(name), name)
+
+    def item(found: dict[str, Any]) -> dict[str, Any]:
+        text = _IN_BRACKETS.sub(lambda m: f"[{new(m[1])}]", found.get("description", ""))
+        return found | {"description": text}
+
+    def violation(found: dict[str, Any]) -> dict[str, Any]:
+        title = _BOTH_NETS.sub(
+            lambda m: f"(nets {new(m[1])} and {new(m[2])})", found.get("description", "")
+        )
+        return found | {"description": title, "items": [item(i) for i in found.get("items", [])]}
+
+    sections = ("violations", "unconnected_items")
+    return report | {key: [violation(v) for v in report.get(key, [])] for key in sections}
+
+
+def _net_findings(
+    ids: FindingIds, found: Comparison, quotes: dict[tuple[str, str], str], all_match: bool
+) -> list[Finding]:
+    """One error for each pin on another net, and one note for all names that are only old."""
+
+    def finding(rule: str, severity: Severity, title: str, detail: str, **more: Any) -> Finding:
+        return Finding(
+            id=more.pop("id", None) or ids.make(rule, title),
+            rule=rule,
+            severity=severity,
+            title=title,
+            detail=detail,
+            origin="native",
+            **more,
+        )
+
+    def cites(pins: Any) -> list[Cite]:
+        said = dict.fromkeys(quotes[pin] for pin in pins if pin in quotes)
+        return [Cite(source="kicad-cli drc", quote=quote) for quote in said]
+
+    findings = [
+        finding(
+            "parity_net_conflict",
+            Severity.error,
+            str(pin),
+            f"{pin}. One of the two is wrong, so the board does not have the circuit that "
+            "was drawn.",
+            locations=[
+                Location(ref=pin.ref, pin=pin.pin, net=pin.board_net, x=x, y=y) for x, y in pin.pads
+            ],
+            evidence=cites([(pin.ref, pin.pin)]),
+        )
+        for pin in found.moved
+    ]
+    findings += [
+        finding(
+            "parity_net_conflict",
+            Severity.warning,
+            str(clash),
+            f"{clash}. Updating the board from the schematic would join the two.",
+            locations=[Location(ref=r, pin=p, net=clash.board_net) for r, p in clash.pins],
+            evidence=cites(clash.pins),
+        )
+        for clash in found.clashes
+    ]
+    if found.outdated:
+        one = len(found.outdated) == 1
+        title = (
+            f"{len(found.outdated)} net name{'' if one else 's'} on the board "
+            f"{'is' if one else 'are'} out of date"
+        )
+        names = [f"- {old} is now {new}" for old, new in sorted(found.outdated.items())]
+        lines = [
+            title + ("; the connections match" if all_match else ""),
+            "To renew them, use Tools > Update PCB from Schematic in KiCad's board editor.",
+            *listed(names),
+        ]
+        findings.append(
+            finding(
+                "parity_net_names",
+                Severity.info,
+                lines[0],
+                "\n".join(lines),
+                id=ids.make("parity_net_names"),
+            )
+        )
+    return findings
+
+
+def _compared(
+    report: dict[str, Any], found: Comparison, ids: FindingIds
+) -> tuple[dict[str, Any], list[Finding]]:
+    """KiCad compares names only, so its net conflicts give way to a comparison of the pins."""
+    kept, quotes = [], {}
+    conflicts = 0
+    for violation in report.get("schematic_parity", []):
+        title = violation.get("description", "")
+        if violation.get("type") == "net_conflict":
+            pins = {
+                (p.ref, p.pin) for i in violation.get("items", []) for p in [_location(i, True)]
+            }
+            if _OTHER_NET.match(title) and pins and pins <= found.pins:
+                quotes |= dict.fromkeys(pins, title)
+                continue
+            conflicts += 1
+        kept.append(violation)
+    all_match = not (found.moved or found.clashes or conflicts)
+    report = _renamed(report, found.renames) | {"schematic_parity": kept}
+    return report, _net_findings(ids, found, quotes, all_match)
+
+
 def _not_run(ids: FindingIds, tool: str, error: IngestError) -> Finding:
     return Finding(
         id=ids.make(f"{tool}_not_run"),
@@ -142,11 +258,23 @@ def kicad_checks(project: KicadProject) -> list[Finding]:
 
     ids = FindingIds()
     findings: list[Finding] = []
-    with kicad_workspace(project.source) as workspace, ThreadPoolExecutor(2) as pool:
+    with kicad_workspace(project.source) as workspace, ThreadPoolExecutor(3) as pool:
+        both = project.schematic and project.board
+        comparing = pool.submit(compare_board, project) if both else None
         running = [pool.submit(_report, workspace, *job[1:4]) for job in jobs]
+        try:
+            compared = comparing.result() if comparing else None
+        except IngestError:
+            # ERC or DRC reports the same unreadable file below.
+            compared = None
         for (tool, *_, convert), report in zip(jobs, running, strict=True):
             try:
-                findings += convert(report.result(), ids)
+                result = report.result()
             except IngestError as error:
                 findings.append(_not_run(ids, tool, error))
+                result = {}
+            if tool == "drc" and compared:
+                result, nets = _compared(result, compared, ids)
+                findings += nets
+            findings += convert(result, ids)
     return by_severity(findings)
