@@ -117,6 +117,14 @@ def test_wire_links_are_not_offered_where_they_are_not_needed():
     assert "route.jumpers" not in rules_of(route(crossing(4), FAB))
 
 
+def test_twelve_parts_on_one_layer_need_a_few_links():
+    result = route(generated(12, 40), MILL, seed=40, jumpers=True)
+    assert result.complete, result.unrouted
+    links = [p for p in result.design.parts if p.value == "wire link"]
+    (note,) = [f for f in result.findings if f.rule == "route.jumpers"]
+    assert 0 < len(links) <= 10 and note.title.startswith(f"{len(links)} wire link")
+
+
 def test_surface_parts_get_wire_links_too():
     shape = soic(8)[0]
     nets = {f"N{i}": [f"U1.{i}", f"U2.{i}"] for i in range(1, 9)}

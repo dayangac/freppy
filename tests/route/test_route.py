@@ -203,7 +203,7 @@ def test_supply_is_widened_and_signals_are_not():
     result = route(make(placed, {"GND": ["R1.2", "R2.1"], "SIG": ["R1.1", "R2.2"]}, (18, 10)), FAB)
     clean(result)
     widths = {t.net: t.width for t in result.design.board.tracks}
-    assert widths["GND"] == 0.5 and widths["SIG"] == 0.2
+    assert widths["GND"] == 1.0 and widths["SIG"] == 0.2
 
 
 def test_nothing_to_route_is_complete():
