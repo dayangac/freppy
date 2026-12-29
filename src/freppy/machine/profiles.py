@@ -36,7 +36,10 @@ def load_profile(path: Path) -> Machine:
     ]
     if machine.max_layers < 1:
         wrong.append("max_layers")
-    optional = ("min_annular", "min_via_annular", "edge_clearance")
+    optional = (
+        "min_annular", "min_via_annular", "edge_clearance", "min_hole_gap", "min_text",
+        "min_text_width",
+    )  # fmt: skip
     wrong += [name for name in optional if (getattr(machine, name) or 0) < 0]
     if machine.max_size and min(machine.max_size) <= 0:
         wrong.append("max_size")

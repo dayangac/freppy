@@ -8,12 +8,14 @@
   "min_annular": 0.15,
   "min_via_annular": 0.15,
   "edge_clearance": 0.25,
+  "min_text": 0.8,
+  "min_text_width": 0.15,
   "max_size": [
     600,
     1200
   ],
   "source": {
     "source": "https://www.pcbway.com/capabilities.html",
-    "quote": "read 2026-12-29. Standard PCB: min trace 0.1 mm/4 mil; min spacing 0.1 mm/4 mil; drill 0.15-6.0 mm (under 0.2 mm costs extra); min annular ring 0.15 mm (6 mil); double-sided 600*1200 mm. Line to board edge distance, CNC milling 0.25 mm (0.20 mm in the tighter column)."
+    "quote": "read 2026-12-29. Standard PCB: min trace 0.1 mm/4 mil; min spacing 0.1 mm/4 mil; drill 0.15-6.0 mm (under 0.2 mm costs extra); min annular ring 0.15 mm (6 mil); double-sided 600*1200 mm. Line to board edge distance, CNC milling 0.25 mm (0.20 mm in the tighter column). \"Minimum Character Width(Legend) 0.15mm\"; \"Minimum Character Height (Legend) 0.8mm\". No hole to copper distance is published for two layers."
   }
 }

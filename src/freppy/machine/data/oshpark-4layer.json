@@ -7,12 +7,14 @@
   "min_drill": 0.254,
   "min_annular": 0.1016,
   "edge_clearance": 0.381,
+  "min_hole_gap": 0.254,
+  "min_text_width": 0.127,
   "max_size": [
     406.4,
     558.8
   ],
   "source": {
     "source": "https://docs.oshpark.com/services/four-layer/",
-    "quote": "read 2026-12-29. Trace spacing 5mil (0.127mm); trace width 5mil (0.127mm); annular ring 4mil (0.1016mm); board edge keepout 15mil (0.381); minimum drill size 10mil (0.254mm); maximum board size 16in (406.4mm) by 22in (558.8mm); copper 1oz outer."
+    "quote": "read 2026-12-29. Trace spacing 5mil (0.127mm); trace width 5mil (0.127mm); annular ring 4mil (0.1016mm); board edge keepout 15mil (0.381); minimum drill size 10mil (0.254mm); maximum board size 16in (406.4mm) by 22in (558.8mm); copper 1oz outer. \"Plated Drill to Internal Layer Copper Clearance 10mil (0.254mm)\", used on every layer; the KiCad page below gives 5 mil as the general copper to hole clearance. \"Silkscreen minimum line width 5 mil (0.127mm) (recommended minimum), 3 mil (0.0762mm) (short lines, text, graphics)\"; 5 mil is used because https://docs.oshpark.com/design-tools/kicad/kicad-design-rules/ gives \"Silkscreen Min Text Thickness 5 mil (0.127mm)\" and leaves \"Silkscreen Min Text Height\" to \"user preference\", so text height is not checked."
   }
 }

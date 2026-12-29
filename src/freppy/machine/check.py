@@ -7,15 +7,20 @@ from .shapes import (
     OUTER,
     Shape,
     board_shapes,
+    bores,
     close_pairs,
     copper_layers,
     edge_distances,
     on_layers,
     outline_edges,
+    pad_nets,
     pad_ring,
 )
 
-SLACK = 1e-4
+# KiCad lets 0.0005 mm pass, and its router uses that up.
+SLACK = 5.1e-4
+# What KiCad applies when a maker publishes no distance from copper to a hole.
+KICAD_HOLE_GAP = 0.25
 
 
 def _mm(value: float) -> str:
@@ -27,7 +32,9 @@ class _Report:
         self.machine = machine
         self.worst: dict[tuple, tuple[float, Finding, int]] = {}
 
-    def add(self, rule, key, value, title, detail, places=(), severity=Severity.error) -> None:
+    def add(
+        self, rule, key, value, title, detail, places=(), severity=Severity.error, cited=True
+    ) -> None:
         """Keep one finding per rule and key: the one with the lowest `value`."""
         old = self.worst.get((rule, key))
         count = (old[2] if old else 0) + 1
@@ -42,7 +49,7 @@ class _Report:
             title=title,
             detail=detail,
             locations=list(places),
-            evidence=[self.machine.source] if self.machine.source else [],
+            evidence=[self.machine.source] if cited and self.machine.source else [],
         )
         self.worst[rule, key] = (value, finding, count)
 
@@ -68,6 +75,58 @@ def _foreign(a: Shape, b: Shape) -> bool:
     if a.ref is not None and a.ref == b.ref and (a.pin == b.pin or a.net is b.net is None):
         return False
     return a.net is None or a.net != b.net
+
+
+def _copper_and_holes(design: Design) -> list[Shape]:
+    """Shapes without the "copper" of unplated pads that the drill removes completely."""
+    pads = design.board.pads
+    bare = {i for i, p in enumerate(pads) if p.drill and not p.plated and pad_ring(p) <= SLACK}
+    return [s for s in board_shapes(design) if s.kind != "pad" or s.index not in bare]
+
+
+def _ties(design: Design) -> dict[str, list[tuple[set[str], set[str]]]]:
+    """For each part, the pads it joins on purpose and the nets they carry."""
+    board = design.board
+    nets: dict[tuple[str, str], set[str]] = {}
+    for pad, net in zip(board.pads, pad_nets(design), strict=True):
+        if net is not None:
+            nets.setdefault((pad.ref, pad.number), set()).add(net)
+    return {
+        part.ref: [
+            (set(group), set().union(*(nets.get((part.ref, n), set()) for n in group)))
+            for group in part.joined
+        ]
+        for part in design.parts
+        if part.joined
+    }
+
+
+def _tied(a: Shape, b: Shape, ties: dict) -> bool:
+    """Whether a part joins these two on purpose; one of them must be a pad of that part."""
+    for pad, other in ((a, b), (b, a)):
+        if pad.kind != "pad" or pad.ref not in ties:
+            continue
+        for pins, nets in ties[pad.ref]:
+            if pad.pin not in pins:
+                continue
+            if other.kind == "pad" and other.ref == pad.ref and other.pin in pins:
+                return True
+            if {pad.net, other.net} <= nets:
+                return True
+    return False
+
+
+def _near_hole(a: Shape, b: Shape) -> bool:
+    """One is a hole, the other copper that is neither on its net nor its own ring."""
+    if (a.kind == "hole") == (b.kind == "hole"):
+        return False
+    hole, copper = (a, b) if a.kind == "hole" else (b, a)
+    if hole.net is not None and hole.net == copper.net:
+        return False
+    if copper.kind != ("via" if hole.ref is None else "pad"):
+        return True
+    same_pad = hole.ref and hole.ref == copper.ref and hole.pin and hole.pin == copper.pin
+    return not same_pad and hole.index != copper.index
 
 
 def layers_used(design: Design) -> int:
@@ -163,10 +222,15 @@ def _unplated(design: Design, machine: Machine, report: _Report) -> None:
             )  # fmt: skip
 
 
-def _gaps(shapes: list[Shape], machine: Machine, report: _Report) -> None:
+def _gaps(design: Design, shapes: list[Shape], machine: Machine, report: _Report) -> None:
     tool = machine.tool_diameter or 0
     limit = max(machine.min_gap, tool)
-    for i, j, gap in close_pairs(shapes, limit - SLACK, _foreign):
+    ties = _ties(design)
+    if machine.min_hole_gap is not None:
+        shapes = [s for s in shapes if s.kind != "hole"]
+    for i, j, gap in close_pairs(
+        shapes, limit - SLACK, lambda a, b: _foreign(a, b) and not _tied(a, b, ties)
+    ):
         a, b = shapes[i], shapes[j]
         key = " / ".join(sorted((a.label, b.label)))
         places = [_place(a), _place(b)]
@@ -182,6 +246,53 @@ def _gaps(shapes: list[Shape], machine: Machine, report: _Report) -> None:
                 "machine.gap", key, gap, f"{key} are too close",
                 f"{size}; {machine.name} needs {_mm(machine.min_gap)}.", places,
             )  # fmt: skip
+
+
+def _hole_gaps(design: Design, shapes: list[Shape], machine: Machine, report: _Report) -> None:
+    published = machine.min_hole_gap is not None
+    limit = machine.min_hole_gap if published else KICAD_HOLE_GAP
+    if published:
+        needs = f"{machine.name} needs {_mm(limit)}."
+    else:
+        needs = f"{machine.name} publishes no limit; KiCad's default is {_mm(limit)}."
+    shapes = shapes + bores(design)
+    for i, j, gap in close_pairs(shapes, limit - SLACK, _near_hole):
+        copper, hole = shapes[i], shapes[j]
+        if copper.kind == "hole":
+            copper, hole = hole, copper
+        crowded = gap < machine.min_gap - SLACK
+        if crowded and not published and _foreign(copper, hole):
+            continue  # Already an error under the copper gap, which the maker did publish.
+        name = hole.label + (f".{hole.pin}" if hole.ref and hole.pin else "")
+        size = "They overlap" if gap <= 0 else f"The gap to the edge of the hole is {_mm(gap)}"
+        # Layout cannot change a footprint, and common connectors sit just under some limits.
+        own = bool(hole.ref) and hole.ref == copper.ref
+        own_fault = own and not crowded
+        report.add(
+            "machine.hole_gap", hole.ref if own_fault else f"{copper.label} / {name}", gap,
+            f"{copper.label} is too close to the {name}",
+            f"{size}; {needs}"
+            + (" The footprint of the part sets this distance." if own else ""),
+            [_place(copper), _place(hole)],
+            Severity.warning if own_fault or not published else Severity.error, published,
+        )  # fmt: skip
+
+
+def _labels(design: Design, machine: Machine, report: _Report) -> None:
+    for part in design.parts:
+        text = part.label
+        if text is None or text.hidden:
+            continue
+        for rule, value, limit, what in (
+            ("machine.text", text.size, machine.min_text, "high"),
+            ("machine.text_width", text.thickness, machine.min_text_width, "wide in the stroke"),
+        ):
+            if limit is not None and value < limit - SLACK:
+                report.add(
+                    rule, part.ref, value, f"Text {part.ref} is too small to read",
+                    f"The text is {_mm(value)} {what}; {machine.name} prints {_mm(limit)} or more.",
+                    [Location(ref=part.ref, x=text.x, y=text.y)], Severity.warning,
+                )  # fmt: skip
 
 
 def check_machine(design: Design, machine: Machine) -> list[Finding]:
@@ -206,8 +317,10 @@ def check_machine(design: Design, machine: Machine) -> list[Finding]:
                 f"The track is {_mm(t.width)} wide; {machine.name} needs {_mm(machine.min_track)}.",
                 [Location(net=t.net, x=(t.x1 + t.x2) / 2, y=(t.y1 + t.y2) / 2)],
             )  # fmt: skip
-    shapes = board_shapes(design)
-    _gaps(shapes, machine, report)
+    shapes = _copper_and_holes(design)
+    _gaps(design, shapes, machine, report)
+    _hole_gaps(design, shapes, machine, report)
+    _labels(design, machine, report)
     edges = outline_edges(board)
     edge_limit = machine.edge_clearance or 0
     copper = [s for s in shapes if s.kind != "hole" and s.layers & (set(OUTER) | set(board.layers))]

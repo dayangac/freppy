@@ -8,12 +8,15 @@
   "min_annular": 0.18,
   "min_via_annular": 0.05,
   "edge_clearance": 0.2,
+  "min_hole_gap": 0.2,
+  "min_text": 1.0,
+  "min_text_width": 0.15,
   "max_size": [
     670,
     600
   ],
   "source": {
     "source": "https://jlcpcb.com/capabilities/pcb-capabilities",
-    "quote": "read 2026-12-29. 1- and 2-layer 1 oz track/spacing 0.10/0.10 mm; drill 2-layer 0.15 - 6.3 mm (0.15 mm holes, and 0.2 or 0.25 mm holes in vias under 0.45 mm, cost more); PTH annular ring 2-layer 1 oz absolute minimum 0.18 mm, recommended 0.25 mm; vias are listed separately at 0.15/0.25 mm hole/diameter, a 0.05 mm ring; copper clearance from routed board edges 0.2 mm; FR4 (2-layer) 670 x 600 mm."
+    "quote": "read 2026-12-29. 1- and 2-layer 1 oz track/spacing 0.10/0.10 mm; drill 2-layer 0.15 - 6.3 mm (0.15 mm holes, and 0.2 or 0.25 mm holes in vias under 0.45 mm, cost more); PTH annular ring 2-layer 1 oz absolute minimum 0.18 mm, recommended 0.25 mm; vias are listed separately at 0.15/0.25 mm hole/diameter, a 0.05 mm ring; copper clearance from routed board edges 0.2 mm; FR4 (2-layer) 670 x 600 mm. Hole to copper: \"Via hole to Track 0.2mm\"; \"NPTH to Track 0.2mm\"; \"PTH to Track 0.28mm\" (\"0.35mm is recommended, minimum 0.28mm\"), which the 0.18 mm ring and 0.10 mm spacing already ensure. Legend: \"Minimum Line Width ≥0.15mm\"; \"Minimum text height 40 mil (1.0mm)\"."
   }
 }

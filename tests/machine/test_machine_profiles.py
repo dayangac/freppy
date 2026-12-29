@@ -38,11 +38,27 @@ def test_generic_fab_is_at_least_as_strict_as_every_fab():
     for m in list_machines():
         if m.kind != "fab":
             continue
-        for name in ("min_track", "min_gap", "min_drill", "min_annular", "edge_clearance"):
-            assert getattr(generic, name) >= getattr(m, name), (m.name, name)
+        for name in ("min_track", "min_gap", "min_drill", "min_annular", "edge_clearance",
+                     "min_hole_gap", "min_text", "min_text_width"):
+            assert getattr(generic, name) >= (getattr(m, name) or 0), (m.name, name)
         assert generic.min_via_annular >= (m.min_via_annular or m.min_annular)
         small, large = sorted(generic.max_size), sorted(m.max_size)
         assert small[0] <= large[0] and small[1] <= large[1]
+
+
+def test_limits_the_makers_publish():
+    found = {m.name: (m.min_hole_gap, m.min_text, m.min_text_width) for m in list_machines()}
+    assert found == {
+        "fiber-laser": (None, None, None),
+        "generic-fab": (0.254, 1.0, 0.15),
+        "jlcpcb-2layer": (0.2, 1.0, 0.15),
+        "jlcpcb-4layer": (0.2, 1.0, 0.15),
+        "mill-1-64": (None, None, None),
+        "oshpark-2layer": (0.127, None, 0.127),
+        "oshpark-4layer": (0.254, None, 0.127),
+        "pcbway-2layer": (None, 0.8, 0.15),
+        "pcbway-4layer": (0.1778, 0.8, 0.15),
+    }
 
 
 def test_user_profile_is_listed_and_can_replace_a_built_in(folder):
@@ -62,7 +78,8 @@ def test_profile_from_a_path(tmp_path):
 @pytest.mark.parametrize(
     "text",
     ["{", profile(min_gap=0), profile(min_track=-1), profile(extra=1), profile(max_layers=0),
-     profile(tool_diameter=0), profile(max_size=[0, 5]), profile(min_annular=-0.1)],
+     profile(tool_diameter=0), profile(max_size=[0, 5]), profile(min_annular=-0.1),
+     profile(min_hole_gap=-1), profile(min_text=-1), profile(min_text_width=-1)],
 )  # fmt: skip
 def test_bad_profile_is_skipped_in_the_list_and_refused_by_path(folder, text):
     path = folder / "bad.json"
