@@ -17,7 +17,8 @@ class State:
     """The board between two operations. Nothing in it is ever changed in place.
 
     `open` holds nets that the user wants without tracks. `poured` says that the board should
-    have copper areas, even if none fits right now.
+    have copper areas, even if none fits right now. `stale` says that the saved fills of the
+    areas are older than the copper around them.
     """
 
     design: Design
@@ -25,6 +26,7 @@ class State:
     locked: frozenset[str] = frozenset()
     open: frozenset[str] = frozenset()
     poured: bool = False
+    stale: bool = False
 
     @property
     def board(self):
@@ -102,8 +104,9 @@ def difference(old: State, new: State) -> Change:
     for name in ("locked", "open"):
         if getattr(new, name) != getattr(old, name):
             found[name] = sorted(getattr(new, name))
-    if new.poured != old.poured:
-        found["poured"] = new.poured
+    for name in ("poured", "stale"):
+        if getattr(new, name) != getattr(old, name):
+            found[name] = getattr(new, name)
     return Change.model_validate({k: v for k, v in found.items() if v is not None})
 
 
@@ -139,5 +142,7 @@ def apply(old: State, change: Change, yard: Yard) -> State:
         new = replace(new, open=frozenset(change.open))
     if change.poured is not None:
         new = replace(new, poured=change.poured)
+    if change.stale is not None:
+        new = replace(new, stale=change.stale)
     return new.extended(yard)
 

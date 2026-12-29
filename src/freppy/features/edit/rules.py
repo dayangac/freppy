@@ -134,13 +134,22 @@ def wishes_of(state: State, ctx: Context) -> list[Wish]:
     return found
 
 
+def _off(state: State, wish: Wish) -> tuple[float, float]:
+    """The value now, and how far it is beyond its limit."""
+    now = _measure(state, wish)
+    return now, wish.limit - now if wish.least else now - wish.limit
+
+
+def excess(state: State, wishes: list[Wish]) -> float:
+    return sum(max(0.0, _off(state, w)[1] - SLACK) for w in wishes)
+
+
 def broken(state: State, wishes: list[Wish]) -> list[Finding]:
     found = []
     for n, wish in enumerate(wishes):
         if any(r not in state.frames for r in wish.refs):
             continue
-        now = _measure(state, wish)
-        off = wish.limit - now if wish.least else now - wish.limit
+        now, off = _off(state, wish)
         if off <= SLACK:
             continue
         if wish.rule.kind == "bottom":

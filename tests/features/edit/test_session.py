@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import shutil
+
 import pytest
 
 from freppy.features.edit.context import Context
@@ -138,3 +140,15 @@ def test_two_open_links_between_pads_of_one_name_are_both_listed():
     s = Session(design, Context(get_machine("jlcpcb-2layer"), "build"))
     listed = [f for f in s.verdict.findings if f.rule == "edit.open"]
     assert len(listed) == len(s.verdict.missing)
+
+
+def test_a_folder_that_was_removed_is_written_again(tmp_path):
+    s = small_session(tmp_path / "one")
+    s.begin({"source": {}})
+    s.do(Route())
+    shutil.rmtree(s.folder)
+    s.do(Move(refs=["R1"], dx=1))
+    assert (s.folder / "about.json").exists() and (s.folder / "base.json.gz").exists()
+    again = small_session(tmp_path / "one")
+    again.resume()
+    assert text(again) == text(s)

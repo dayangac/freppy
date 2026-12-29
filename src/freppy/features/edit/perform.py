@@ -95,12 +95,17 @@ def perform(state: State, op, ctx: Context) -> Done:
         return Done(replace(state, locked=locked), f"{_names(op.refs)} {op.kind}ed")
     if isinstance(op, PLACING):
         to = {r: at for r, at in places_for(state, op).items() if at != state.place(r)}
-        if not to:
+        fresh = isinstance(op, Arrange) and op.fresh
+        if not to and not fresh:
             return Done(state, "Nothing moved")
         verb = {"move": "moved", "turn": "turned", "flip": "flipped", "arrange": "placed"}[op.kind]
         says = getattr(op, "note", "") or f"{_names(to)} {verb}"
         bare, nets = placed(state, to, ctx)
-        return _finish(bare, nets, ctx, says)
+        if fresh:
+            nets |= {p.net for p in state.board.pads if p.net and p.ref in op.poses}
+            held = _held(state)
+            bare = ripped(drop_links(bare, nets - state.open - held), nets - state.open - held)
+        return _finish(bare, nets, ctx, says, areas=fresh)
     if isinstance(op, Rip):
         _net(state, op.net)
         bare = ripped(drop_links(state, {op.net}), {op.net})
@@ -116,6 +121,12 @@ def perform(state: State, op, ctx: Context) -> Done:
             raise Refused(f"{op.ref} is locked")
         return _finish(state.without({op.ref}), set(), ctx, f"{op.ref} removed")
     return _edge(state, op, ctx)
+
+
+def _held(state: State) -> set[str]:
+    """Nets whose parts are all locked."""
+    free = {p.net for p in state.board.pads if p.net and p.ref not in state.locked}
+    return {p.net for p in state.board.pads if p.net} - free
 
 
 def _names(refs: Collection[str]) -> str:
@@ -241,7 +252,15 @@ def lay_areas(state: State, ctx: Context, again: bool = False) -> tuple[State, s
     filled = bare.with_board(zones=design.board.zones, vias=design.board.vias)
     if _errors(filled, ctx) - _errors(bare, ctx) or pour_faults(filled, ctx):
         return bare, "The ground area does not fit now and was left out" if zones else ""
+    lost = sorted(areas_of(state) - areas_of(filled))
+    if lost:
+        gone = ", ".join(layer for _, layer in lost)
+        return filled, f"The ground area was laid again, but no longer fits on {gone}"
     return filled, "The ground area was laid again"
+
+
+def areas_of(state: State) -> set[tuple[str, str]]:
+    return {(z.net, layer) for z in state.board.zones if _is_pour(z) for layer in z.layers}
 
 
 def _netlist(state: State) -> Plan:

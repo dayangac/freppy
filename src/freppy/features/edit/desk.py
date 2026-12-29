@@ -62,6 +62,7 @@ class Desk:
             except (OSError, ValueError, KeyError):
                 raise NotFound("no such edit session") from None
             session = Session(base, self._context(source, base), folder)
+            session.about = about
             session.resume()
             return self._keep(sid, session)
 
@@ -114,7 +115,7 @@ def picture(sid: str, session: Session) -> dict[str, Any]:
             "design": state.design, "locked": sorted(state.locked), "open": sorted(state.open),
             "holes": [r for r in state.frames if is_hole(state, r)],
             "bodies": {r: f.box_at(state.place(r)) for r, f in state.frames.items()},
-            "finished": verdict.finished, "judged_ms": verdict.ms, "rules": bool(session.wishes),
+            "finished": verdict.finished, "stale": verdict.stale, "judged_ms": verdict.ms, "rules": bool(session.wishes),
             "findings": [f.model_dump() | {"known": session.is_known(f)} for f in verdict.findings],
             "links": [{"net": n, "a": a, "b": b} for n, a, b in verdict.missing],
         }  # fmt: skip

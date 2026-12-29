@@ -93,10 +93,11 @@ def _once(state: State, nets: set[str], ctx: Context, limit: float, wire_links: 
     narrow: list[str] = []
     if ctx.widths.keys() & nets:
         state, narrow = _wide(state, nets, ctx, limit)
-    one = ctx.machine.max_layers == 1
+    links = wire_links and ctx.machine.max_layers == 1
+    bodies = [f.box_at(state.place(r)) for r, f in state.frames.items()] if links else []
     done = ctx.toolkit.route(
         with_planes(state.design), ctx.router, nets=sorted(nets), timeout=limit,
-        jumpers=one and wire_links,
+        jumpers=links, bodies=bodies,
     )
     state = _taken(state, done.design, ctx)
     left = [m for m in missing_links(state) if m[0] in nets]

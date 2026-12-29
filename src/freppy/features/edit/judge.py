@@ -6,9 +6,11 @@ from dataclasses import dataclass, field
 
 from ...author.ampacity import thin_copper
 from ...author.copper import INNER, compare
+from ...author.labels import under_parts
 from ...author.planes import split_planes
 from ...author.pour import Ground, inset
 from ...author.raster import pieces_of
+from ...engine.fills import without_fills
 from ...engine.outlines import crosses_itself
 from ...machine.shapes import close_pairs
 from ...models import Design, Finding, Location, Node, Severity
@@ -29,6 +31,7 @@ class Verdict:
     findings: list[Finding] = field(default_factory=list)
     missing: list[tuple[str, Node, Node]] = field(default_factory=list)
     ms: float = 0
+    stale: bool = False
 
     @property
     def errors(self) -> list[Finding]:
@@ -36,7 +39,7 @@ class Verdict:
 
     @property
     def finished(self) -> bool:
-        return not self.missing and not self.errors
+        return not self.missing and not self.errors and not self.stale
 
 
 def found(rule: str, title: str, detail: str = "", key: str = "", refs=(), severity=Severity.error,
@@ -69,7 +72,8 @@ def edge_faults(design: Design) -> list[Finding]:
 
 def shape_check(state: State, ctx: Context, wishes: list[Wish]) -> list[Finding]:
     """Everything that is fast enough to be asked while a part is dragged."""
-    design = state.design
+    # KiCad fills an area again around new copper, so an old fill touches nothing.
+    design = without_fills(state.design) if state.stale else state.design
     every = [*ctx.toolkit.machine_check(design, ctx.machine)]
     seen = {(f.rule, _spots(f)) for f in every}
     for f in ctx.toolkit.field_check(design, ctx.machine):
@@ -90,6 +94,7 @@ def judge(state: State, ctx: Context, wishes: list[Wish], *, slow: bool = True) 
     every = shape_check(state, ctx, wishes)
     if ctx.plan:
         every += compare(ctx.plan, design, ctx.toolkit.pairs)
+        every += under_parts(ctx.plan, design)
     open_nets = {m[0] for m in missing}
     kept = []
     for f in every:
@@ -117,7 +122,7 @@ def judge(state: State, ctx: Context, wishes: list[Wish], *, slow: bool = True) 
     unique = list({f.id: f for f in kept}.values())
     order = {Severity.error: 0, Severity.warning: 1, Severity.info: 2}
     unique.sort(key=lambda f: order[f.severity])
-    return Verdict(unique, missing, ms(time.perf_counter() - began))
+    return Verdict(unique, missing, ms(time.perf_counter() - began), state.stale)
 
 
 def pour_faults(state: State, ctx: Context) -> list[Finding]:

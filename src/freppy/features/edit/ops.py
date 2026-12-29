@@ -94,6 +94,8 @@ class Arrange(Op):
     kind: Literal["arrange"] = "arrange"
     poses: dict[Annotated[str, Field(max_length=80)], Pose] = Field(min_length=1, max_length=500)
     note: Annotated[str, Field(max_length=200)] = ""
+    # Lay all tracks of these parts anew, except nets that join only locked parts.
+    fresh: bool = False
 
 
 AnyOp = Annotated[
@@ -123,6 +125,7 @@ class Change(BaseModel):
     locked: list[str] | None = None
     open: list[str] | None = None
     poured: bool | None = None
+    stale: bool | None = None
 
 
 class Entry(BaseModel):

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from freppy.author.pour import pour
+from freppy.features.edit.clean import plan_for
 from freppy.features.edit.context import Context
+from freppy.features.edit.ops import Route
 from freppy.features.edit.session import Session
 from freppy.machine import get_machine
 from freppy.models import Board, Design, Net, Node, Pad, Part, Placement
@@ -37,3 +40,16 @@ def small_board() -> Design:
 
 def small_session(folder=None) -> Session:
     return Session(small_board(), Context(get_machine("jlcpcb-2layer"), "build"), folder)
+
+
+def poured_session(folder=None) -> Session:
+    """The same board with net A as ground, its tracks laid and copper areas on both sides."""
+    design = small_board()
+    board = design.board
+    board.pads = [p.model_copy(update={"net": "GND"}) if p.net == "A" else p for p in board.pads]
+    design.nets[0].name = "GND"
+    ctx = Context(get_machine("jlcpcb-2layer"), "build")
+    first = Session(design, ctx)
+    first.do(Route())
+    laid, _ = pour(plan_for(first.state(), ctx), first.state().design, ctx.machine)
+    return Session(laid, ctx, folder)
