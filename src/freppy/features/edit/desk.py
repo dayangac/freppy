@@ -10,9 +10,12 @@ from typing import TYPE_CHECKING, Any
 
 from ...author.saved import read_plan
 from ...engine import NotFound
+from ...export.source import board_path
+from ...ingest.kicad_files import locate
 from ...models import Design, Machine
 from ..source import Source, load_source
-from .context import Context
+from .context import Context, gaps_in_file, gaps_of
+from .origin import fingerprint, has_changed, keep_files
 from .perform import Refused, is_hole
 from .session import Session
 
@@ -41,11 +44,33 @@ class Desk:
         sid = session_id(source)
         if not fresh:
             try:
-                return sid, await asyncio.to_thread(self.get, sid)
+                session = await asyncio.to_thread(self.get, sid)
+                # Without edits nothing is lost by reading the new file.
+                if session.entries or not await asyncio.to_thread(has_changed, session):
+                    return sid, session
             except NotFound:
                 pass
-        design = await load_source(self.engine, source)
-        return sid, await asyncio.to_thread(self._begin, sid, source, design)
+        design, files = await self._read(source)
+        return sid, await asyncio.to_thread(self._begin, sid, source, design, files)
+
+    async def _read(self, source: Source) -> tuple[Design, str | None]:
+        """The design, and the fingerprint of the very file it was read from."""
+        for _ in range(3):
+            before = await asyncio.to_thread(self._marked, source)
+            design = await load_source(self.engine, source)
+            board = board_path(design)
+            if board is None or not board.is_file():
+                return design, None
+            files = await asyncio.to_thread(fingerprint, board)
+            if before in (None, files):
+                return design, files
+        raise Refused("The board file is being written right now; try again")
+
+    def _marked(self, source: Source) -> str | None:
+        if source.design_path is None:
+            return None
+        project = locate(self.engine.resolve_design(source.design_path))
+        return fingerprint(project.board) if project and project.board else None
 
     def get(self, sid: str) -> Session:
         with self._guard:
@@ -69,10 +94,12 @@ class Desk:
     def source(self, sid: str) -> Source:
         return Source.model_validate(json.loads((self.root / sid / "about.json").read_bytes())["source"])
 
-    def _begin(self, sid: str, source: Source, design: Design) -> Session:
+    def _begin(self, sid: str, source: Source, design: Design, files: str | None) -> Session:
         with self._guard:
             session = Session(design, self._context(source, design), self.root / sid)
-            session.begin({"source": source.model_dump(exclude_none=True)})
+            session.begin({"source": source.model_dump(exclude_none=True), "files": files})
+            if files:
+                keep_files(board_path(design), session.folder / "origin")
             return self._keep(sid, session)
 
     def _keep(self, sid: str, session: Session) -> Session:
@@ -84,7 +111,8 @@ class Desk:
     def _context(self, source: Source, design: Design) -> Context:
         modules = self.engine.modules
         if source.build_id is None:
-            return Context(self._layered(modules.get_machine(MACHINE), design), "design")
+            machine = self._layered(modules.get_machine(MACHINE), design)
+            return Context(machine, "design", asked=gaps_in_file(design))
         builds = self.engine.builds
         run = builds.get(source.build_id)
         machine = builds.machine_of(source.build_id, design)
@@ -94,7 +122,7 @@ class Desk:
             note = next((c.note for c in run.candidates if c.id == source.candidate_id), "") or ""
             plan = read.plan
             idea = next((i for i in read.ideas if note.startswith(i.name)), None)
-        return Context(machine, "build", plan, idea)
+        return Context(machine, "build", plan, idea, {} if plan else gaps_of(design))
 
     def _layered(self, machine: Machine, design: Design) -> Machine:
         layers = sum(name.endswith(".Cu") for name in design.board.layers) if design.board else 2
@@ -115,7 +143,7 @@ def picture(sid: str, session: Session) -> dict[str, Any]:
             "design": state.design, "locked": sorted(state.locked), "open": sorted(state.open),
             "holes": [r for r in state.frames if is_hole(state, r)],
             "bodies": {r: f.box_at(state.place(r)) for r, f in state.frames.items()},
-            "finished": verdict.finished, "stale": verdict.stale,
+            "finished": verdict.finished, "stale": verdict.stale, "changed": has_changed(session),
             "checking": not verdict.whole, "judged_ms": verdict.ms, "rules": bool(session.wishes),
             "one_sided": session.ctx.machine.max_layers == 1,
             "findings": [f.model_dump() | {"known": session.is_known(f)} for f in verdict.findings],

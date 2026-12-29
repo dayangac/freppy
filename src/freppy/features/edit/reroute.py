@@ -100,7 +100,7 @@ def _once(state: State, nets: set[str], ctx: Context, limit: float, wire_links: 
     bodies = [f.box_at(state.place(r)) for r, f in state.frames.items()] if links else []
     done = ctx.toolkit.route(
         with_planes(state.design), ctx.router, nets=sorted(nets), timeout=limit,
-        jumpers=links, bodies=bodies,
+        jumpers=links, bodies=bodies, own_gaps=ctx.gaps,
     )
     state = _taken(state, done.design, ctx)
     left = [m for m in missing_links(state) if m[0] in nets]
@@ -182,7 +182,9 @@ def _wide(state: State, nets: set[str], ctx: Context, limit: float) -> tuple[Sta
         "pads": named("pad", board.pads), "tracks": named("track", board.tracks),
         "vias": named("via", board.vias),
     })})  # fmt: skip
-    done = ctx.toolkit.route(apart, ctx.router, nets=sorted(widths), widths=widths, timeout=limit)
+    done = ctx.toolkit.route(
+        apart, ctx.router, nets=sorted(widths), widths=widths, timeout=limit, own_gaps=ctx.gaps
+    )
     n, k = len(board.tracks), len(board.vias)
     narrow = [f.locations[0].net for f in done.findings if f.rule == "route.narrow" and f.locations]
     return _pruned(state, done.design.board.tracks[n:], done.design.board.vias[k:]), narrow

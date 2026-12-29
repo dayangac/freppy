@@ -27,6 +27,8 @@ export interface Picture {
   stale: boolean
   // The slow checks of widths and copper areas are still to come.
   checking: boolean
+  // The user's file is not the one these edits were made on.
+  changed: boolean
   rules: boolean
   // Copper on one side only, so no part can go to the other side.
   one_sided: boolean

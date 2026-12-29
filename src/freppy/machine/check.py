@@ -20,6 +20,8 @@ from .shapes import (
 
 # KiCad lets 0.0005 mm pass, and its router uses that up.
 SLACK = 5.1e-4
+# At the board edge it lets nothing pass; this only absorbs rounding.
+EDGE_SLACK = 5e-7
 # What KiCad applies when a maker publishes no distance from copper to a hole.
 KICAD_HOLE_GAP = 0.25
 
@@ -328,7 +330,7 @@ def check_machine(design: Design, machine: Machine) -> list[Finding]:
     copper = [s for s in shapes if s.kind != "hole" and s.layers & (set(OUTER) | set(board.layers))]
     if len(edges):
         for s, d in zip(copper, edge_distances(copper, edges), strict=True):
-            if d < limit - SLACK:
+            if d < limit - EDGE_SLACK:
                 what = "crosses the board edge" if d <= 0 else f"is {_mm(d)} from the board edge"
                 report.add(
                     "machine.edge", s.label, d, f"{s.label} is too close to the board edge",

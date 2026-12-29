@@ -26,6 +26,8 @@ from .state import State
 
 Key = tuple[str, int]
 ON = 1e-6
+# KiCad counts in nanometres and lets nothing pass at the board edge.
+EXACT_MM = 5e-7
 
 
 def _gap(point: tuple[float, float], shape: Shape) -> float:
@@ -151,11 +153,12 @@ def in_the_way(design: Design, refs: Collection[str], ctx: Context) -> set[Key]:
     ):  # fmt: skip
         both = [*own, *wires]
         n = len(own)
-        for _, j, _ in close_pairs(
-            both, limit - 1e-4,
+        asked = {} if own is holes else {pad: max(gap, limit) for pad, gap in ctx.gaps.items() if pad[0] in refs}
+        for i, j, gap in close_pairs(
+            both, max([limit, *asked.values()]) - 1e-4,
             lambda a, b: a.ref in refs and b.ref is None and (a.net is None or a.net != b.net),
         ):
-            if j >= n:
+            if j >= n and gap < asked.get((both[i].ref, both[i].pin), limit) - 1e-4:
                 found.add((both[j].kind, both[j].index))
     # The hole of a via may be too near to a pad although its ring is not.
     bored = [s for s in bores(design) if s.ref is None]
@@ -176,7 +179,7 @@ def past_edge(design: Design, room: float) -> set[Key]:
         return set()
     return {
         (s.kind, s.index) for s, d in zip(wires, edge_distances(wires, edges), strict=True)
-        if d < room - 1e-4
+        if d < room - EXACT_MM
     }  # fmt: skip
 
 

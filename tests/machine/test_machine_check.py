@@ -362,3 +362,15 @@ def test_small_reference_text_is_a_warning():
     assert text(thickness=0.12) == [("machine.text_width", "warning")]
     assert text(size=0.5, thickness=0.1, hidden=True) == []
     assert text(FAB, size=0.5, thickness=0.05) == []
+
+
+def test_a_hair_too_close_to_the_edge_is_a_fault_because_kicad_lets_nothing_pass_there():
+    def near(short):
+        return [
+            f.detail for f in check_machine(board(pads=[pad(x=0.8 - short)]), FAB)
+            if f.rule == "machine.edge"
+        ]  # fmt: skip
+
+    assert near(0) == [] and near(1e-7) == []
+    [detail] = near(0.0002)
+    assert "0.2998 mm" in detail

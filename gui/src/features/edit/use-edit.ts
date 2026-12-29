@@ -112,9 +112,9 @@ export function useEdit(source: FieldSource) {
     if (!pic?.id) return
     const t = setInterval(async () => {
       if (document.hidden) return
-      const seen = await featureJson<{ at: number; steps: number }>(url(`/${pic.id}/at`)).catch(() => null)
+      const seen = await featureJson<{ at: number; steps: number; changed: boolean }>(url(`/${pic.id}/at`)).catch(() => null)
       const p = now.current
-      if (seen && p && (seen.at !== p.at || seen.steps !== p.steps.length)) await featureJson<Picture>(url(`/${p.id}`)).then(show, () => {})
+      if (seen && p && (seen.at !== p.at || seen.steps !== p.steps.length || seen.changed !== p.changed)) await featureJson<Picture>(url(`/${p.id}`)).then(show, () => {})
     }, 4000)
     return () => clearInterval(t)
   }, [pic?.id, show])

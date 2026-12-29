@@ -13,6 +13,7 @@ from ...export.sexpr import ExportError
 from ...export.source import board_path
 from ...models import Candidate, Design, Finding, Severity
 from .clean import rated
+from .origin import CHANGED, has_changed, kept_board
 from .perform import Refused
 from .session import Session
 
@@ -54,7 +55,7 @@ def _unfinished(session: Session) -> str:
 
 def kicad_fill(engine: Engine, session: Session) -> Callable[[Design], tuple[Design, list[Finding]]]:
     """Fills the copper areas in a file that is thrown away, and tells what KiCad's DRC finds new."""
-    project = board_path(session.state(0).design)
+    project = _origin(session)
 
     def fill(design: Design) -> tuple[Design, list[Finding]]:
         with tempfile.TemporaryDirectory(prefix="freppy-edit-") as folder:
@@ -81,10 +82,13 @@ def losses(engine: Engine, session: Session) -> dict[str, Any]:
 def _write(engine: Engine, session: Session, path: Path, check: bool = False):
     """Patch the user's file if that is possible, else write a new one. Returns how, and notes."""
     base, design = session.state(0).design, session.state().design
-    project = board_path(base)
+    project, kept = _origin(session), kept_board(session)
+    if project == kept:
+        base, design = (d.model_copy(update={"source": str(kept)}) for d in (base, design))
     run = export_and_check if check else export
     moved = _placed(base) != _placed(design) or base.board.outline != design.board.outline
-    if not moved:
+    # An older board without its own copy cannot be patched, because the file is another one now.
+    if not moved and (project == kept or not has_changed(session)):
         try:
             done = run(engine.modules, design, path, session.ctx.machine, project, base)
             return ("patched", *done) if check else ("patched", done)
@@ -97,19 +101,28 @@ def _write(engine: Engine, session: Session, path: Path, check: bool = False):
     return ("new", *done) if check else ("new", done)
 
 
+def _origin(session: Session) -> Path | None:
+    """The user's file, or the copy from the start if the file has changed since."""
+    kept = kept_board(session)
+    return kept if kept and has_changed(session) else board_path(session.state(0).design)
+
+
 def _placed(design: Design) -> dict:
     return {p.ref: p.placement for p in design.parts}
 
 
-def save_copy(engine: Engine, session: Session) -> dict[str, Any]:
+def save_copy(engine: Engine, session: Session, *, keep: bool = False) -> dict[str, Any]:
     """Write the board beside the user's own, in a new folder. The original is only read."""
     base = session.state(0).design
     source = board_path(base)
-    if source is None or not source.is_file():
+    older = has_changed(session)
+    if older and not keep:
+        raise Refused(f"{CHANGED}. Start again from the file, or keep your edits as a copy")
+    if source is None or not (source.is_file() or kept_board(session)):
         raise Refused("The board file of this design is gone")
     home, stem = source.parent, source.stem
     root = engine.root.resolve()
-    if not home.resolve().is_relative_to(root) or ".freppy" in home.resolve().relative_to(root).parts:
+    if not home.is_dir() or not home.resolve().is_relative_to(root) or ".freppy" in home.resolve().relative_to(root).parts:
         home = root
     if session.state().design is base:
         raise Refused("Nothing was changed yet")
@@ -118,6 +131,8 @@ def save_copy(engine: Engine, session: Session) -> dict[str, Any]:
         made = Path(folder) / "made" / f"{stem}-edited.kicad_pcb"
         way, findings, notes = _write(engine, session, made, check=True)
         errors = _errors(findings)
+        if not older and has_changed(session):
+            raise Refused(f"{CHANGED}. Nothing was saved")
         target = _free_folder(home, f"{stem}-edited")
         shutil.copytree(made.parent, target, dirs_exist_ok=True)
     fresh = [f for f in errors if _key(f) not in before]
@@ -131,7 +146,7 @@ def save_copy(engine: Engine, session: Session) -> dict[str, Any]:
 def _before(engine: Engine, session: Session) -> set[tuple]:
     """What KiCad's DRC already finds on the user's own file."""
     if session.before is None:
-        source = board_path(session.state(0).design)
+        source = _origin(session)
         found = engine.modules.native_checks(source) if source and source.is_file() else []
         session.before = {_key(f) for f in _errors(found)}
     return session.before

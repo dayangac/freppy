@@ -89,6 +89,15 @@ def _ops(session: Session, args: EditLayout) -> list:
     return ops
 
 
+def _same_file(session: Session) -> None:
+    from .origin import CHANGED, has_changed
+    from .perform import Refused
+
+    if has_changed(session):
+        raise Refused(f"{CHANGED}. In the tab Edit the user can start again from the file, or keep "
+                      "the edits as a copy")  # fmt: skip
+
+
 async def edit_layout(agent: Agent, args: EditLayout) -> Outcome:
     from .perform import Refused
     from .router import desk_of
@@ -113,6 +122,7 @@ async def edit_layout(agent: Agent, args: EditLayout) -> Outcome:
 
     try:
         _, session = await desk_of(agent.engine).open(source)
+        await asyncio.to_thread(_same_file, session)
         said = await asyncio.to_thread(run, session)
         verdict = await asyncio.to_thread(lambda: session.verdict)
     except Refused as exc:
@@ -137,6 +147,7 @@ async def save_edit(agent: Agent, args: SaveEdit) -> Outcome:
     engine = agent.engine
     try:
         _, session = await desk_of(engine).open(source)
+        await asyncio.to_thread(_same_file, session)
         if session.at == 0:
             raise Refused("Nothing was changed yet")
         if source.build_id:

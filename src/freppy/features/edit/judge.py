@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from ...author.ampacity import thin_copper
 from ...author.copper import INNER, WIRE_LINK, compare, wrong_layers
+from ...author.gaps import crowded
 from ...author.labels import under_parts
 from ...author.planes import split_planes
 from ...author.pour import Ground, inset
@@ -86,6 +87,7 @@ def shape_check(state: State, ctx: Context, wishes: list[Wish]) -> list[Finding]
         if wrong_layers(design, ctx.machine):
             every.append(found("edit.sides", "This board has copper on one side only",
                                "It has tracks, vias or pads on the other side.", "sides", ()))  # fmt: skip
+    every += crowded(design, ctx.gaps, ctx.toolkit.pairs)
     return [*edge_faults(design), *overlaps(state), *broken(state, wishes), *every]
 
 

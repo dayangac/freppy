@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import shutil
+from itertools import pairwise
 
 import pytest
 
@@ -167,3 +168,26 @@ def test_copper_that_only_touches_a_pad_does_not_join_it(over, open_nets):
     assert [m[0] for m in s.verdict.missing if m[0] == "B"] == open_nets
     s.do(Route())
     assert s.verdict.finished
+
+
+@pytest.mark.parametrize("short, bad", [(0.0, 0), (0.00018, 1), (0.01, 1)])
+def test_kicad_lets_nothing_pass_at_the_board_edge(short, bad):
+    design = small_board()
+    machine = get_machine("jlcpcb-2layer")
+    y = 22 - machine.edge_clearance - 0.2 + short
+    design.board.tracks = [Track(x1=10, y1=y, x2=12, y2=y, width=0.4, layer="F.Cu", net="A")]
+    s = Session(design, Context(machine, "build"))
+    assert len([f for f in s.verdict.errors if "board edge" in f.title]) == bad
+
+
+def test_a_track_a_hair_past_the_limit_is_laid_again_when_the_edge_moves():
+    design = small_board()
+    corners = [(8.95, 16), (8.95, 19), (19.05, 19), (19.05, 16)]
+    design.board.tracks = [
+        Track(x1=a[0], y1=a[1], x2=b[0], y2=b[1], width=0.25, layer="F.Cu", net="D")
+        for a, b in pairwise(corners)
+    ]
+    s = Session(design, Context(get_machine("jlcpcb-2layer"), "build"))
+    s.do(Edge(outline=Outline(shape="rect", width=28, height=19.125 + s.ctx.edge - 0.0002)))
+    assert not [f for f in s.verdict.errors if "board edge" in f.title]
+    assert not [m for m in s.verdict.missing if m[0] == "D"]

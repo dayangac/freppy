@@ -20,7 +20,7 @@ type Grid = (typeof GRIDS)[number][0]
 type Size = (typeof SIZES)[number][0]
 type Mode = { kind: 'parts' } | { kind: 'hole' } | { kind: 'edge'; edge: Edge; point: number | null }
 type Clean = { state: 'busy' } | { state: 'none' } | { state: 'shown'; found: Cleaned; after: boolean }
-type Save = { state: 'asked'; loss: Loss | null } | { state: 'busy' } | { state: 'copy'; done: Copied } | { state: 'version'; build: Build | null; id: string }
+type Save = { state: 'asked'; loss: Loss | null; keep: boolean } | { state: 'busy' } | { state: 'copy'; done: Copied } | { state: 'version'; build: Build | null; id: string }
 
 const NONE: ReadonlySet<string> = new Set()
 const NO_MARK = { refs: NONE, points: [] as Point[] }
@@ -148,22 +148,35 @@ function Editing({ source, build }: Pick<TabProps, 'source' | 'build'>) {
       edit.setProblem(said(e))
     }
   }
+  const again = () => {
+    if (steps.current) clearTimeout(steps.current.timer)
+    steps.current = null
+    drag(null)
+    setPending(null)
+    setPicked(NONE)
+    setNet(null)
+    setClean(null)
+    setSave(null)
+    edit.setProblem(null)
+    void edit.startOver()
+  }
   const take = () => void edit.send('/clean/take').finally(() => setClean(null))
-  const ask = async () => {
+  const ask = async (keep = false) => {
     flush()
     if (source.kind === 'build') return write()
-    setSave({ state: 'asked', loss: null })
+    setSave({ state: 'asked', loss: null, keep })
     try {
-      setSave({ state: 'asked', loss: await edit.call<Loss>('/loss') })
+      setSave({ state: 'asked', loss: await edit.call<Loss>('/loss'), keep })
     } catch (e) {
       setSave(null)
       edit.setProblem(said(e))
     }
   }
-  const write = async () => {
+  // Only the button that names it may save edits of an older file.
+  const write = async (keep = false) => {
     setSave({ state: 'busy' })
     try {
-      const made = await edit.call<Copied | { build_id: string }>('/save', {})
+      const made = await edit.call<Copied | { build_id: string }>('/save', { keep })
       setSave('build_id' in made ? { state: 'version', id: made.build_id, build: null } : { state: 'copy', done: made })
     } catch (e) {
       setSave(null)
@@ -173,7 +186,7 @@ function Editing({ source, build }: Pick<TabProps, 'source' | 'build'>) {
 
   const after = clean?.state === 'shown' && clean.after ? clean.found : null
   const list = all ? found : found.slice(0, SHOWN)
-  const canSave = pic.at > 0 && !busy && (source.kind !== 'build' || pic.finished)
+  const canSave = pic.at > 0 && !busy && !pic.changed && (source.kind !== 'build' || pic.finished)
 
   return (
     <div className="edit">
@@ -183,7 +196,7 @@ function Editing({ source, build }: Pick<TabProps, 'source' | 'build'>) {
           <button type="button" className="icon-btn" aria-label="Undo" title="Undo" disabled={!pic.at || busy} onClick={undo}><Icon name="undo" /></button>
           <button type="button" className="icon-btn" aria-label="Redo" title="Redo" disabled={pic.at === pic.steps.length || busy} onClick={redo}><Icon name="redo" /></button>
           <button type="button" disabled={busy || mode.kind === 'edge'} onClick={tidy}>{clean?.state === 'busy' ? 'Cleaning up' : 'Clean up'}</button>
-          <button type="button" className="primary" disabled={!canSave} title={source.kind === 'build' && !pic.finished ? 'Only a finished board can become a version' : undefined} onClick={ask}>{source.kind === 'build' ? 'Save as version' : 'Save a copy'}</button>
+          <button type="button" className="primary" disabled={!canSave} title={source.kind === 'build' && !pic.finished ? 'Only a finished board can become a version' : undefined} onClick={() => void ask()}>{source.kind === 'build' ? 'Save as version' : 'Save a copy'}</button>
         </>}
       >
         {mode.kind === 'edge' ? (
@@ -218,10 +231,16 @@ function Editing({ source, build }: Pick<TabProps, 'source' | 'build'>) {
           </>
         )}
       </Toolbar>
+      {pic.changed && !(save?.state === 'asked') && (
+        <div className="edit-note"><Notice kind="warning" title="The board file has changed since you started" action={<>
+          <button type="button" disabled={busy} onClick={again}>Start again from the file</button>
+          <button type="button" disabled={busy || !pic.at} onClick={() => void ask(true)}>Keep my edits as a copy</button>
+        </>}>You see the older board with your edits. Starting again discards them.</Notice></div>
+      )}
       {edit.problem && <div className="edit-note"><Notice kind="fault" action={<button type="button" className="quiet" onClick={() => edit.setProblem(null)}>Close</button>}>{edit.problem}</Notice></div>}
       {clean?.state === 'none' && <div className="edit-note"><Notice action={<button type="button" className="quiet" onClick={() => setClean(null)}>Close</button>}>Nothing better was found near this board</Notice></div>}
       {clean?.state === 'shown' && <Proposal clean={clean} onSide={(v) => setClean({ ...clean, after: v })} onTake={take} onLeave={() => setClean(null)} />}
-      {save && save.state !== 'busy' && <Saving save={save} onSave={setSave} onWrite={write} />}
+      {save && save.state !== 'busy' && <Saving save={save} onSave={setSave} onWrite={() => void write(save.state === 'asked' && save.keep)} />}
       <Canvas
         id={`edit ${pic.id}`} name={pic.design.name} design={after?.design ?? pic.design} bodies={after ? {} : pic.bodies} locked={locked} links={after ? [] : pic.links}
         marked={mark} picked={after ? NONE : live} net={after ? null : net} pending={pending} attempt={edit.attempt} grid={Number(grid)} several={several}
