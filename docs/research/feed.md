@@ -1,0 +1,144 @@
+# Research feed
+
+## 2026-12-29
+
+Covers about 2026-12-01 to 2026-12-29. No outside tool was run. "Tested" means that freppy's own code was run on scratch copies or on small made-up circuits.
+
+### 1. Checks go silent when net names or references are unusual: build
+
+- **Complaint:** kicad-happy returned nothing, with no warning, on a 4-layer board whose nets are named `<GND>` and `<+3V3>` and whose parts are named `U_MCU_1` and `C_EMMC_1`. "There was no warning, so the report read as clean."
+- **Who:** a user, [kicad-happy #72](https://github.com/aklofas/kicad-happy/issues/72), 2026-12-07. The maintainer confirmed both causes on 2026-12-08. Version 3.0.3 fixed the net names. The user reported on 2026-12-21 that ground-plane errors (GP-001) fell from 289 to 15 on four boards, and that the decoupling check was still empty with their references.
+- **freppy today:** has the same two gaps. Tested:
+  - `is_ground("<GND>")` is false and `supply("<+3V3>")` finds no rail (`src/freppy/checks/names.py`).
+  - A 3.6 V part on 5 V gives a `supply-voltage-limit` error with `+5V` and `GND`, and nothing with `<+5V>` and `<GND>`. An SDA line pulled to ground behaves the same way.
+  - A chip without a capacitor gives `decoupling-missing` as `U1` and nothing as `U_MCU_1`. `_find_kind` in `src/freppy/checks/circuit.py` needs a digit straight after the letters. Parts from KiCad's standard libraries are often recognised by library name instead, so private libraries are hit hardest.
+- **Could freppy resolve it:** yes. Remove one pair of enclosing brackets before matching, accept a separator after the reference letters, and report a gap when a board has no recognised ground, chip or capacitor.
+- **Cheapest test:** run the existing check tests a second time with bracketed nets and with `U_X_1` references. The findings must be the same.
+
+### 2. Boards from KiCad 10 lose content in a repaired copy: build
+
+- **Change:** KiCad tagged [10.0.9](https://gitlab.com/kicad/code/kicad/-/tags/10.0.9) on 2026-12-11 and [11.0.0-rc1](https://gitlab.com/kicad/code/kicad/-/tags/11.0.0-rc1) on 2026-12-15. Their board format numbers are [20260206](https://gitlab.com/kicad/code/kicad/-/raw/10.0.9/pcbnew/pcb_io/kicad_sexpr/pcb_io_kicad_sexpr.h) and [20261031](https://gitlab.com/kicad/code/kicad/-/raw/11.0.0-rc1/pcbnew/pcb_io/kicad_sexpr/pcb_io_kicad_sexpr.h).
+- **Who:** a forum user expects a wave of "the plug-in I was using no longer works in the new Kicad" once version 11 is in use ([KiCad forum](https://forum.kicad.info/t/hide-ai-llm-posts-via-tags/72864), 2026-12-19). This is a prediction about plugins in general. No complaint about freppy exists.
+- **freppy today:** reads version 10 boards, but `src/freppy/export/source.py` accepts source files only up to 20241229 when it carries content over. `docs/PARTS.md` states this limit. Tested on the `enable_low` test board with only its format number changed to 20260206: the export left out the board's plot settings and half of the footprint fields (14 of 28), and shrank from 36.0 kB to 27.2 kB. A note says that drawings, text and settings are left out. The output is always a version 9 file.
+- **Could freppy resolve it:** yes for version 10, with work on the format differences. Version 11 is still a candidate, so refuse it clearly for now. Until then, a repaired copy of a version 10 board should not be offered as a finished board.
+- **Cheapest test:** open and export three real version 10 boards, then compare drawings, fields and settings with the source. This needs KiCad 10, and 9.0.7 is installed here. The test above changed a number only and used no real version 10 file.
+
+### 3. Agent layouts pass DRC but miss basic engineering rules: build
+
+- **Evidence:** in the [DeepPCB benchmark](https://arxiv.org/abs/2612.22897) (preprint, 2026-12-14), 652 of 672 layouts were connected and passed KiCad's DRC, but 206 met every engineering criterion. Named faults are decoupling capacitors far from their pins, unmatched memory traces and thermal vias outside their pads. One capacitor was 31 mm from its pin. The authors defined the criteria themselves. The HTML version is cut off after section 3.1, and the PDF was not opened, so the thresholds were not read.
+- **Second case:** the maker of a 377-part audio board designed by agents says a review step caught two capacitors routed 11 and 22 mm from their pins, "which DRC was happy with" ([KiCad forum](https://forum.kicad.info/t/72820), 2026-12-16, self-reported).
+- **freppy today:** partly. `decoupling-far` warns beyond 10 mm in a straight line, or 25 mm for through-hole chips. In a build, `src/freppy/author/evaluate.py` rejects a candidate only for errors, so a board with this warning can win. `score.py` uses the mean distance, which can hide one distant capacitor. No thermal via check was found.
+- **Could freppy resolve it:** yes for capacitor distance, because pads and nets are known. Length matching belongs to high-speed work, which the plan leaves out.
+- **Cheapest test:** build one candidate by hand with nine capacitors close and one 31 mm away. It should lose to the same board with all ten close, and the report should name the capacitor. Then count this warning on the winners of existing builds.
+
+### 4. Generated designs are hard for a person to take over: watch
+
+- **Complaint:** about the same audio board, "The schematics are basically unreadable", and changing the design by hand later is "nearly impossible". The maker agreed that readability was never checked.
+- **Who:** one forum member, [KiCad forum](https://forum.kicad.info/t/72820), 2026-12-16.
+- **freppy today:** no. Builds produce a board and no schematic file, and the plan puts schematic drawings out of scope. A user would have even less to read.
+- **Could freppy resolve it:** not soon. [GUARD](https://arxiv.org/abs/2612.40264) (preprint, 2026-12-24) draws schematics from netlists with a fixed engine and checks the result against the netlist; it passed on all 152 of its circuits. Those are analog circuits for Cadence, not KiCad boards. Only the abstract was read.
+- **Cheapest test:** give three people a freppy board with its netlist and ask them to change one part. Reopen the scope decision if they ask for a schematic first.
+
+### Not checked
+
+- Reddit refused access (HTTP 403), and so did KiCad's December blog address.
+- The changelog pages of [Quilter](https://www.quilter.ai/changelog) and [Flux](https://www.flux.ai/p/changelog) opened. No December entry was seen in the parts that were read.
+- For JITX and DeepPCB (the InstaDeep product, unrelated to the benchmark above) only a landing page was read.
+
+## 2026-12-29, second pass
+
+Four entries. All links were opened directly unless marked. Entries already covered in this folder are left out.
+
+### 5. Solder mask opened by a zone gets past KiCad's rule check: build
+
+- **Complaint:** a zone on `F.Mask` or `B.Mask` bares the copper under it, so solder can bridge from a pad to its neighbour. KiCad 10.0.4 reports `solder_mask_bridge` for a filled rectangle and nothing for a zone of the same shape. On a real board with bare strips it "was only noticed in a rendered picture".
+- **Who:** a user, [kicad-happy #85](https://github.com/aklofas/kicad-happy/issues/85), 2026-12-25, open, no reply yet.
+- **freppy today:** has the same gap, because it relies on KiCad here. Tested with KiCad 9.0.7 on a made-up board, two resistors with a ground track beside each and an opening over one of them:
+
+| Opening on `F.Mask` | KiCad 9.0.7 | `freppy ci` |
+|---|---|---|
+| Filled rectangle | 2 `solder_mask_bridge` errors | the same 2 errors |
+| Zone, same shape | nothing about the mask | nothing about the mask |
+
+  The exported mask Gerber has the opening in both cases. `freppy order` says nothing about the mask either.
+- **Could freppy resolve it:** yes. In the temporary copy that goes to KiCad, add each filled mask zone as a filled polygon on the same layer. Tested by hand: KiCad then reports both bridges, and reports none when all the copper there is on one net. That second result matters, because bare areas are often deliberate.
+- **Cheapest test:** the three boards above as a failing test: zone with two nets, rectangle with two nets, zone with one net. Expected: 2, 2 and 0 mask errors.
+
+### 6. The turn of a part depends on the part number, not on the package name: watch
+
+- **Change:** a proposed patch for Fabrication-Toolkit compares KiCad's pads with the supplier's own footprint drawing for each part number. On its author's board of 169 placements, a table keyed by footprint name was wrong for several parts: two `SOT-23-6` parts needed 270° instead of 180°, and one QFN-20 needed 0° instead of 90°.
+- **Who:** a contributor, [Fabrication-Toolkit #264](https://github.com/bennymeg/Fabrication-Toolkit/pull/264), 2026-12-02. They closed it unmerged on 2026-12-25 without giving a reason. The figures are their own.
+- **freppy today:** `order` ships no table of turns. It saves a turn that the user has checked, under package, part number and side (`turn_key` in `src/freppy/features/order/ready.py`). That fits this evidence. Do not add a table keyed by package name. When a part has no number, the value takes its place, so the risk remains there.
+- **Could freppy resolve it:** partly. A lookup would fill in the turns, but it sends every part number to the supplier's site. That is the open decision in `part_lookup.md`.
+- **Cheapest test:** if the user allows the lookup, compare its answer with JLCPCB's preview for 10 parts with polarity, on both sides. Stop at the first wrong turn that is called certain.
+
+### 7. Flux now joins several boards in one project: watch
+
+- **Change:** boards of one Flux project share a schematic and a netlist, and Flux "knows which connector carries which net" ([Flux](https://www.flux.ai/p/blog/multi-board-pcb-design), 2026-12-14). This is a vendor claim. The page gives no error rate, and Flux was not run.
+- **Why it matters here:** feature 7 in `next_features.md` ("What plugs in here?") says that neither Flux nor tscircuit has it. That now holds only for a board, module or cable made outside the project; the page does not mention checking those.
+- **Could freppy resolve it:** yes, as already planned. Aim feature 7 at bought modules, cables and existing KiCad boards, and not at two boards designed together.
+- **Cheapest test:** the one already set for feature 7, with every mating part taken from outside the project.
+
+### 8. Flux calls a board manufacturable on its own rule check: skip
+
+- **Change:** Flux gave one model the same brief in Flux and in a coding agent with KiCad ([Flux](https://www.flux.ai/p/blog/flux-vs-codex-pcb-design-benchmark), 2026-12-14). It calls its own result "a manufacturable board" because it is fully routed with no rule errors. The run took about 10 hours, against 2 h 48 min for the other.
+- **Who:** the vendor, with one board and one run each. The page mentions no outside judge and no board that was built. The other run left 20 checks open and was stamped "do not fabricate".
+- **Could freppy resolve it:** nothing to fix. A six-layer board with a processor and Ethernet is outside the plan. Do not cite it as a success rate.
+- **Cheapest test:** none.
+
+### Looked at, no entry
+
+- **mods and home milling:** no new complaint found. The [mods tracker](https://gitlab.fabcloud.org/pub/project/mods/-/issues) has had no new issue since 2026-04-26. That one, [issue 43](https://gitlab.fabcloud.org/pub/project/mods/-/work_items/43), says that sending pictures to a Carvera program from another page loads the same file into both inputs. The last commit is from 2026-10-15.
+- **Bottom parts:** [tscircuit's placement export #41](https://github.com/tscircuit/circuit-json-to-pnp-csv/issues/41) (2026-11-20, open) is one more case of the known disagreement about the sign. No order was placed to settle it. Nothing new was found for PCBWay.
+- **JLCONE:** users say that JLCPCB's desktop program refuses the parts list from Fabrication-Toolkit ([KiCad forum](https://forum.kicad.info/t/72131), 2026-10-22 to 2026-11-10). freppy uses the columns from JLCPCB's help pages, but its files were not tried in JLCONE.
+- **KiCad 10 design blocks:** no new complaint in December in the forum search. The older threads came up as search results and were not opened.
+- **Releases:** kicad-happy has nothing after 3.0.3. [kicad-tools 0.38.0](https://github.com/2AMLogic/kicad-tools/releases/tag/v0.38.0) (2026-12-27) removed its MCP server in favour of the command line. [atopile 0.16.24](https://atopile.io/blog/atopile-0-16-24) (2026-12-04) dropped VS Code and added a simulation of voltage drop on supply rails. No December release was found for Quilter or DeepPCB.
+- **Correction to "Not checked" above:** Flux's changelog showed no December entry, but its [blog](https://www.flux.ai/p/blog) has several.
+
+## 2026-12-30
+
+Three entries, for about 2026-12-20 to 2026-12-30. "Tested" means freppy's own code on scratch copies or made-up circuits. No outside tool was run.
+
+### 9. KiCad 11 has no `pcbnew` module, and freppy fills zones with it: done
+
+- **Done on 2026-12-30:** freppy was tested with 11.0.0-rc1 and repaired; see "KiCad 10 and 11" in `docs/PARTS.md`.
+
+- **Change:** KiCad's [developer page](https://dev-docs.kicad.org/en/apis-and-binding/pcbnew/index.html) (no date, read 2026-12-30) says that the old Python bindings "have been removed in KiCad 11". The folder `pcbnew/python/swig` exists in the source of 10.0.9 and is gone in 11.0.0-rc1.
+- **Who:** everyone who moves to version 11. One user reports that [Fabrication-Toolkit #267](https://github.com/bennymeg/Fabrication-Toolkit/issues/267) (2026-12-26, open) cannot be installed there for this reason. No complaint about freppy exists.
+- **freppy today:** will break. `fill_zones` in `src/freppy/export/fill.py` runs a script that imports `pcbnew`. Builds, `order`, `finish` and the recheck of a repair all call it. Tested with a Python that lacks the module: "KiCad could not fill the zones: ModuleNotFoundError: No module named 'pcbnew'". This comes on top of the file format limit in entry 2.
+- **Could freppy resolve it:** yes. `kicad-cli pcb drc` has `--refill-zones` and `--save-board` in the source of 10.0.9 and 11.0.0-rc1. The installed 9.0.7 does not offer them, so keep the present way for version 9. Until then, name the KiCad version in the error.
+- **Cheapest test:** on a machine with KiCad 10, fill five boards both ways and compare the filled areas. Then repeat the command line way with 11.0.0-rc1. The command also runs the rule check, so measure the extra time.
+
+### 10. A crystal wired to its metal lid passes every check: build
+
+- **Complaint:** in tscircuit, a crystal with a four-pad footprint gets a two-pin layout, so its second pin lands on pad 2. On most such crystals pads 1 and 3 are the crystal, and pads 2 and 4 are the lid, which is grounded. "So wiring the crystal by `X1`/`X2` and grounding the lid shorts XTAL_OUT to GND."
+- **Who:** one contributor, [core #6437](https://github.com/tscircuit/core/pull/6437), 2026-12-29, with a failing test. A [fix](https://github.com/tscircuit/core/pull/6438) is open.
+- **freppy today:** has no check for it. Tested without datasheet facts, on a microcontroller with an 8 MHz crystal in KiCad's footprint `Crystal_SMD_3225-4Pin_3.2x2.5mm`, as a KiCad and as a tscircuit design:
+
+| Wiring | Findings |
+|---|---|
+| Right: pads 1 and 3, lid grounded | none |
+| Two-pin symbol, signal on pad 2 | none |
+| Four-pin symbol, signal on pad 2, pads 3 and 4 grounded | none |
+| Oscillator output joined to ground | none |
+
+  `crystal-load` stops as soon as fewer than two nets of the crystal are not ground. `pin-pad-mismatch` looks for pins without a pad, not for pads without a pin. The review by the model was not run.
+- **Could freppy resolve it:** yes. Warn when a four-pad crystal has its two signals on neighbouring pads, or has a two-pin symbol. Report an error when an oscillator pin of a chip is on ground while a crystal is fitted. Keep the first a warning: KiCad also has a symbol with ground on pins 2 and 3, so only the datasheet settles the order.
+- **Cheapest test:** the four circuits above as a failing test, with 0, 1, 1 and 1 findings expected. Then run the rule on the boards in `bench/corpus` and read every hit.
+
+### 11. Rules kept from earlier builds doubled the finished boards: watch
+
+- **Evidence:** in [Pallas14](https://arxiv.org/abs/2612.23474) (preprint, 2026-12-15), an agent built 15 training boards in KiCad and wrote down 53 rules. On 15 new boards, built twice each, 16 of 30 runs passed every required check with the rules and 8 of 30 without (p = 0.035). The median cost was $10.82 against $9.80.
+- **Limits:** one model, and the new boards were chosen to resemble the training boards. Rules did not help with unconnected pads, because the agent's own check does not report them. The authors planned one pass and added the second after seeing the first.
+- **Who:** the two authors, about their own tool. The HTML version was read in parts.
+- **freppy today:** a search of `src/freppy` found no store of lessons between builds. Many of the most cited rules are about running KiCad, such as saving after a refill. freppy's code does those steps itself, so the gain may be smaller here.
+- **Could freppy resolve it:** yes, with a short file of rules that a person approves. A check in code is better wherever one is possible.
+- **Cheapest test:** list why the existing benchmark builds failed. If the same cause that a model could avoid appears in at least three of them, write five rules by hand and rebuild those boards with and without them. Otherwise drop the idea.
+
+### Looked at, no entry
+
+- **kicad-happy:** [#87](https://github.com/aklofas/kicad-happy/issues/87) and [#83](https://github.com/aklofas/kicad-happy/pull/83) (2026-12-25) join nets at bus entries that KiCad keeps apart. freppy takes its netlist from `kicad-cli`, so its own code does not decide this. [#84](https://github.com/aklofas/kicad-happy/issues/84) reports a false error for missing I2C pull-ups on a board with one chip and a connector. freppy's rule already skips that case.
+- **Two parts on one footprint:** a contributor wants a quantity field, because a fuse holder made of two clips is ordered as one ([Fabrication-Toolkit #265](https://github.com/bennymeg/Fabrication-Toolkit/pull/265), 2026-12-22). `order` has no such field either. This is one report.
+- **Older format from KiCad 11:** `kicad-cli project downgrade` could feed version 11 boards to freppy later. In rc1 it [breaks library paths](https://gitlab.com/kicad/code/kicad/-/issues/26402) and still exits with 0 (2026-12-29, open).
+- **New tool:** [PCB/DC](https://news.ycombinator.com/item?id=51018192) (2026-12-23) turns Python into a placed and routed KiCad board and lets KiCad check it. Its maker calls the examples "definitely not professional-grade". No results were given.
+- **Releases:** no KiCad tag after 11.0.0-rc1. atopile's tracker showed no new issue since 2026-12-20. Flux's blog shows one later post, a model update (2026-12-21). No later dated post was seen for Quilter. The JITX, DeepPCB and tscircuit blog pages gave no dates that could be read. Reddit was not tried again.
