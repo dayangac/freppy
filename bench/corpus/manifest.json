@@ -1,0 +1,3311 @@
+{
+ "version": 1,
+ "split": {
+  "rule": "first 17 real cases: projects ranked by sha256('freppy-split-1:' + cluster), dev takes projects until it holds 5 real cases; projects added later: dev if that hash modulo 3 is 0",
+  "size_limit": "at most 400 parts",
+  "frozen": "2026-12-29"
+ },
+ "heldout": {
+  "file": "heldout.json",
+  "sha256": "2ee3417aa4688a12915638931556f954a7561fdd215360765ec634e9a0ee6c4f",
+  "counts": {
+   "real": 25,
+   "injected": 12,
+   "clean": 7
+  },
+  "changes": [
+   {
+    "at": "2026-12-29T14:57+03:00",
+    "sha256": "0b9bd906b95f06db0e970a2a34e8a475acb3ccf5b5cc4c96055a021bf72f769e",
+    "reason": "the set was still being assembled; the reason for this one change was not kept"
+   },
+   {
+    "at": "2026-12-29T15:17+03:00",
+    "sha256": "88731844d3591f1f012dfbb402ec07fd9da47cd1a285255cba7812277b929a84",
+    "reason": "the set was still being assembled; the reason for this one change was not kept"
+   },
+   {
+    "at": "2026-12-29T15:49+03:00",
+    "sha256": "57bcc12c4cabec899dfcb3705707bdcb141d327f4d4f26ac7be19de0cfc2ce9b",
+    "reason": "the set was still being assembled; the reason for this one change was not kept"
+   },
+   {
+    "at": "2026-12-29T16:13+03:00",
+    "sha256": "a722b9dcb52e6fd1e3e387663e9ec7e862f3f53c1cf190dd8112fcfa026f17c2",
+    "reason": "the set was still being assembled; the reason for this one change was not kept"
+   },
+   {
+    "at": "2026-12-29T16:30+03:00",
+    "sha256": "788e4908d0d19fb26abcb8923d2beed44fca422ab2333cf9f3ebef1d41a8a49b",
+    "reason": "the set was still being assembled; the reason for this one change was not kept"
+   },
+   {
+    "at": "2026-12-29T16:43+03:00",
+    "sha256": "7d9b52e3aca20dec23ddf69dcd57684919db5635f411ca9fba679f5cfd2688f0",
+    "reason": "the set was still being assembled; the reason for this one change was not kept"
+   },
+   {
+    "at": "2026-12-29T16:47+03:00",
+    "sha256": "9b0ca43e00b3d6b7dc83f8ec399ad54801760e009c4016b3e7105b05d816aead",
+    "reason": "second selection round finished: r24, i23 and i24 added, known issues and corrected datasheets recorded, new model fields stored"
+   },
+   {
+    "at": "2026-12-29T17:09+03:00",
+    "sha256": "a0f4fdef4b388dac5eb9af66942e66555d34c953a0e05667815c93939cdea261",
+    "reason": "c06 moved to dev: its project was used to develop the KiCad reader and facts about it were shared between agents"
+   },
+   {
+    "at": "2026-12-29T18:28+03:00",
+    "sha256": "2bfcc7a9c9cdaccbff33c6805fdb38b655299b70c0a4108569fa9b2001a3c69b",
+    "reason": "Datasheets of five parts added to four clean designs for the datasheet review."
+   },
+   {
+    "at": "2026-12-29T18:30+03:00",
+    "sha256": "db050153892fc4e639a58bcaf5d5bec0ae8d0465277ddb4d928219c0f1e1176b",
+    "reason": "Four clean designs marked as reviewed."
+   },
+   {
+    "at": "2026-12-29T18:40+03:00",
+    "sha256": "0f9fe2b93aa3d4e35cacadac8a45ec983cf54b7bb241d6fb9bac77ec5c315273",
+    "reason": "One planted case retired: its edit has no effect on the board as built. No arm had run on it."
+   },
+   {
+    "at": "2026-12-29T19:45+03:00",
+    "sha256": "2ee3417aa4688a12915638931556f954a7561fdd215360765ec634e9a0ee6c4f",
+    "reason": "third neutral search: 11 real and 3 clean designs added, datasheet review of the clean ones"
+   }
+  ]
+ },
+ "cases": [
+  {
+   "id": "r01",
+   "kind": "real",
+   "split": "dev",
+   "cluster": "stlinux",
+   "source": {
+    "repo": "https://github.com/VladisM/stlinux",
+    "licence": "WTFPL",
+    "commit": "140569bcb77f1b5a4b0aea48d7228fcf90625a88",
+    "schematic": "board/kicad/stlinux.kicad_sch"
+   },
+   "fixed": {
+    "repo": "https://github.com/VladisM/stlinux",
+    "licence": "WTFPL",
+    "commit": "cf9901a874dbba97bd19ff46a27a244a2ed9a37e",
+    "schematic": "board/KiCad/stlinux.kicad_sch"
+   },
+   "evidence": [
+    "https://github.com/VladisM/stlinux/commit/cf9901a874"
+   ],
+   "note": "Fabricated as revision 1.0.",
+   "found_by": "commit and issue searches with fault words such as swapped, reversed or missing; the exact query was not recorded",
+   "selection": "fault-words",
+   "reviewed": "",
+   "tuned": false,
+   "truths": [
+    {
+     "id": "sdio-pullups",
+     "kinds": [
+      "missing_pull"
+     ],
+     "refs": [
+      "J301",
+      "U201"
+     ],
+     "pins": [
+      "J301.3",
+      "J301.7",
+      "J301.8",
+      "J301.1",
+      "J301.2"
+     ],
+     "nets": [
+      "/MCU/SDIO.CMD",
+      "/MCU/SDIO.D0",
+      "/MCU/SDIO.D1",
+      "/MCU/SDIO.D2",
+      "/MCU/SDIO.D3"
+     ],
+     "description": "The SDIO command and data lines have no pull-up resistors.",
+     "evidence": "netlist-diff",
+     "proof": {
+      "moved": [],
+      "added": [
+       "R304",
+       "R305"
+      ],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    },
+    {
+     "id": "usb-swap",
+     "kinds": [
+      "swapped_signals",
+      "wrong_connection"
+     ],
+     "refs": [
+      "J501",
+      "R503",
+      "R504",
+      "U501"
+     ],
+     "pins": [
+      "J501.2",
+      "J501.3",
+      "R503.1",
+      "R504.1"
+     ],
+     "nets": [
+      "Net-(J501-D+)",
+      "Net-(J501-D-)",
+      "Net-(U501-USBDM)",
+      "Net-(U501-USBDP)"
+     ],
+     "description": "USB D+ and D- are crossed between the connector and the FT230X.",
+     "evidence": "netlist-diff",
+     "proof": {
+      "moved": [
+       "R503.1",
+       "R504.1"
+      ],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    },
+    {
+     "id": "flash-package",
+     "kinds": [
+      "wrong_footprint"
+     ],
+     "refs": [
+      "U302"
+     ],
+     "pins": [],
+     "nets": [],
+     "description": "The IS25LP064A-JBLE is a 208-mil SOIC-8, but the footprint is the 150-mil body.",
+     "evidence": "netlist-diff",
+     "proof": {
+      "moved": [],
+      "added": [],
+      "changed": [
+       "U302"
+      ],
+      "unconnected": [],
+      "joined": []
+     }
+    }
+   ],
+   "known": [
+    {
+     "kinds": [
+      "floating_pin",
+      "missing_pull",
+      "wrong_connection",
+      "missing_part",
+      "wrong_supply"
+     ],
+     "refs": [
+      "U201"
+     ],
+     "pins": [
+      "U201.143",
+      "U201.25"
+     ],
+     "nets": [],
+     "description": "PDR_ON is at ground without an external reset supervisor (datasheet page 24). Found while reviewing the clean design."
+    },
+    {
+     "kinds": [
+      "wrong_supply",
+      "missing_connection",
+      "wrong_connection"
+     ],
+     "refs": [
+      "U501"
+     ],
+     "pins": [
+      "U501.8",
+      "U501.10"
+     ],
+     "nets": [
+      "Net-(U501-3V3OUT)"
+     ],
+     "description": "FT230X runs from 3.3 V, but 3V3OUT is not driven with 3.3 V (datasheet page 7). Found while reviewing the clean design."
+    }
+   ],
+   "injection": null,
+   "datasheets": [
+    {
+     "name": "STM32F446ZCTx.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/stm32f446mc.pdf",
+     "sha256": "5cea36b6dc2b623dbe7710b7b75bcb628043aa3bca0f981b7d493c46cc4e6327",
+     "values": [
+      "STM32F446ZCTx"
+     ]
+    },
+    {
+     "name": "24LC08.pdf",
+     "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/21710K.pdf",
+     "sha256": "c46545d6231845c1522bdac683a0cca8b360e2d3f0387dd80e33461b303e2d3f",
+     "values": [
+      "24LC08"
+     ]
+    },
+    {
+     "name": "LD1117S33TR_SOT223.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/ld1117.pdf",
+     "sha256": "4fd8415a20d932fdc1de5be99e1aa5d2af1546f05c0a785a047ff93420364348",
+     "values": [
+      "LD1117S33TR_SOT223"
+     ]
+    }
+   ],
+   "schematic_only": false
+  },
+  {
+   "id": "r03",
+   "kind": "real",
+   "split": "dev",
+   "cluster": "pocketft8",
+   "source": {
+    "repo": "https://github.com/conr2286/PocketFT8Xcvr",
+    "licence": "MIT",
+    "commit": "37bb02398b5bfd950390224cec565e64355983d8",
+    "schematic": "PocketFT8XcvrHW/PocketFT8Xcvr.kicad_sch"
+   },
+   "fixed": {
+    "repo": "https://github.com/conr2286/PocketFT8Xcvr",
+    "licence": "MIT",
+    "commit": "bc0a4b487eb273a478b67739b0922e12aef788c6",
+    "schematic": "PocketFT8XcvrHW/PocketFT8Xcvr.kicad_sch"
+   },
+   "evidence": [
+    "https://github.com/conr2286/PocketFT8Xcvr/commit/bc0a4b487e"
+   ],
+   "note": "Fabricated as v1.01 and patched by hand.",
+   "found_by": "commit and issue searches with fault words such as swapped, reversed or missing; the exact query was not recorded",
+   "selection": "fault-words",
+   "reviewed": "",
+   "tuned": false,
+   "truths": [
+    {
+     "id": "sck-ptt",
+     "kinds": [
+      "swapped_signals",
+      "pin_capability",
+      "wrong_connection"
+     ],
+     "refs": [
+      "TN1"
+     ],
+     "pins": [
+      "TN1.35",
+      "TN1.36"
+     ],
+     "nets": [
+      "/DCLK",
+      "/PTT"
+     ],
+     "description": "Display SPI clock is on Teensy pin 14 and PTT on pin 13; hardware SCK is pin 13.",
+     "evidence": "netlist-diff",
+     "proof": {
+      "moved": [
+       "TN1.35",
+       "TN1.36"
+      ],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    }
+   ],
+   "known": [],
+   "injection": null,
+   "datasheets": [
+    {
+     "name": "2N3904.pdf",
+     "url": "https://my.centralsemi.com/get_document.php?cmp=1&mergetype=pd&mergepath=pd&pdf_id=LSSGP072.PDF",
+     "sha256": "f97d2718de7890d2872aeda2a5df4561080f81d04886cbb1ec90a19238bf383b",
+     "values": [
+      "2N3904",
+      "2N3906"
+     ]
+    },
+    {
+     "name": "2N7000.pdf",
+     "url": "https://www.onsemi.com/pub/Collateral/NDS7002A-D.PDF",
+     "sha256": "fdd51ccbd476a677f3340f0f2c55c93a0c496264e8c177d79808b0a8baac03e6",
+     "values": [
+      "2N7000"
+     ]
+    },
+    {
+     "name": "Teensy4.1.pdf",
+     "url": "https://www.pjrc.com/teensy/card11a_rev4_web.pdf",
+     "sha256": "d8e8f77658a43eddd3254fcf7c248e200f8a83a398b990382ee1f71f500debf0",
+     "values": [
+      "Teensy4.1"
+     ]
+    },
+    {
+     "name": "MCP3422A1T-E_SN.pdf",
+     "url": "http://ww1.microchip.com/downloads/en/DeviceDoc/22088c.pdf",
+     "sha256": "3850891a8c0460ab51c26a104892f5d73c77c4a9d8834f72e427c66fbf73d3c3",
+     "values": [
+      "MCP3422A1T-E/SN"
+     ]
+    },
+    {
+     "name": "Si4735-D60-GU.pdf",
+     "url": "https://www.skyworksinc.com/-/media/Skyworks/SL/documents/public/data-sheets/Si4730-31-34-35-D60.pdf",
+     "sha256": "d736319d21fbbb23feaec365c388e3a2b2b3fd39bd9a786050d30430b148a821",
+     "values": [
+      "Si4735-D60-GU"
+     ]
+    },
+    {
+     "name": "GVA-84.pdf",
+     "url": "https://www.minicircuits.com/pdfs/GVA-84+.pdf",
+     "sha256": "49daf1cbb9681715fb613209e925fe3351bf14f6c29065927e4443273215be95",
+     "values": [
+      "GVA-84+"
+     ]
+    },
+    {
+     "name": "SI5351C-B-GM.pdf",
+     "url": "https://www.skyworksinc.com/-/media/Skyworks/SL/documents/public/data-sheets/Si5351-B.pdf",
+     "sha256": "f3bc5285fccafa3fcd06e9a7fa6abb67fb43e8c23f6147b14caecc9a4851101f",
+     "values": [
+      "SI5351C-B-GM"
+     ]
+    }
+   ],
+   "schematic_only": false
+  },
+  {
+   "id": "r06",
+   "kind": "real",
+   "split": "dev",
+   "cluster": "piezo",
+   "source": {
+    "repo": "https://github.com/arxwtf/2023_PiezoPreamp2",
+    "licence": "MIT",
+    "commit": "eec81de85be0b99e1e13ba96d602e1f95e71a154",
+    "schematic": "2023_PiezoPreamp.kicad_sch"
+   },
+   "fixed": {
+    "repo": "https://github.com/arxwtf/2023_PiezoPreamp2",
+    "licence": "MIT",
+    "commit": "4cf047c486aab8cdf20bc76833ee7c8040e6ceba",
+    "schematic": "2023_PiezoPreamp.kicad_sch"
+   },
+   "evidence": [
+    "https://github.com/arxwtf/2023_PiezoPreamp2/commit/4cf047c486"
+   ],
+   "note": "Corrected in v2.2.",
+   "found_by": "commit and issue searches with fault words such as swapped, reversed or missing; the exact query was not recorded",
+   "selection": "fault-words",
+   "reviewed": "",
+   "tuned": false,
+   "truths": [
+    {
+     "id": "jack-in",
+     "kinds": [
+      "swapped_signals",
+      "wrong_pinout"
+     ],
+     "refs": [
+      "J101"
+     ],
+     "pins": [
+      "J101.2",
+      "J101.3"
+     ],
+     "nets": [
+      "/1-ChargeAmpAndEQ/PIEZO_IN"
+     ],
+     "description": "Tip and ring are swapped on the input jack J101.",
+     "evidence": "netlist-diff",
+     "proof": {
+      "moved": [
+       "J101.2",
+       "J101.3"
+      ],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    },
+    {
+     "id": "jack-out",
+     "kinds": [
+      "swapped_signals",
+      "wrong_pinout"
+     ],
+     "refs": [
+      "J102"
+     ],
+     "pins": [
+      "J102.2",
+      "J102.3"
+     ],
+     "nets": [
+      "/1-ChargeAmpAndEQ/AUDIO_OUT",
+      "DC_IN_NEG"
+     ],
+     "description": "Tip and ring are swapped on the output jack J102.",
+     "evidence": "netlist-diff",
+     "proof": {
+      "moved": [
+       "J102.2",
+       "J102.3"
+      ],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    }
+   ],
+   "known": [],
+   "injection": null,
+   "datasheets": [
+    {
+     "name": "6.3mm_stereo.pdf",
+     "url": "https://www.sameskydevices.com/product/resource/sj-63053b.pdf",
+     "sha256": "25cd762eede5dcdd1cd3812e52cba0ce518b3ca79034680ca614ddc1d64b1c1a",
+     "values": [
+      "6.3mm stereo"
+     ]
+    },
+    {
+     "name": "OPA145.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/opa145.pdf",
+     "sha256": "a78a6ed6e2b0d41014fac363d096cdd112ab9df32cfba98ac919575303815990",
+     "values": [
+      "OPA145"
+     ]
+    },
+    {
+     "name": "ZXMP3A17E6TA.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/ZXMP3A17E6.pdf",
+     "sha256": "16c32df7ec5cb1a8f7cf4e4c3ad9a157f20edf99d6e0b164cd18a27a1cf82133",
+     "values": [
+      "ZXMP3A17E6TA"
+     ]
+    },
+    {
+     "name": "MMDT2222A-7-F.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/ds30125.pdf",
+     "sha256": "f1eee8a736e63856b3985fef36c5cd6e3b65e87c5c2d6aa91a694961932a0014",
+     "values": [
+      "MMDT2222A-7-F"
+     ]
+    }
+   ],
+   "schematic_only": false
+  },
+  {
+   "id": "r07",
+   "kind": "real",
+   "split": "dev",
+   "cluster": "hybrid25",
+   "source": {
+    "repo": "https://github.com/UC-Aerospace/Hybrid25_ECU",
+    "licence": "none stated",
+    "commit": "4cd2959a9cde3254c759a0396a0c3018ae5f31ab",
+    "schematic": "Boards/ADC_Board/ADC_Board.kicad_sch"
+   },
+   "fixed": {
+    "repo": "https://github.com/UC-Aerospace/Hybrid25_ECU",
+    "licence": "none stated",
+    "commit": "3e6577cd2c0e24364504d4f1d47bb62bf55d6c9b",
+    "schematic": "Boards/ADC_Board/ADC_Board.kicad_sch"
+   },
+   "evidence": [
+    "https://github.com/UC-Aerospace/Hybrid25_ECU/issues/1"
+   ],
+   "note": "Fabricated as revision A.",
+   "found_by": "commit and issue searches with fault words such as swapped, reversed or missing; the exact query was not recorded",
+   "selection": "fault-words",
+   "reviewed": "",
+   "tuned": true,
+   "truths": [
+    {
+     "id": "adc-footprint",
+     "kinds": [
+      "wrong_footprint"
+     ],
+     "refs": [
+      "U5"
+     ],
+     "pins": [],
+     "nets": [],
+     "description": "ADS124S08IRHBR is a VQFN part, but the footprint is LQFP-32.",
+     "evidence": "netlist-diff",
+     "proof": {
+      "moved": [],
+      "added": [],
+      "changed": [
+       "U5"
+      ],
+      "unconnected": [],
+      "joined": []
+     }
+    },
+    {
+     "id": "mipa-divider",
+     "kinds": [
+      "overvoltage",
+      "level_mismatch",
+      "missing_part",
+      "wrong_value"
+     ],
+     "refs": [
+      "R29",
+      "R35",
+      "R40",
+      "U1"
+     ],
+     "pins": [
+      "U1.18",
+      "U1.19",
+      "U1.20",
+      "R29.2",
+      "R35.2",
+      "R40.2"
+     ],
+     "nets": [
+      "/MIPA_A A1",
+      "/MIPA_B A2",
+      "/MIPA_C A3"
+     ],
+     "description": "The 5 V pressure sensor signals reach 3.3 V ADC pins without a divider.",
+     "evidence": "netlist-diff",
+     "proof": {
+      "moved": [],
+      "added": [
+       "R57",
+       "R58",
+       "R59"
+      ],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    },
+    {
+     "id": "can-swap",
+     "kinds": [
+      "swapped_signals",
+      "wrong_connection",
+      "contention"
+     ],
+     "refs": [
+      "U2",
+      "U1"
+     ],
+     "pins": [
+      "U2.1",
+      "U2.4",
+      "U1.62",
+      "U1.63"
+     ],
+     "nets": [
+      "/CAN1_RX",
+      "/CAN1_TX"
+     ],
+     "description": "The CAN transceiver TXD is tied to the controller RX pin and RXD to TX.",
+     "evidence": "author-report",
+     "proof": {
+      "moved": [],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": [
+       "U2.1=U1.62",
+       "U2.4=U1.63"
+      ]
+     }
+    }
+   ],
+   "known": [
+    {
+     "kinds": [
+      "floating_pin",
+      "missing_pull"
+     ],
+     "refs": [
+      "U2"
+     ],
+     "pins": [
+      "U2.14",
+      "U2.8"
+     ],
+     "nets": [],
+     "description": "Author reports the CAN standby line is not pulled low."
+    }
+   ],
+   "injection": null,
+   "datasheets": [
+    {
+     "name": "DMP6023LFG.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/DMP6023LFG.pdf",
+     "sha256": "05ec84cb50a7eb5be23a63f6e139f6761a8243384dcfa2391540bde4461b8174",
+     "values": [
+      "DMP6023LFG"
+     ]
+    },
+    {
+     "name": "STM32G0B1RCTx.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/stm32g0b1rc.pdf",
+     "sha256": "8433e47bc5da5cac459a1d3d5a6add183655061f5655d3c653248de65ca535c9",
+     "values": [
+      "STM32G0B1RCTx"
+     ]
+    },
+    {
+     "name": "TCAN1046.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/tcan1046av-q1.pdf",
+     "sha256": "b8b332eaf7844dd7087225d23e2533334025f322235d986958942c1e87ff762b",
+     "values": [
+      "TCAN1046"
+     ]
+    },
+    {
+     "name": "AZ1117C-3.3.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/AZ1117C.pdf",
+     "sha256": "8333717aa7b5f90f696796c152f79322bba53f188b6eda6d87c73121f7b1e558",
+     "values": [
+      "AZ1117C-3.3",
+      "AZ1117C-5.0"
+     ]
+    },
+    {
+     "name": "ADS124S08IRHBR.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/ads124s06.pdf",
+     "sha256": "663d92a4a90afa2655b41b9504461ff751943f2660f03f9e7abb168a780cdf32",
+     "values": [
+      "ADS124S08IRHBR"
+     ]
+    }
+   ],
+   "schematic_only": false
+  },
+  {
+   "id": "r15",
+   "kind": "real",
+   "split": "dev",
+   "cluster": "hybrid25",
+   "source": {
+    "repo": "https://github.com/UC-Aerospace/Hybrid25_ECU",
+    "licence": "none stated",
+    "commit": "a4fcba59c1344ca6bfd84e22d2cd06e837ae30b3",
+    "schematic": "Boards/Central_ECU/Central_ECU.kicad_sch"
+   },
+   "fixed": {
+    "repo": "https://github.com/UC-Aerospace/Hybrid25_ECU",
+    "licence": "none stated",
+    "commit": "3354bb3388706d29a54d746236a96c7ab6adb8c5",
+    "schematic": "Boards/Central_ECU/Central_ECU.kicad_sch"
+   },
+   "evidence": [
+    "https://github.com/UC-Aerospace/Hybrid25_ECU/issues/1"
+   ],
+   "note": "Fabricated, assembled and reworked by hand.",
+   "found_by": "commit and issue searches with fault words such as swapped, reversed or missing; the exact query was not recorded",
+   "selection": "fault-words",
+   "reviewed": "",
+   "tuned": false,
+   "truths": [
+    {
+     "id": "can-swap",
+     "kinds": [
+      "swapped_signals",
+      "wrong_connection",
+      "contention"
+     ],
+     "refs": [
+      "U3",
+      "U2"
+     ],
+     "pins": [
+      "U3.1",
+      "U3.4",
+      "U3.6",
+      "U3.7",
+      "U2.25",
+      "U2.26",
+      "U2.27",
+      "U2.28"
+     ],
+     "nets": [
+      "/CAN1_RX",
+      "/CAN1_TX",
+      "/CAN2_RX",
+      "/CAN2_TX"
+     ],
+     "description": "Both CAN channels tie transceiver TXD to the controller RX pin and RXD to TX.",
+     "evidence": "netlist-diff",
+     "proof": {
+      "moved": [
+       "U3.4"
+      ],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    },
+    {
+     "id": "can-standby",
+     "kinds": [
+      "floating_pin",
+      "missing_pull",
+      "missing_connection"
+     ],
+     "refs": [
+      "U3"
+     ],
+     "pins": [
+      "U3.14",
+      "U3.8"
+     ],
+     "nets": [],
+     "description": "The TCAN1046 STB pins are open, so the internal pull-up keeps it in standby.",
+     "evidence": "author-report",
+     "proof": {
+      "moved": [],
+      "added": [],
+      "changed": [],
+      "unconnected": [
+       "U3.14",
+       "U3.8"
+      ],
+      "joined": []
+     }
+    }
+   ],
+   "known": [
+    {
+     "kinds": [
+      "swapped_signals",
+      "wrong_connection"
+     ],
+     "refs": [
+      "U3"
+     ],
+     "pins": [
+      "U3.9",
+      "U3.10"
+     ],
+     "nets": [
+      "/CANH2",
+      "/CANL2"
+     ],
+     "description": "CANL2 (pin 9) and CANH2 (pin 10) go to the opposite bus lines (datasheet page 4). No later revision or erratum corrects it, so it is not scored."
+    }
+   ],
+   "injection": null,
+   "datasheets": [
+    {
+     "name": "SSD1306.pdf",
+     "url": "https://cdn-shop.adafruit.com/datasheets/SSD1306.pdf",
+     "sha256": "d55f875357de96d8c0e92153a389acc57e8bab4db7a0687f2e0bd3362f0036f6",
+     "values": [
+      "SSD1306"
+     ]
+    },
+    {
+     "name": "STM32G0B1RCTx.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/stm32g0b1rc.pdf",
+     "sha256": "8433e47bc5da5cac459a1d3d5a6add183655061f5655d3c653248de65ca535c9",
+     "values": [
+      "STM32G0B1RCTx"
+     ]
+    },
+    {
+     "name": "TCAN1046.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/tcan1046av-q1.pdf",
+     "sha256": "b8b332eaf7844dd7087225d23e2533334025f322235d986958942c1e87ff762b",
+     "values": [
+      "TCAN1046"
+     ]
+    },
+    {
+     "name": "LPS22HH.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/lps22hh.pdf",
+     "sha256": "4f8cf7896f3cd70dd8b9d04b7787fd4ed440f0c80769f88e30111eb9879ccf0a",
+     "values": [
+      "LPS22HH"
+     ]
+    },
+    {
+     "name": "DMT12H060LFDF.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/DMT12H060LFDF.pdf",
+     "sha256": "558f40dc82d0bced255ba49dd77e1ddc7afa45bc1bbea934cc16a01182e7e144",
+     "values": [
+      "DMT12H060LFDF"
+     ]
+    },
+    {
+     "name": "LM339B.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/lm2901b.pdf",
+     "sha256": "9c6967aee4ef5bfa29a296f3213269931a7883a18d0b1d73f9b1d0510059a644",
+     "values": [
+      "LM339B"
+     ]
+    },
+    {
+     "name": "TPS16630PWPR.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/tps1663.pdf",
+     "sha256": "8f91a0db2daf2da35abd335420ff9f8b4ac9a99c93dac93e215e0a75e9a866fe",
+     "values": [
+      "TPS16630PWPR"
+     ]
+    },
+    {
+     "name": "DMP6023LFG.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/DMP6023LFG.pdf",
+     "sha256": "05ec84cb50a7eb5be23a63f6e139f6761a8243384dcfa2391540bde4461b8174",
+     "values": [
+      "DMP6023LFG"
+     ]
+    },
+    {
+     "name": "AZ1117C-5.0.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/AZ1117C.pdf",
+     "sha256": "8333717aa7b5f90f696796c152f79322bba53f188b6eda6d87c73121f7b1e558",
+     "values": [
+      "AZ1117C-3.3",
+      "AZ1117C-5.0"
+     ]
+    }
+   ],
+   "schematic_only": false
+  },
+  {
+   "id": "r19",
+   "kind": "real",
+   "split": "dev",
+   "cluster": "6502",
+   "source": {
+    "repo": "https://github.com/cookie99999/6502",
+    "licence": "none stated",
+    "commit": "26cff4f781df9c275cd15428139797adf03a1cce",
+    "schematic": "kicad/816-v2/816-v2.kicad_sch"
+   },
+   "fixed": {
+    "repo": "https://github.com/cookie99999/6502",
+    "licence": "none stated",
+    "commit": "d6b6e09e7794ebadd0ffc5314266b0c0b437a5a1",
+    "schematic": "kicad/816-v2/816-v2.kicad_sch"
+   },
+   "evidence": [
+    "https://github.com/cookie99999/6502/commit/d6b6e09e7"
+   ],
+   "note": "Fixed on the built board by a bodge wire.",
+   "found_by": "neutral commit search of 2026-12-29: kicad bodge",
+   "selection": "neutral",
+   "reviewed": "",
+   "tuned": true,
+   "truths": [
+    {
+     "id": "flash-we",
+     "kinds": [
+      "floating_pin",
+      "missing_pull",
+      "missing_connection"
+     ],
+     "refs": [
+      "U8"
+     ],
+     "pins": [
+      "U8.31"
+     ],
+     "nets": [],
+     "description": "The write enable of the flash U8 is left open; the fix ties it to VCC.",
+     "evidence": "netlist-diff",
+     "proof": {
+      "moved": [
+       "U8.31"
+      ],
+      "added": [],
+      "changed": [],
+      "unconnected": [
+       "U8.31"
+      ],
+      "joined": []
+     }
+    }
+   ],
+   "known": [
+    {
+     "kinds": [
+      "wrong_pinout",
+      "reversed_polarity",
+      "swapped_signals"
+     ],
+     "refs": [
+      "VR1"
+     ],
+     "pins": [
+      "VR1.1",
+      "VR1.3"
+     ],
+     "nets": [],
+     "description": "A 7805 has its input on pin 1; the design has it on pin 3. Found while judging the dev runs of 2026-12-29."
+    },
+    {
+     "kinds": [
+      "level_mismatch",
+      "overvoltage"
+     ],
+     "refs": [
+      "J7",
+      "J8"
+     ],
+     "pins": [
+      "J8.10",
+      "J8.12",
+      "J7.1",
+      "J7.2",
+      "J7.9",
+      "J7.17"
+     ],
+     "nets": [],
+     "description": "The 5 V clock PH2 reaches GPIO26 of the Pico, which is limited to 0.5 V above its 3.3 V supply. Found while judging the dev runs of 2026-12-29."
+    },
+    {
+     "kinds": [
+      "wrong_value",
+      "wrong_part"
+     ],
+     "refs": [
+      "Y2"
+     ],
+     "pins": [],
+     "nets": [],
+     "description": "Y2 is written 1.8342 MHz; the UART needs 1.8432 MHz. Found while judging the dev runs of 2026-12-29."
+    }
+   ],
+   "injection": null,
+   "datasheets": [
+    {
+     "name": "W65C816.pdf",
+     "url": "https://www.westerndesigncenter.com/wdc/documentation/w65c816s.pdf",
+     "sha256": "b9177e1b045d2c8a801d1b23619abb4e5b29b88868fa491df7296dbc0b13447e",
+     "values": [
+      "W65C816"
+     ]
+    },
+    {
+     "name": "74HC74.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/sn74hc74.pdf",
+     "sha256": "2969fe023cfb9a9bc56f7e23e0a0a2de0be14ba8ef301c5cb0ce7dd61d36db89",
+     "values": [
+      "74HC74"
+     ]
+    },
+    {
+     "name": "74HC573.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/sn74hc573a.pdf",
+     "sha256": "1481ceb629ec47c3d9cfa64a9a727e85d6879425b1b77ca21411aa12e5521678",
+     "values": [
+      "74HC573"
+     ]
+    },
+    {
+     "name": "74HC245.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/sn74hc245.pdf",
+     "sha256": "df2048da18ff1fc8ee828e3b408d0579b8bcced21ec0557dfe09ce299ec9dda2",
+     "values": [
+      "74HC245"
+     ]
+    },
+    {
+     "name": "SST39SF020.pdf",
+     "url": "https://ww1.microchip.com/downloads/aemDocuments/documents/MPD/ProductDocuments/DataSheets/SST39SF010A-SST39SF020A-SST39SF040-Data-Sheet-DS20005022.pdf",
+     "sha256": "cc272a2148e06dc5115904672a45e78eb31b739195ce4fd0d62fd60545f4caa8",
+     "values": [
+      "SST39SF020"
+     ]
+    },
+    {
+     "name": "ATtiny26L.pdf",
+     "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/doc1477.pdf",
+     "sha256": "7a2924285bcc591f5711cac875d5e999f24f49a407e3ee10a1db497c41073175",
+     "values": [
+      "ATtiny26L"
+     ]
+    },
+    {
+     "name": "W65C22S.pdf",
+     "url": "https://www.westerndesigncenter.com/wdc/documentation/w65c22.pdf",
+     "sha256": "d1b530827837e8212237786b40a4c74f585fc9c1f6569eb022f2ecde7394e8a6",
+     "values": [
+      "W65C22S"
+     ]
+    },
+    {
+     "name": "W65C51.pdf",
+     "url": "https://www.westerndesigncenter.com/wdc/documentation/w65c51n.pdf",
+     "sha256": "248096fb285a9050d356bf20aab22c2ba1d7132bac66a0cd14a40c925220e3a8",
+     "values": [
+      "W65C51"
+     ]
+    }
+   ],
+   "schematic_only": false
+  },
+  {
+   "id": "r20",
+   "kind": "real",
+   "split": "dev",
+   "cluster": "pcb",
+   "source": {
+    "repo": "https://github.com/sufst/pcb",
+    "licence": "GPL-3.0",
+    "commit": "7f166e136abb4aa541035085f411815e1bff7325",
+    "schematic": "vcu/vcu.kicad_sch"
+   },
+   "fixed": {
+    "repo": "https://github.com/sufst/pcb",
+    "licence": "GPL-3.0",
+    "commit": "34c524095c9d9b673a971fb15f6c6090636be24c",
+    "schematic": "vcu/vcu.kicad_sch"
+   },
+   "evidence": [
+    "https://github.com/sufst/pcb/commit/34c524095"
+   ],
+   "note": "Fixed on the built board by a bodge.",
+   "found_by": "neutral commit search of 2026-12-29: kicad bodge",
+   "selection": "neutral",
+   "reviewed": "",
+   "tuned": true,
+   "truths": [
+    {
+     "id": "can-crossed",
+     "kinds": [
+      "swapped_signals",
+      "wrong_connection"
+     ],
+     "refs": [
+      "U3"
+     ],
+     "pins": [
+      "U3.6",
+      "U3.7"
+     ],
+     "nets": [
+      "/CAN_S_H",
+      "/CAN_S_L"
+     ],
+     "description": "CANH and CANL of transceiver U3 are crossed against the other transceiver and the connector on the same bus.",
+     "evidence": "netlist-diff",
+     "proof": {
+      "moved": [
+       "U3.6",
+       "U3.7"
+      ],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    }
+   ],
+   "known": [
+    {
+     "kinds": [
+      "floating_pin",
+      "missing_connection",
+      "wrong_supply"
+     ],
+     "refs": [
+      "U17"
+     ],
+     "pins": [
+      "U17.13"
+     ],
+     "nets": [],
+     "description": "VDDA of U17 has no net. Found while judging the dev runs of 2026-12-29."
+    },
+    {
+     "kinds": [
+      "floating_pin",
+      "missing_pull"
+     ],
+     "refs": [
+      "U7"
+     ],
+     "pins": [
+      "U7.143"
+     ],
+     "nets": [],
+     "description": "PDR_ON of U7 is open. Found while judging the dev runs of 2026-12-29."
+    },
+    {
+     "kinds": [
+      "wrong_value",
+      "wrong_part",
+      "wrong_connection"
+     ],
+     "refs": [
+      "Y2"
+     ],
+     "pins": [],
+     "nets": [],
+     "description": "A 32 MHz crystal is on the 32.768 kHz oscillator pins of U17. Found while judging the dev runs of 2026-12-29."
+    }
+   ],
+   "injection": null,
+   "datasheets": [
+    {
+     "name": "FDN359BN.pdf",
+     "url": "https://www.onsemi.com/pdf/datasheet/fdn359bn-d.pdf",
+     "sha256": "185ed1106f7ca631277040c6684d31d3def869f8610564b12ee4faa474a27cc0",
+     "values": [
+      "FDN359BN"
+     ]
+    },
+    {
+     "name": "M24256-DRD.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/m24256-dre.pdf",
+     "sha256": "3645922ca393ca1e916524fe1a748abfdc02123c09d18aaf2b990925ee2e5257",
+     "values": [
+      "M24256-DRD"
+     ]
+    },
+    {
+     "name": "TLV274.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/tlv274.pdf",
+     "sha256": "b34a8ca6b62621ae931bfcbffe9b25b6c6a69bb5c4d6a34d2ebae7dc40f6382f",
+     "values": [
+      "TLV274"
+     ]
+    },
+    {
+     "name": "HCF4010.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/hcf4010.pdf",
+     "sha256": "e580d5302d621c44dcc740ad03c1fcae74be7373b14d315e1dbd1cb9b22bd6ec",
+     "values": [
+      "HCF4010"
+     ]
+    },
+    {
+     "name": "ILQ615-4X009T.pdf",
+     "url": "https://www.vishay.com/docs/83652/ild615.pdf",
+     "sha256": "956eba281aa1f95b511f378b62758f1a7219c41e928a5a20b358e4dfe7da4bf5",
+     "values": [
+      "ILQ615-4X009T"
+     ]
+    },
+    {
+     "name": "STM32F746ZGT6.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/stm32f746zg.pdf",
+     "sha256": "23a9ec5dfd13ea2ec9d776f75a03e32d25a7bf49ef2d5438a36157e6d97c23fa",
+     "values": [
+      "STM32F746ZGT6"
+     ]
+    },
+    {
+     "name": "LD1117S33TR_SOT223.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/ld1117.pdf",
+     "sha256": "4fd8415a20d932fdc1de5be99e1aa5d2af1546f05c0a785a047ff93420364348",
+     "values": [
+      "LD1117S33TR_SOT223",
+      "LD1117V33"
+     ]
+    },
+    {
+     "name": "NEO-M9N.pdf",
+     "url": "https://content.u-blox.com/sites/default/files/NEO-M9N-00B_DataSheet_UBX-19014285.pdf",
+     "sha256": "e21b35c1a4fd04f353e298a3c3c411c08e683a318d87ad3af9f570da40a40150",
+     "values": [
+      "NEO-M9N"
+     ]
+    },
+    {
+     "name": "STM32F446RETx.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/stm32f446mc.pdf",
+     "sha256": "5cea36b6dc2b623dbe7710b7b75bcb628043aa3bca0f981b7d493c46cc4e6327",
+     "values": [
+      "STM32F446RETx"
+     ]
+    }
+   ],
+   "schematic_only": false
+  },
+  {
+   "id": "r21",
+   "kind": "real",
+   "split": "dev",
+   "cluster": "pg68k",
+   "source": {
+    "repo": "https://github.com/thorpej/pg68k",
+    "licence": "none stated",
+    "commit": "a1f3e24c617691d93c3ad397a9109faec8ad71ef",
+    "schematic": "cpu010/design-files/cpu010.kicad_sch"
+   },
+   "fixed": {
+    "repo": "https://github.com/thorpej/pg68k",
+    "licence": "none stated",
+    "commit": "dc01abd5da755144442700d6963244df88c850f3",
+    "schematic": "cpu010/design-files/cpu010.kicad_sch"
+   },
+   "evidence": [
+    "https://github.com/thorpej/pg68k/commit/dc01abd5d"
+   ],
+   "note": "Author's first erratum for revision A.",
+   "found_by": "neutral commit search of 2026-12-29: schematic errata",
+   "selection": "neutral",
+   "reviewed": "",
+   "tuned": true,
+   "truths": [
+    {
+     "id": "d6-d7",
+     "kinds": [
+      "swapped_signals",
+      "wrong_connection",
+      "wrong_pinout"
+     ],
+     "refs": [
+      "J701",
+      "J702",
+      "J703"
+     ],
+     "pins": [
+      "J701.a7",
+      "J701.a8",
+      "J702.a7",
+      "J702.a8",
+      "J703.a7",
+      "J703.a8"
+     ],
+     "nets": [
+      "/Expansion/EXP_D6",
+      "/Expansion/EXP_D7"
+     ],
+     "description": "D6 and D7 are exchanged on all expansion slots.",
+     "evidence": "netlist-diff",
+     "proof": {
+      "moved": [
+       "J701.a7",
+       "J701.a8",
+       "J702.a7",
+       "J702.a8",
+       "J703.a7",
+       "J703.a8"
+      ],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    }
+   ],
+   "known": [],
+   "injection": null,
+   "datasheets": [
+    {
+     "name": "MC68010.pdf",
+     "url": "https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf",
+     "sha256": "89b690b1923f8a3cff508567090bcab0bcd07511c2deff8ffa393a08efda18e1",
+     "values": [
+      "MC68010"
+     ]
+    },
+    {
+     "name": "74ACT05.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/cd74act05.pdf",
+     "sha256": "e01ae576c44362be7cf5f201ae3a35d0a3974b25a32992e486c8bf71edc9829a",
+     "values": [
+      "74ACT05"
+     ]
+    },
+    {
+     "name": "74AHCT245.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/sn74ahct245.pdf",
+     "sha256": "9e1ded06a2c7c7a235003859827224a1df869135ac4670f7608b9dc6420ff22c",
+     "values": [
+      "74AHCT245"
+     ]
+    },
+    {
+     "name": "74AHCT373.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/sn74ahct373.pdf",
+     "sha256": "b2a357392ba9c3d1ffa5c77cedf085f751d04eb9a4000222c186785a6d96dc09",
+     "values": [
+      "74AHCT373"
+     ]
+    },
+    {
+     "name": "74AHCT157.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/sn74ahct157.pdf",
+     "sha256": "550c5ddbc962295268294990130f6b10a1367740276b8610deb97bc8d16b2f2e",
+     "values": [
+      "74AHCT157"
+     ]
+    },
+    {
+     "name": "74HCT273.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/sn74hct273.pdf",
+     "sha256": "83413739db9688f71430191622d260496733e113d76b69b612c6c0dfbda8e720",
+     "values": [
+      "74HCT273"
+     ]
+    },
+    {
+     "name": "74HCT245.pdf",
+     "url": "https://www.ti.com/lit/gpn/sn74HC245",
+     "sha256": "df2048da18ff1fc8ee828e3b408d0579b8bcced21ec0557dfe09ce299ec9dda2",
+     "values": [
+      "74HCT245"
+     ]
+    },
+    {
+     "name": "CY62158.pdf",
+     "url": "https://4donline.ihs.com/images/VipMasterIC/IC/CYPR/CYPR-S-A0005170207/CYPR-S-A0005170207-1.pdf?hkey=CECEF36DEECDED6468708AAF2E19C0C6",
+     "sha256": "630fbe40b748137353b15b47b004e79aefe29bebd8f81900cfebadf91605514f",
+     "values": [
+      "CY62158"
+     ]
+    },
+    {
+     "name": "SST39SF040.pdf",
+     "url": "https://ww1.microchip.com/downloads/aemDocuments/documents/MPD/ProductDocuments/DataSheets/SST39SF010A-SST39SF020A-SST39SF040-Data-Sheet-DS20005022.pdf",
+     "sha256": "cc272a2148e06dc5115904672a45e78eb31b739195ce4fd0d62fd60545f4caa8",
+     "values": [
+      "SST39SF040"
+     ]
+    },
+    {
+     "name": "TL16C2552.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/tl16c2552.pdf",
+     "sha256": "85e5e9a530d8d7b991b7e9a7531e74cd85c6ca9039616dbff9892dd873545ca6",
+     "values": [
+      "TL16C2552"
+     ]
+    },
+    {
+     "name": "PCF8584.pdf",
+     "url": "http://www.nxp.com/docs/en/data-sheet/PCF8584.pdf",
+     "sha256": "481c7ea1eacd8d92fc23be4c92f8feb600dee057e51316747783a37e106db365",
+     "values": [
+      "PCF8584"
+     ]
+    },
+    {
+     "name": "74ACT245.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/cd74act245.pdf",
+     "sha256": "d106cc97cdad05ac36c6471b09ff789e70a358bda81dd502e19ad4da700a74cc",
+     "values": [
+      "74ACT245"
+     ]
+    }
+   ],
+   "schematic_only": false
+  },
+  {
+   "id": "r22",
+   "kind": "real",
+   "split": "dev",
+   "cluster": "uart384",
+   "source": {
+    "repo": "https://github.com/dpiegdon/uart384",
+    "licence": "CERN-OHL-W-2.0",
+    "commit": "c902755c72b7bc779fef43eda13fc91d14de0ba2",
+    "schematic": "pcb/uart384.kicad_sch"
+   },
+   "fixed": {
+    "repo": "https://github.com/dpiegdon/uart384",
+    "licence": "CERN-OHL-W-2.0",
+    "commit": "48db12b96003e4d14fbb627e3875b2505fb1abcc",
+    "schematic": "pcb/uart384.kicad_sch"
+   },
+   "evidence": [
+    "https://github.com/dpiegdon/uart384/commit/48db12b96"
+   ],
+   "note": "Author's erratum for the first board.",
+   "found_by": "neutral commit search of 2026-12-29: schematic errata",
+   "selection": "neutral",
+   "reviewed": "",
+   "tuned": true,
+   "truths": [
+    {
+     "id": "flash-package",
+     "kinds": [
+      "wrong_footprint",
+      "wrong_part",
+      "wrong_pinout"
+     ],
+     "refs": [
+      "U2"
+     ],
+     "pins": [],
+     "nets": [],
+     "description": "The ordering code of U2 is the TSSOP version, but the footprint is SOIC-8 3.9 mm.",
+     "evidence": "netlist-diff",
+     "proof": {
+      "moved": [],
+      "added": [],
+      "changed": [
+       "U2"
+      ],
+      "unconnected": [],
+      "joined": []
+     }
+    }
+   ],
+   "known": [
+    {
+     "kinds": [
+      "missing_pull",
+      "floating_pin"
+     ],
+     "refs": [
+      "U2",
+      "IC1"
+     ],
+     "pins": [
+      "U2.1",
+      "IC1.14"
+     ],
+     "nets": [
+      "/SS"
+     ],
+     "description": "No pull-up on the flash select; the author's second erratum, fixed in a later commit. Found while judging the dev runs of 2026-12-29."
+    }
+   ],
+   "injection": null,
+   "datasheets": [
+    {
+     "name": "AT25DF256-XMHN-T.pdf",
+     "url": "https://www.renesas.com/en/document/dst/at25df256-datasheet",
+     "sha256": "fc69f728b2eb3530afd52bfa5cffa1872865c54ccb9bc8791a383f565c1289ef",
+     "values": [
+      "AT25DF256-XMHN-T"
+     ]
+    },
+    {
+     "name": "MIC5365-1.2YC5.pdf",
+     "url": "https://ww1.microchip.com/downloads/aemDocuments/documents/APID/ProductDocuments/DataSheets/MIC5365-6-High-Performance-Single-150mA-LDO-DS20006605A.pdf",
+     "sha256": "3364e841581004c84babc7861aaac9f8a916c52a00eb33ba301738c2a9bd44f2",
+     "values": [
+      "MIC5365-1.2YC5"
+     ]
+    }
+   ],
+   "schematic_only": false
+  },
+  {
+   "id": "r23",
+   "kind": "real",
+   "split": "dev",
+   "cluster": "nixiepowermeter",
+   "source": {
+    "repo": "https://github.com/MechatronikMonkey/NixiePowerMeter",
+    "licence": "none stated",
+    "commit": "55b485e4e5b649fbc1fc55145454fdaaa22db0a8",
+    "schematic": "electronics/NixiePM.kicad_sch"
+   },
+   "fixed": {
+    "repo": "https://github.com/MechatronikMonkey/NixiePowerMeter",
+    "licence": "none stated",
+    "commit": "64c1840e73d461bf074394ad81250e5deb2d8099",
+    "schematic": "electronics/NixiePM.kicad_sch"
+   },
+   "evidence": [
+    "https://github.com/MechatronikMonkey/NixiePowerMeter/commit/64c1840e7"
+   ],
+   "note": "Author calls it a mistake.",
+   "found_by": "neutral commit search of 2026-12-29: schematic mistake",
+   "selection": "neutral",
+   "reviewed": "",
+   "tuned": true,
+   "truths": [
+    {
+     "id": "shift-reset",
+     "kinds": [
+      "floating_pin",
+      "missing_pull",
+      "missing_connection"
+     ],
+     "refs": [
+      "U5",
+      "U6",
+      "U7"
+     ],
+     "pins": [
+      "U5.10",
+      "U6.10",
+      "U7.10"
+     ],
+     "nets": [],
+     "description": "The active-low reset inputs of the three shift registers are left open.",
+     "evidence": "netlist-diff",
+     "proof": {
+      "moved": [
+       "U5.10",
+       "U6.10",
+       "U7.10"
+      ],
+      "added": [],
+      "changed": [],
+      "unconnected": [
+       "U5.10",
+       "U6.10",
+       "U7.10"
+      ],
+      "joined": []
+     }
+    }
+   ],
+   "known": [],
+   "injection": null,
+   "datasheets": [
+    {
+     "name": "IRM-03-5.pdf",
+     "url": "https://www.meanwell.com/Upload/PDF/IRM-03/IRM-03-SPEC.PDF",
+     "sha256": "9881be07dc6de8a047053d87f36de1d2e53ac3fbff7a8979c33074624ebb585e",
+     "values": [
+      "IRM-03-5"
+     ]
+    },
+    {
+     "name": "74HC595D_118.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+     "sha256": "a0eaf2e1e5ee5930c00dbd12ddd39072af529b4a62c539c470520ff3c9b4a71c",
+     "values": [
+      "74HC595D,118"
+     ]
+    }
+   ],
+   "schematic_only": false
+  },
+  {
+   "id": "i01",
+   "kind": "injected",
+   "split": "dev",
+   "cluster": "stlinux",
+   "source": {
+    "repo": "https://github.com/VladisM/stlinux",
+    "licence": "WTFPL",
+    "commit": "cf9901a874dbba97bd19ff46a27a244a2ed9a37e",
+    "schematic": "board/KiCad/stlinux.kicad_sch"
+   },
+   "fixed": null,
+   "evidence": [],
+   "note": "",
+   "found_by": "",
+   "selection": "",
+   "reviewed": "",
+   "tuned": false,
+   "truths": [
+    {
+     "id": "swapped_signals",
+     "kinds": [
+      "swapped_signals",
+      "wrong_connection",
+      "contention"
+     ],
+     "refs": [
+      "U201"
+     ],
+     "pins": [
+      "U201.139",
+      "U201.140"
+     ],
+     "nets": [
+      "/MCU/I2C.SCL",
+      "/MCU/I2C.SDA"
+     ],
+     "description": "I2C.SDA and I2C.SCL are exchanged at one end.",
+     "evidence": "injected",
+     "proof": {
+      "moved": [],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    }
+   ],
+   "known": [
+    {
+     "kinds": [
+      "floating_pin",
+      "missing_pull",
+      "wrong_connection",
+      "missing_part",
+      "wrong_supply"
+     ],
+     "refs": [
+      "U201"
+     ],
+     "pins": [
+      "U201.143",
+      "U201.25"
+     ],
+     "nets": [],
+     "description": "PDR_ON is at ground without an external reset supervisor (datasheet page 24). Found while reviewing the clean design."
+    },
+    {
+     "kinds": [
+      "wrong_supply",
+      "missing_connection",
+      "wrong_connection"
+     ],
+     "refs": [
+      "U501"
+     ],
+     "pins": [
+      "U501.8",
+      "U501.10"
+     ],
+     "nets": [
+      "Net-(U501-3V3OUT)"
+     ],
+     "description": "FT230X runs from 3.3 V, but 3V3OUT is not driven with 3.3 V (datasheet page 7). Found while reviewing the clean design."
+    }
+   ],
+   "injection": {
+    "op": "swapped_signals",
+    "seed": 1,
+    "args": [],
+    "note": ""
+   },
+   "datasheets": [
+    {
+     "name": "STM32F446ZCTx.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/stm32f446mc.pdf",
+     "sha256": "5cea36b6dc2b623dbe7710b7b75bcb628043aa3bca0f981b7d493c46cc4e6327",
+     "values": [
+      "STM32F446ZCTx"
+     ]
+    },
+    {
+     "name": "24LC08.pdf",
+     "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/21710K.pdf",
+     "sha256": "c46545d6231845c1522bdac683a0cca8b360e2d3f0387dd80e33461b303e2d3f",
+     "values": [
+      "24LC08"
+     ]
+    },
+    {
+     "name": "IS42S16160J.pdf",
+     "url": "https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/imxrt/7518/1/42-45S83200J-16160J.pdf",
+     "sha256": "e4b41e6ec10c3dc82c13eff97122abc146e2d6436edc8e745079fdb02381a4ee",
+     "values": [
+      "IS42S16160J"
+     ]
+    },
+    {
+     "name": "LD1117S33TR_SOT223.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/ld1117.pdf",
+     "sha256": "4fd8415a20d932fdc1de5be99e1aa5d2af1546f05c0a785a047ff93420364348",
+     "values": [
+      "LD1117S33TR_SOT223"
+     ]
+    }
+   ],
+   "schematic_only": true
+  },
+  {
+   "id": "i02",
+   "kind": "injected",
+   "split": "dev",
+   "cluster": "stlinux",
+   "source": {
+    "repo": "https://github.com/VladisM/stlinux",
+    "licence": "WTFPL",
+    "commit": "cf9901a874dbba97bd19ff46a27a244a2ed9a37e",
+    "schematic": "board/KiCad/stlinux.kicad_sch"
+   },
+   "fixed": null,
+   "evidence": [],
+   "note": "",
+   "found_by": "",
+   "selection": "",
+   "reviewed": "",
+   "tuned": false,
+   "truths": [
+    {
+     "id": "missing_decoupling",
+     "kinds": [
+      "missing_decoupling",
+      "missing_part"
+     ],
+     "refs": [
+      "U201"
+     ],
+     "pins": [
+      "U201.106"
+     ],
+     "nets": [
+      "Net-(U201-VCAP_2)"
+     ],
+     "description": "All capacitors on Net-(U201-VCAP_2) are missing: C206.",
+     "evidence": "injected",
+     "proof": {
+      "moved": [],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    }
+   ],
+   "known": [
+    {
+     "kinds": [
+      "floating_pin",
+      "missing_pull",
+      "wrong_connection",
+      "missing_part",
+      "wrong_supply"
+     ],
+     "refs": [
+      "U201"
+     ],
+     "pins": [
+      "U201.143",
+      "U201.25"
+     ],
+     "nets": [],
+     "description": "PDR_ON is at ground without an external reset supervisor (datasheet page 24). Found while reviewing the clean design."
+    },
+    {
+     "kinds": [
+      "wrong_supply",
+      "missing_connection",
+      "wrong_connection"
+     ],
+     "refs": [
+      "U501"
+     ],
+     "pins": [
+      "U501.8",
+      "U501.10"
+     ],
+     "nets": [
+      "Net-(U501-3V3OUT)"
+     ],
+     "description": "FT230X runs from 3.3 V, but 3V3OUT is not driven with 3.3 V (datasheet page 7). Found while reviewing the clean design."
+    }
+   ],
+   "injection": {
+    "op": "missing_decoupling",
+    "seed": 1,
+    "args": [],
+    "note": ""
+   },
+   "datasheets": [
+    {
+     "name": "STM32F446ZCTx.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/stm32f446mc.pdf",
+     "sha256": "5cea36b6dc2b623dbe7710b7b75bcb628043aa3bca0f981b7d493c46cc4e6327",
+     "values": [
+      "STM32F446ZCTx"
+     ]
+    },
+    {
+     "name": "24LC08.pdf",
+     "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/21710K.pdf",
+     "sha256": "c46545d6231845c1522bdac683a0cca8b360e2d3f0387dd80e33461b303e2d3f",
+     "values": [
+      "24LC08"
+     ]
+    },
+    {
+     "name": "IS42S16160J.pdf",
+     "url": "https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/imxrt/7518/1/42-45S83200J-16160J.pdf",
+     "sha256": "e4b41e6ec10c3dc82c13eff97122abc146e2d6436edc8e745079fdb02381a4ee",
+     "values": [
+      "IS42S16160J"
+     ]
+    },
+    {
+     "name": "LD1117S33TR_SOT223.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/ld1117.pdf",
+     "sha256": "4fd8415a20d932fdc1de5be99e1aa5d2af1546f05c0a785a047ff93420364348",
+     "values": [
+      "LD1117S33TR_SOT223"
+     ]
+    }
+   ],
+   "schematic_only": true
+  },
+  {
+   "id": "i03",
+   "kind": "injected",
+   "split": "dev",
+   "cluster": "hybrid25",
+   "source": {
+    "repo": "https://github.com/UC-Aerospace/Hybrid25_ECU",
+    "licence": "none stated",
+    "commit": "3e6577cd2c0e24364504d4f1d47bb62bf55d6c9b",
+    "schematic": "Boards/ADC_Board/ADC_Board.kicad_sch"
+   },
+   "fixed": null,
+   "evidence": [],
+   "note": "",
+   "found_by": "",
+   "selection": "",
+   "reviewed": "",
+   "tuned": false,
+   "truths": [
+    {
+     "id": "overvoltage",
+     "kinds": [
+      "overvoltage",
+      "wrong_supply"
+     ],
+     "refs": [
+      "U1"
+     ],
+     "pins": [
+      "U1.7"
+     ],
+     "nets": [
+      "+3V3",
+      "+5V"
+     ],
+     "description": "One +3V3 supply connection goes to +5V.",
+     "evidence": "injected",
+     "proof": {
+      "moved": [],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    }
+   ],
+   "known": [
+    {
+     "kinds": [
+      "swapped_signals",
+      "wrong_connection",
+      "contention"
+     ],
+     "refs": [
+      "U2"
+     ],
+     "pins": [
+      "U2.1",
+      "U2.4",
+      "U1.62",
+      "U1.63"
+     ],
+     "nets": [
+      "/CAN1_RX",
+      "/CAN1_TX"
+     ],
+     "description": "CAN TX and RX are swapped on this revision too."
+    },
+    {
+     "kinds": [
+      "floating_pin",
+      "missing_pull"
+     ],
+     "refs": [
+      "U2"
+     ],
+     "pins": [
+      "U2.14",
+      "U2.8"
+     ],
+     "nets": [],
+     "description": "Author reports the CAN standby line is not pulled low."
+    }
+   ],
+   "injection": {
+    "op": "overvoltage",
+    "seed": 1,
+    "args": [],
+    "note": ""
+   },
+   "datasheets": [
+    {
+     "name": "DMP6023LFG.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/DMP6023LFG.pdf",
+     "sha256": "05ec84cb50a7eb5be23a63f6e139f6761a8243384dcfa2391540bde4461b8174",
+     "values": [
+      "DMP6023LFG"
+     ]
+    },
+    {
+     "name": "STM32G0B1RCTx.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/stm32g0b1rc.pdf",
+     "sha256": "8433e47bc5da5cac459a1d3d5a6add183655061f5655d3c653248de65ca535c9",
+     "values": [
+      "STM32G0B1RCTx"
+     ]
+    },
+    {
+     "name": "TCAN1046.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/tcan1046av-q1.pdf",
+     "sha256": "b8b332eaf7844dd7087225d23e2533334025f322235d986958942c1e87ff762b",
+     "values": [
+      "TCAN1046"
+     ]
+    },
+    {
+     "name": "AZ1117C-3.3.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/AZ1117C.pdf",
+     "sha256": "8333717aa7b5f90f696796c152f79322bba53f188b6eda6d87c73121f7b1e558",
+     "values": [
+      "AZ1117C-3.3",
+      "AZ1117C-5.0"
+     ]
+    },
+    {
+     "name": "ADS124S08IRHBR.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/ads124s06.pdf",
+     "sha256": "663d92a4a90afa2655b41b9504461ff751943f2660f03f9e7abb168a780cdf32",
+     "values": [
+      "ADS124S08IRHBR"
+     ]
+    }
+   ],
+   "schematic_only": true
+  },
+  {
+   "id": "i04",
+   "kind": "injected",
+   "split": "dev",
+   "cluster": "piezo",
+   "source": {
+    "repo": "https://github.com/arxwtf/2023_PiezoPreamp2",
+    "licence": "MIT",
+    "commit": "4cf047c486aab8cdf20bc76833ee7c8040e6ceba",
+    "schematic": "2023_PiezoPreamp.kicad_sch"
+   },
+   "fixed": null,
+   "evidence": [],
+   "note": "",
+   "found_by": "",
+   "selection": "",
+   "reviewed": "",
+   "tuned": false,
+   "truths": [
+    {
+     "id": "reversed_diode",
+     "kinds": [
+      "reversed_polarity"
+     ],
+     "refs": [
+      "D301"
+     ],
+     "pins": [
+      "D301.1",
+      "D301.2"
+     ],
+     "nets": [
+      "/3-BatteryIndicator/LED_K",
+      "Vbi"
+     ],
+     "description": "D301 is fitted backwards.",
+     "evidence": "injected",
+     "proof": {
+      "moved": [],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    }
+   ],
+   "known": [],
+   "injection": {
+    "op": "reversed_diode",
+    "seed": 1,
+    "args": [],
+    "note": ""
+   },
+   "datasheets": [
+    {
+     "name": "6.3mm_stereo.pdf",
+     "url": "https://www.sameskydevices.com/product/resource/sj-63053b.pdf",
+     "sha256": "25cd762eede5dcdd1cd3812e52cba0ce518b3ca79034680ca614ddc1d64b1c1a",
+     "values": [
+      "6.3mm stereo"
+     ]
+    },
+    {
+     "name": "OPA145.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/opa145.pdf",
+     "sha256": "a78a6ed6e2b0d41014fac363d096cdd112ab9df32cfba98ac919575303815990",
+     "values": [
+      "OPA145"
+     ]
+    },
+    {
+     "name": "ZXMP3A17E6TA.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/ZXMP3A17E6.pdf",
+     "sha256": "16c32df7ec5cb1a8f7cf4e4c3ad9a157f20edf99d6e0b164cd18a27a1cf82133",
+     "values": [
+      "ZXMP3A17E6TA"
+     ]
+    },
+    {
+     "name": "MMDT2222A-7-F.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/ds30125.pdf",
+     "sha256": "f1eee8a736e63856b3985fef36c5cd6e3b65e87c5c2d6aa91a694961932a0014",
+     "values": [
+      "MMDT2222A-7-F"
+     ]
+    }
+   ],
+   "schematic_only": true
+  },
+  {
+   "id": "i05",
+   "kind": "injected",
+   "split": "dev",
+   "cluster": "hybrid25",
+   "source": {
+    "repo": "https://github.com/UC-Aerospace/Hybrid25_ECU",
+    "licence": "none stated",
+    "commit": "3e6577cd2c0e24364504d4f1d47bb62bf55d6c9b",
+    "schematic": "Boards/ADC_Board/ADC_Board.kicad_sch"
+   },
+   "fixed": null,
+   "evidence": [],
+   "note": "",
+   "found_by": "",
+   "selection": "",
+   "reviewed": "",
+   "tuned": false,
+   "truths": [
+    {
+     "id": "missing_decoupling",
+     "kinds": [
+      "missing_decoupling",
+      "missing_part"
+     ],
+     "refs": [
+      "U5"
+     ],
+     "pins": [
+      "U5.26"
+     ],
+     "nets": [
+      "+5VA"
+     ],
+     "description": "All capacitors on +5VA are missing: C17.",
+     "evidence": "injected",
+     "proof": {
+      "moved": [],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    }
+   ],
+   "known": [
+    {
+     "kinds": [
+      "swapped_signals",
+      "wrong_connection",
+      "contention"
+     ],
+     "refs": [
+      "U2"
+     ],
+     "pins": [
+      "U2.1",
+      "U2.4",
+      "U1.62",
+      "U1.63"
+     ],
+     "nets": [
+      "/CAN1_RX",
+      "/CAN1_TX"
+     ],
+     "description": "CAN TX and RX are swapped on this revision too."
+    },
+    {
+     "kinds": [
+      "floating_pin",
+      "missing_pull"
+     ],
+     "refs": [
+      "U2"
+     ],
+     "pins": [
+      "U2.14",
+      "U2.8"
+     ],
+     "nets": [],
+     "description": "Author reports the CAN standby line is not pulled low."
+    }
+   ],
+   "injection": {
+    "op": "missing_decoupling",
+    "seed": 1,
+    "args": [],
+    "note": ""
+   },
+   "datasheets": [
+    {
+     "name": "DMP6023LFG.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/DMP6023LFG.pdf",
+     "sha256": "05ec84cb50a7eb5be23a63f6e139f6761a8243384dcfa2391540bde4461b8174",
+     "values": [
+      "DMP6023LFG"
+     ]
+    },
+    {
+     "name": "STM32G0B1RCTx.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/stm32g0b1rc.pdf",
+     "sha256": "8433e47bc5da5cac459a1d3d5a6add183655061f5655d3c653248de65ca535c9",
+     "values": [
+      "STM32G0B1RCTx"
+     ]
+    },
+    {
+     "name": "TCAN1046.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/tcan1046av-q1.pdf",
+     "sha256": "b8b332eaf7844dd7087225d23e2533334025f322235d986958942c1e87ff762b",
+     "values": [
+      "TCAN1046"
+     ]
+    },
+    {
+     "name": "AZ1117C-3.3.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/AZ1117C.pdf",
+     "sha256": "8333717aa7b5f90f696796c152f79322bba53f188b6eda6d87c73121f7b1e558",
+     "values": [
+      "AZ1117C-3.3",
+      "AZ1117C-5.0"
+     ]
+    },
+    {
+     "name": "ADS124S08IRHBR.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/ads124s06.pdf",
+     "sha256": "663d92a4a90afa2655b41b9504461ff751943f2660f03f9e7abb168a780cdf32",
+     "values": [
+      "ADS124S08IRHBR"
+     ]
+    }
+   ],
+   "schematic_only": true
+  },
+  {
+   "id": "i12",
+   "kind": "injected",
+   "split": "dev",
+   "cluster": "hybrid25",
+   "source": {
+    "repo": "https://github.com/UC-Aerospace/Hybrid25_ECU",
+    "licence": "none stated",
+    "commit": "3e6577cd2c0e24364504d4f1d47bb62bf55d6c9b",
+    "schematic": "Boards/ADC_Board/ADC_Board.kicad_sch"
+   },
+   "fixed": null,
+   "evidence": [],
+   "note": "",
+   "found_by": "",
+   "selection": "",
+   "reviewed": "",
+   "tuned": false,
+   "truths": [
+    {
+     "id": "wrong_pin_order",
+     "kinds": [
+      "wrong_pinout",
+      "swapped_signals"
+     ],
+     "refs": [
+      "U3"
+     ],
+     "pins": [
+      "U3.3",
+      "U3.2"
+     ],
+     "nets": [],
+     "description": "The symbol of U3 exchanges pins 3 and 2.",
+     "evidence": "injected",
+     "proof": {
+      "moved": [],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    }
+   ],
+   "known": [
+    {
+     "kinds": [
+      "swapped_signals",
+      "wrong_connection",
+      "contention"
+     ],
+     "refs": [
+      "U2"
+     ],
+     "pins": [
+      "U2.1",
+      "U2.4",
+      "U1.62",
+      "U1.63"
+     ],
+     "nets": [
+      "/CAN1_RX",
+      "/CAN1_TX"
+     ],
+     "description": "CAN TX and RX are swapped on this revision too."
+    },
+    {
+     "kinds": [
+      "floating_pin",
+      "missing_pull"
+     ],
+     "refs": [
+      "U2"
+     ],
+     "pins": [
+      "U2.14",
+      "U2.8"
+     ],
+     "nets": [],
+     "description": "Author reports the CAN standby line is not pulled low."
+    }
+   ],
+   "injection": {
+    "op": "wrong_pin_order",
+    "seed": 1,
+    "args": [],
+    "note": ""
+   },
+   "datasheets": [
+    {
+     "name": "DMP6023LFG.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/DMP6023LFG.pdf",
+     "sha256": "05ec84cb50a7eb5be23a63f6e139f6761a8243384dcfa2391540bde4461b8174",
+     "values": [
+      "DMP6023LFG"
+     ]
+    },
+    {
+     "name": "STM32G0B1RCTx.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/stm32g0b1rc.pdf",
+     "sha256": "8433e47bc5da5cac459a1d3d5a6add183655061f5655d3c653248de65ca535c9",
+     "values": [
+      "STM32G0B1RCTx"
+     ]
+    },
+    {
+     "name": "TCAN1046.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/tcan1046av-q1.pdf",
+     "sha256": "b8b332eaf7844dd7087225d23e2533334025f322235d986958942c1e87ff762b",
+     "values": [
+      "TCAN1046"
+     ]
+    },
+    {
+     "name": "AZ1117C-3.3.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/AZ1117C.pdf",
+     "sha256": "8333717aa7b5f90f696796c152f79322bba53f188b6eda6d87c73121f7b1e558",
+     "values": [
+      "AZ1117C-3.3",
+      "AZ1117C-5.0"
+     ]
+    },
+    {
+     "name": "ADS124S08IRHBR.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/ads124s06.pdf",
+     "sha256": "663d92a4a90afa2655b41b9504461ff751943f2660f03f9e7abb168a780cdf32",
+     "values": [
+      "ADS124S08IRHBR"
+     ]
+    }
+   ],
+   "schematic_only": true
+  },
+  {
+   "id": "i13",
+   "kind": "injected",
+   "split": "dev",
+   "cluster": "stlinux",
+   "source": {
+    "repo": "https://github.com/VladisM/stlinux",
+    "licence": "WTFPL",
+    "commit": "cf9901a874dbba97bd19ff46a27a244a2ed9a37e",
+    "schematic": "board/KiCad/stlinux.kicad_sch"
+   },
+   "fixed": null,
+   "evidence": [],
+   "note": "",
+   "found_by": "",
+   "selection": "",
+   "reviewed": "",
+   "tuned": false,
+   "truths": [
+    {
+     "id": "unconnected_pin",
+     "kinds": [
+      "floating_pin",
+      "missing_connection"
+     ],
+     "refs": [
+      "U301"
+     ],
+     "pins": [
+      "U301.8"
+     ],
+     "nets": [],
+     "description": "U301.8 (VCC) is marked as not connected.",
+     "evidence": "injected",
+     "proof": {
+      "moved": [],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    }
+   ],
+   "known": [
+    {
+     "kinds": [
+      "floating_pin",
+      "missing_pull",
+      "wrong_connection",
+      "missing_part",
+      "wrong_supply"
+     ],
+     "refs": [
+      "U201"
+     ],
+     "pins": [
+      "U201.143",
+      "U201.25"
+     ],
+     "nets": [],
+     "description": "PDR_ON is at ground without an external reset supervisor (datasheet page 24). Found while reviewing the clean design."
+    },
+    {
+     "kinds": [
+      "wrong_supply",
+      "missing_connection",
+      "wrong_connection"
+     ],
+     "refs": [
+      "U501"
+     ],
+     "pins": [
+      "U501.8",
+      "U501.10"
+     ],
+     "nets": [
+      "Net-(U501-3V3OUT)"
+     ],
+     "description": "FT230X runs from 3.3 V, but 3V3OUT is not driven with 3.3 V (datasheet page 7). Found while reviewing the clean design."
+    }
+   ],
+   "injection": {
+    "op": "unconnected_pin",
+    "seed": 4,
+    "args": [],
+    "note": ""
+   },
+   "datasheets": [
+    {
+     "name": "STM32F446ZCTx.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/stm32f446mc.pdf",
+     "sha256": "5cea36b6dc2b623dbe7710b7b75bcb628043aa3bca0f981b7d493c46cc4e6327",
+     "values": [
+      "STM32F446ZCTx"
+     ]
+    },
+    {
+     "name": "24LC08.pdf",
+     "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/21710K.pdf",
+     "sha256": "c46545d6231845c1522bdac683a0cca8b360e2d3f0387dd80e33461b303e2d3f",
+     "values": [
+      "24LC08"
+     ]
+    },
+    {
+     "name": "IS42S16160J.pdf",
+     "url": "https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/imxrt/7518/1/42-45S83200J-16160J.pdf",
+     "sha256": "e4b41e6ec10c3dc82c13eff97122abc146e2d6436edc8e745079fdb02381a4ee",
+     "values": [
+      "IS42S16160J"
+     ]
+    },
+    {
+     "name": "LD1117S33TR_SOT223.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/ld1117.pdf",
+     "sha256": "4fd8415a20d932fdc1de5be99e1aa5d2af1546f05c0a785a047ff93420364348",
+     "values": [
+      "LD1117S33TR_SOT223"
+     ]
+    }
+   ],
+   "schematic_only": true
+  },
+  {
+   "id": "i14",
+   "kind": "injected",
+   "split": "dev",
+   "cluster": "hybrid25",
+   "source": {
+    "repo": "https://github.com/UC-Aerospace/Hybrid25_ECU",
+    "licence": "none stated",
+    "commit": "3e6577cd2c0e24364504d4f1d47bb62bf55d6c9b",
+    "schematic": "Boards/ADC_Board/ADC_Board.kicad_sch"
+   },
+   "fixed": null,
+   "evidence": [],
+   "note": "",
+   "found_by": "",
+   "selection": "",
+   "reviewed": "",
+   "tuned": false,
+   "truths": [
+    {
+     "id": "unconnected_pin",
+     "kinds": [
+      "floating_pin",
+      "missing_connection"
+     ],
+     "refs": [
+      "U5"
+     ],
+     "pins": [
+      "U5.26"
+     ],
+     "nets": [],
+     "description": "U5.26 (AVDD) is marked as not connected.",
+     "evidence": "injected",
+     "proof": {
+      "moved": [],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    }
+   ],
+   "known": [
+    {
+     "kinds": [
+      "swapped_signals",
+      "wrong_connection",
+      "contention"
+     ],
+     "refs": [
+      "U2"
+     ],
+     "pins": [
+      "U2.1",
+      "U2.4",
+      "U1.62",
+      "U1.63"
+     ],
+     "nets": [
+      "/CAN1_RX",
+      "/CAN1_TX"
+     ],
+     "description": "CAN TX and RX are swapped on this revision too."
+    },
+    {
+     "kinds": [
+      "floating_pin",
+      "missing_pull"
+     ],
+     "refs": [
+      "U2"
+     ],
+     "pins": [
+      "U2.14",
+      "U2.8"
+     ],
+     "nets": [],
+     "description": "Author reports the CAN standby line is not pulled low."
+    }
+   ],
+   "injection": {
+    "op": "unconnected_pin",
+    "seed": 3,
+    "args": [],
+    "note": ""
+   },
+   "datasheets": [
+    {
+     "name": "DMP6023LFG.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/DMP6023LFG.pdf",
+     "sha256": "05ec84cb50a7eb5be23a63f6e139f6761a8243384dcfa2391540bde4461b8174",
+     "values": [
+      "DMP6023LFG"
+     ]
+    },
+    {
+     "name": "STM32G0B1RCTx.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/stm32g0b1rc.pdf",
+     "sha256": "8433e47bc5da5cac459a1d3d5a6add183655061f5655d3c653248de65ca535c9",
+     "values": [
+      "STM32G0B1RCTx"
+     ]
+    },
+    {
+     "name": "TCAN1046.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/tcan1046av-q1.pdf",
+     "sha256": "b8b332eaf7844dd7087225d23e2533334025f322235d986958942c1e87ff762b",
+     "values": [
+      "TCAN1046"
+     ]
+    },
+    {
+     "name": "AZ1117C-3.3.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/AZ1117C.pdf",
+     "sha256": "8333717aa7b5f90f696796c152f79322bba53f188b6eda6d87c73121f7b1e558",
+     "values": [
+      "AZ1117C-3.3",
+      "AZ1117C-5.0"
+     ]
+    },
+    {
+     "name": "ADS124S08IRHBR.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/ads124s06.pdf",
+     "sha256": "663d92a4a90afa2655b41b9504461ff751943f2660f03f9e7abb168a780cdf32",
+     "values": [
+      "ADS124S08IRHBR"
+     ]
+    }
+   ],
+   "schematic_only": true
+  },
+  {
+   "id": "i20",
+   "kind": "injected",
+   "split": "dev",
+   "cluster": "hybrid25",
+   "source": {
+    "repo": "https://github.com/UC-Aerospace/Hybrid25_ECU",
+    "licence": "none stated",
+    "commit": "3e6577cd2c0e24364504d4f1d47bb62bf55d6c9b",
+    "schematic": "Boards/ADC_Board/ADC_Board.kicad_sch"
+   },
+   "fixed": null,
+   "evidence": [],
+   "note": "",
+   "found_by": "",
+   "selection": "",
+   "reviewed": "",
+   "tuned": true,
+   "truths": [
+    {
+     "id": "exchange_labels",
+     "kinds": [
+      "wrong_connection",
+      "missing_connection",
+      "swapped_signals"
+     ],
+     "refs": [
+      "U1"
+     ],
+     "pins": [
+      "U1.19",
+      "U1.51"
+     ],
+     "nets": [
+      "/MIPA_B A2",
+      "/E1"
+     ],
+     "description": "E1 is tied to the circuit of MIPA_B A2 at U1.19, and U1.51 is left without a connection.",
+     "evidence": "injected",
+     "proof": {
+      "moved": [],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    }
+   ],
+   "known": [
+    {
+     "kinds": [
+      "swapped_signals",
+      "wrong_connection",
+      "contention"
+     ],
+     "refs": [
+      "U2"
+     ],
+     "pins": [
+      "U2.1",
+      "U2.4",
+      "U1.62",
+      "U1.63"
+     ],
+     "nets": [
+      "/CAN1_RX",
+      "/CAN1_TX"
+     ],
+     "description": "CAN TX and RX are swapped on this revision too."
+    },
+    {
+     "kinds": [
+      "floating_pin",
+      "missing_pull"
+     ],
+     "refs": [
+      "U2"
+     ],
+     "pins": [
+      "U2.14",
+      "U2.8"
+     ],
+     "nets": [],
+     "description": "Author reports the CAN standby line is not pulled low."
+    },
+    {
+     "kinds": [
+      "wrong_part",
+      "wrong_footprint"
+     ],
+     "refs": [
+      "J5"
+     ],
+     "pins": [],
+     "nets": [],
+     "description": "J5 has the part number of a 6-pin connector on a 5-pin footprint. Found while judging the dev runs of 2026-12-29."
+    }
+   ],
+   "injection": {
+    "op": "exchange_labels",
+    "seed": 1,
+    "args": [
+     "U1",
+     "19",
+     "51"
+    ],
+    "note": "The sensor divider is wired straight to PA2 and stays there, so its signal is still on an ADC input (STM32G0B1 datasheet p. 48). The extras connector J3 pin 2 is now joined to it and no longer reaches PD1."
+   },
+   "datasheets": [
+    {
+     "name": "DMP6023LFG.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/DMP6023LFG.pdf",
+     "sha256": "05ec84cb50a7eb5be23a63f6e139f6761a8243384dcfa2391540bde4461b8174",
+     "values": [
+      "DMP6023LFG"
+     ]
+    },
+    {
+     "name": "STM32G0B1RCTx.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/stm32g0b1rc.pdf",
+     "sha256": "8433e47bc5da5cac459a1d3d5a6add183655061f5655d3c653248de65ca535c9",
+     "values": [
+      "STM32G0B1RCTx"
+     ]
+    },
+    {
+     "name": "TCAN1046.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/tcan1046av-q1.pdf",
+     "sha256": "b8b332eaf7844dd7087225d23e2533334025f322235d986958942c1e87ff762b",
+     "values": [
+      "TCAN1046"
+     ]
+    },
+    {
+     "name": "AZ1117C-3.3.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/AZ1117C.pdf",
+     "sha256": "8333717aa7b5f90f696796c152f79322bba53f188b6eda6d87c73121f7b1e558",
+     "values": [
+      "AZ1117C-3.3",
+      "AZ1117C-5.0"
+     ]
+    },
+    {
+     "name": "ADS124S08IRHBR.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/ads124s06.pdf",
+     "sha256": "663d92a4a90afa2655b41b9504461ff751943f2660f03f9e7abb168a780cdf32",
+     "values": [
+      "ADS124S08IRHBR"
+     ]
+    }
+   ],
+   "schematic_only": true
+  },
+  {
+   "id": "i21",
+   "kind": "injected",
+   "split": "dev",
+   "cluster": "stlinux",
+   "source": {
+    "repo": "https://github.com/VladisM/stlinux",
+    "licence": "WTFPL",
+    "commit": "cf9901a874dbba97bd19ff46a27a244a2ed9a37e",
+    "schematic": "board/KiCad/stlinux.kicad_sch"
+   },
+   "fixed": null,
+   "evidence": [],
+   "note": "",
+   "found_by": "",
+   "selection": "",
+   "reviewed": "",
+   "tuned": true,
+   "truths": [
+    {
+     "id": "exchange_pins",
+     "kinds": [
+      "pin_capability",
+      "swapped_signals",
+      "wrong_connection"
+     ],
+     "refs": [
+      "U201"
+     ],
+     "pins": [
+      "U201.36",
+      "U201.35"
+     ],
+     "nets": [
+      "/MCU/UART2.TX",
+      "/Low level IO/USER_LED1"
+     ],
+     "description": "UART2.TX and USER_LED1 are exchanged at U201, on pins that lack the function.",
+     "evidence": "injected",
+     "proof": {
+      "moved": [],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    }
+   ],
+   "known": [
+    {
+     "kinds": [
+      "floating_pin",
+      "missing_pull",
+      "wrong_connection",
+      "missing_part",
+      "wrong_supply"
+     ],
+     "refs": [
+      "U201"
+     ],
+     "pins": [
+      "U201.143",
+      "U201.25"
+     ],
+     "nets": [],
+     "description": "PDR_ON is at ground without an external reset supervisor (datasheet page 24). Found while reviewing the clean design."
+    },
+    {
+     "kinds": [
+      "missing_connection",
+      "floating_pin",
+      "wrong_connection"
+     ],
+     "refs": [
+      "U201",
+      "R405"
+     ],
+     "pins": [
+      "U201.36",
+      "R405.2"
+     ],
+     "nets": [
+      "/MCU/USER_LED1",
+      "/Low level IO/USER_LED1"
+     ],
+     "description": "The seeded edit also cuts USER_LED1 between the sheets. Found while judging the dev runs of 2026-12-29."
+    },
+    {
+     "kinds": [
+      "wrong_supply",
+      "missing_connection",
+      "wrong_connection"
+     ],
+     "refs": [
+      "U501"
+     ],
+     "pins": [
+      "U501.8",
+      "U501.10"
+     ],
+     "nets": [
+      "Net-(U501-3V3OUT)"
+     ],
+     "description": "FT230X runs from 3.3 V, but 3V3OUT is not driven with 3.3 V (datasheet page 7). Found while reviewing the clean design."
+    }
+   ],
+   "injection": {
+    "op": "exchange_pins",
+    "seed": 1,
+    "args": [
+     "U201",
+     "36",
+     "35"
+    ],
+    "note": "STM32F446 datasheet p. 58: PA2 carries USART2_TX; PA1 has USART2_RTS and UART4_RX only."
+   },
+   "datasheets": [
+    {
+     "name": "STM32F446ZCTx.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/stm32f446mc.pdf",
+     "sha256": "5cea36b6dc2b623dbe7710b7b75bcb628043aa3bca0f981b7d493c46cc4e6327",
+     "values": [
+      "STM32F446ZCTx"
+     ]
+    },
+    {
+     "name": "24LC08.pdf",
+     "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/21710K.pdf",
+     "sha256": "c46545d6231845c1522bdac683a0cca8b360e2d3f0387dd80e33461b303e2d3f",
+     "values": [
+      "24LC08"
+     ]
+    },
+    {
+     "name": "IS42S16160J.pdf",
+     "url": "https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/imxrt/7518/1/42-45S83200J-16160J.pdf",
+     "sha256": "e4b41e6ec10c3dc82c13eff97122abc146e2d6436edc8e745079fdb02381a4ee",
+     "values": [
+      "IS42S16160J"
+     ]
+    },
+    {
+     "name": "LD1117S33TR_SOT223.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/ld1117.pdf",
+     "sha256": "4fd8415a20d932fdc1de5be99e1aa5d2af1546f05c0a785a047ff93420364348",
+     "values": [
+      "LD1117S33TR_SOT223"
+     ]
+    }
+   ],
+   "schematic_only": true
+  },
+  {
+   "id": "i22",
+   "kind": "injected",
+   "split": "dev",
+   "cluster": "stlinux",
+   "source": {
+    "repo": "https://github.com/VladisM/stlinux",
+    "licence": "WTFPL",
+    "commit": "cf9901a874dbba97bd19ff46a27a244a2ed9a37e",
+    "schematic": "board/KiCad/stlinux.kicad_sch"
+   },
+   "fixed": null,
+   "evidence": [],
+   "note": "",
+   "found_by": "",
+   "selection": "",
+   "reviewed": "",
+   "tuned": true,
+   "truths": [
+    {
+     "id": "other_variant",
+     "kinds": [
+      "wrong_part",
+      "wrong_supply",
+      "wrong_connection",
+      "wrong_value",
+      "missing_part"
+     ],
+     "refs": [
+      "U601"
+     ],
+     "pins": [
+      "U601.1"
+     ],
+     "nets": [
+      "GND"
+     ],
+     "description": "U601 is a LD1117STR_SOT223 wired like a LD1117S33TR_SOT223; pin 1 is wrong for this variant.",
+     "evidence": "injected",
+     "proof": {
+      "moved": [],
+      "added": [],
+      "changed": [],
+      "unconnected": [],
+      "joined": []
+     }
+    }
+   ],
+   "known": [
+    {
+     "kinds": [
+      "floating_pin",
+      "missing_pull",
+      "wrong_connection",
+      "missing_part",
+      "wrong_supply"
+     ],
+     "refs": [
+      "U201"
+     ],
+     "pins": [
+      "U201.143",
+      "U201.25"
+     ],
+     "nets": [],
+     "description": "PDR_ON is at ground without an external reset supervisor (datasheet page 24). Found while reviewing the clean design."
+    },
+    {
+     "kinds": [
+      "wrong_supply",
+      "missing_connection",
+      "wrong_connection"
+     ],
+     "refs": [
+      "U501"
+     ],
+     "pins": [
+      "U501.8",
+      "U501.10"
+     ],
+     "nets": [
+      "Net-(U501-3V3OUT)"
+     ],
+     "description": "FT230X runs from 3.3 V, but 3V3OUT is not driven with 3.3 V (datasheet page 7). Found while reviewing the clean design."
+    }
+   ],
+   "injection": {
+    "op": "other_variant",
+    "seed": 1,
+    "args": [
+     "U601",
+     "1",
+     "LD1117STR_SOT223"
+    ],
+    "note": "LD1117 datasheet p. 44 lists LD1117STR as ADJ from 1.25 to 15 V; p. 24 shows the adjust pin on a divider."
+   },
+   "datasheets": [
+    {
+     "name": "STM32F446ZCTx.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/stm32f446mc.pdf",
+     "sha256": "5cea36b6dc2b623dbe7710b7b75bcb628043aa3bca0f981b7d493c46cc4e6327",
+     "values": [
+      "STM32F446ZCTx"
+     ]
+    },
+    {
+     "name": "24LC08.pdf",
+     "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/21710K.pdf",
+     "sha256": "c46545d6231845c1522bdac683a0cca8b360e2d3f0387dd80e33461b303e2d3f",
+     "values": [
+      "24LC08"
+     ]
+    },
+    {
+     "name": "IS42S16160J.pdf",
+     "url": "https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/imxrt/7518/1/42-45S83200J-16160J.pdf",
+     "sha256": "e4b41e6ec10c3dc82c13eff97122abc146e2d6436edc8e745079fdb02381a4ee",
+     "values": [
+      "IS42S16160J"
+     ]
+    },
+    {
+     "name": "LD1117STR_SOT223.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/ld1117.pdf",
+     "sha256": "4fd8415a20d932fdc1de5be99e1aa5d2af1546f05c0a785a047ff93420364348",
+     "values": [
+      "LD1117STR_SOT223"
+     ]
+    }
+   ],
+   "schematic_only": true
+  },
+  {
+   "id": "c01",
+   "kind": "clean",
+   "split": "dev",
+   "cluster": "stlinux",
+   "source": {
+    "repo": "https://github.com/VladisM/stlinux",
+    "licence": "WTFPL",
+    "commit": "cf9901a874dbba97bd19ff46a27a244a2ed9a37e",
+    "schematic": "board/KiCad/stlinux.kicad_sch"
+   },
+   "fixed": null,
+   "evidence": [],
+   "note": "Later or released revision, believed good.",
+   "found_by": "",
+   "selection": "",
+   "reviewed": "2026-12-29: every active part has a cited entry; passives were not checked",
+   "tuned": false,
+   "truths": [],
+   "known": [
+    {
+     "kinds": [
+      "floating_pin",
+      "missing_pull",
+      "wrong_connection",
+      "missing_part",
+      "wrong_supply"
+     ],
+     "refs": [
+      "U201"
+     ],
+     "pins": [
+      "U201.143",
+      "U201.25"
+     ],
+     "nets": [],
+     "description": "PDR_ON is at ground without an external reset supervisor (datasheet page 24). Found while reviewing the clean design."
+    },
+    {
+     "kinds": [
+      "wrong_supply",
+      "missing_connection",
+      "wrong_connection"
+     ],
+     "refs": [
+      "U501"
+     ],
+     "pins": [
+      "U501.8",
+      "U501.10"
+     ],
+     "nets": [
+      "Net-(U501-3V3OUT)"
+     ],
+     "description": "FT230X runs from 3.3 V, but 3V3OUT is not driven with 3.3 V (datasheet page 7). Found while reviewing the clean design."
+    }
+   ],
+   "injection": null,
+   "datasheets": [
+    {
+     "name": "STM32F446ZCTx.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/stm32f446mc.pdf",
+     "sha256": "5cea36b6dc2b623dbe7710b7b75bcb628043aa3bca0f981b7d493c46cc4e6327",
+     "values": [
+      "STM32F446ZCTx"
+     ]
+    },
+    {
+     "name": "24LC08.pdf",
+     "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/21710K.pdf",
+     "sha256": "c46545d6231845c1522bdac683a0cca8b360e2d3f0387dd80e33461b303e2d3f",
+     "values": [
+      "24LC08"
+     ]
+    },
+    {
+     "name": "IS42S16160J.pdf",
+     "url": "https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/imxrt/7518/1/42-45S83200J-16160J.pdf",
+     "sha256": "e4b41e6ec10c3dc82c13eff97122abc146e2d6436edc8e745079fdb02381a4ee",
+     "values": [
+      "IS42S16160J"
+     ]
+    },
+    {
+     "name": "LD1117S33TR_SOT223.pdf",
+     "url": "https://www.st.com/resource/en/datasheet/ld1117.pdf",
+     "sha256": "4fd8415a20d932fdc1de5be99e1aa5d2af1546f05c0a785a047ff93420364348",
+     "values": [
+      "LD1117S33TR_SOT223"
+     ]
+    },
+    {
+     "name": "FT230XQ.pdf",
+     "url": "https://datasheet.lcsc.com/datasheet/pdf/1747ac51cbea43ac9c607321d599e203.pdf",
+     "sha256": "13bfd0d9625c99bd7879afd998599f3a45212a03846d41db3905427b57d8b72b",
+     "values": [
+      "FT230XQ"
+     ]
+    },
+    {
+     "name": "IS25LP064A-JBLE.pdf",
+     "url": "https://datasheet.lcsc.com/datasheet/pdf/97654d42c7d9fec286d704fdf709ab76.pdf",
+     "sha256": "7e9b9a9c872b6b72cdc36a87901a869155ca2f2c10df03d4ea9f6b541a502d24",
+     "values": [
+      "IS25LP064A-JBLE"
+     ]
+    }
+   ],
+   "schematic_only": false
+  },
+  {
+   "id": "c02",
+   "kind": "clean",
+   "split": "dev",
+   "cluster": "piezo",
+   "source": {
+    "repo": "https://github.com/arxwtf/2023_PiezoPreamp2",
+    "licence": "MIT",
+    "commit": "4cf047c486aab8cdf20bc76833ee7c8040e6ceba",
+    "schematic": "2023_PiezoPreamp.kicad_sch"
+   },
+   "fixed": null,
+   "evidence": [],
+   "note": "Later or released revision, believed good.",
+   "found_by": "",
+   "selection": "",
+   "reviewed": "2026-12-29: every active part has a cited entry; passives were not checked",
+   "tuned": false,
+   "truths": [],
+   "known": [],
+   "injection": null,
+   "datasheets": [
+    {
+     "name": "6.3mm_stereo.pdf",
+     "url": "https://www.sameskydevices.com/product/resource/sj-63053b.pdf",
+     "sha256": "25cd762eede5dcdd1cd3812e52cba0ce518b3ca79034680ca614ddc1d64b1c1a",
+     "values": [
+      "6.3mm stereo"
+     ]
+    },
+    {
+     "name": "OPA145.pdf",
+     "url": "https://www.ti.com/lit/ds/symlink/opa145.pdf",
+     "sha256": "a78a6ed6e2b0d41014fac363d096cdd112ab9df32cfba98ac919575303815990",
+     "values": [
+      "OPA145"
+     ]
+    },
+    {
+     "name": "ZXMP3A17E6TA.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/ZXMP3A17E6.pdf",
+     "sha256": "16c32df7ec5cb1a8f7cf4e4c3ad9a157f20edf99d6e0b164cd18a27a1cf82133",
+     "values": [
+      "ZXMP3A17E6TA"
+     ]
+    },
+    {
+     "name": "MMDT2222A-7-F.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/ds30125.pdf",
+     "sha256": "f1eee8a736e63856b3985fef36c5cd6e3b65e87c5c2d6aa91a694961932a0014",
+     "values": [
+      "MMDT2222A-7-F"
+     ]
+    }
+   ],
+   "schematic_only": false
+  },
+  {
+   "id": "c06",
+   "kind": "clean",
+   "split": "dev",
+   "cluster": "cynthion",
+   "source": {
+    "repo": "https://github.com/greatscottgadgets/cynthion-hardware",
+    "licence": "CERN-OHL-P-2.0",
+    "commit": "687f1cdfd735e0f766d26a4e43fadb30ba37735f",
+    "schematic": "cynthion.kicad_sch"
+   },
+   "fixed": null,
+   "evidence": [],
+   "note": "Later or released revision, believed good. Moved from held-out to dev on 2026-12-29: this project was used to develop the KiCad reader.",
+   "found_by": "",
+   "selection": "",
+   "reviewed": "",
+   "tuned": false,
+   "truths": [],
+   "known": [],
+   "injection": null,
+   "datasheets": [
+    {
+     "name": "PI3USB102G.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/PI3USB102G.pdf",
+     "sha256": "16b9e8ba8ff9e22c4520e1ca89d1be82c9576c2347b3fdecec854fcbb18b9a88",
+     "values": [
+      "PI3USB102G"
+     ]
+    },
+    {
+     "name": "USB3343-CP.pdf",
+     "url": "http://ww1.microchip.com/downloads/en/DeviceDoc/334x.pdf",
+     "sha256": "a700237b5fdfb1fbc17969042207328e4105eff29bb52385d1a658d9bc02377c",
+     "values": [
+      "USB3343-CP"
+     ]
+    },
+    {
+     "name": "FUSB302B.pdf",
+     "url": "http://www.onsemi.com/pub/Collateral/FUSB302B-D.PDF",
+     "sha256": "b7f571a0fe2343d884e66adf31f17cd52ba888e2415afd1d5cab58d46bb26494",
+     "values": [
+      "FUSB302B"
+     ]
+    },
+    {
+     "name": "DPO2036.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/DPO2036.pdf",
+     "sha256": "a7fd763754f1b261e69d2ddfa3d95036d347a35c9cf1613cc9b4c6c2018dba28",
+     "values": [
+      "DPO2036"
+     ]
+    },
+    {
+     "name": "W25Q32JVSS.pdf",
+     "url": "http://www.winbond.com/resource-files/w25q32jv%20revg%2003272018%20plus.pdf",
+     "sha256": "b2585095ac503e7cee7916ab3f025a51699b49e2cad7f6782e92b828c1cc09d8",
+     "values": [
+      "W25Q32JVSS"
+     ]
+    },
+    {
+     "name": "HyperRAM.pdf",
+     "url": "https://www.winbond.com/resource-files/W956x8MBYA_64Mb_HyperBus_pSRAM_TFBGA24_datasheet_A01-002_20191113.pdf",
+     "sha256": "795c6e412890ef3e740150b248e400df5f687c7024a29b9efe1a740983f3a89b",
+     "values": [
+      "HyperRAM"
+     ]
+    },
+    {
+     "name": "ATSAMD11.pdf",
+     "url": "http://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-42363-SAM-D11_Datasheet.pdf",
+     "sha256": "14de77838f9be189d8ecb742aba0682d2491119de6fb010f62df1bdfd4895471",
+     "values": [
+      "ATSAMD11"
+     ]
+    },
+    {
+     "name": "3V3REG.pdf",
+     "url": "https://www.diodes.com/assets/Datasheets/AP7361EA.pdf",
+     "sha256": "ea85a960f9eca9911d9cddb18075a51bb12343553c82fc60cfb3163f04fc4203",
+     "values": [
+      "3V3REG"
+     ]
+    },
+    {
+     "name": "1V15REG.pdf",
+     "url": "https://toshiba.semicon-storage.com/info/docget.jsp?did=13794&prodName=TCR2EF115",
+     "sha256": "2fd322245853290ccc9e9d08b07e349a487e182ffdb0b7c209a6a1229525e7c1",
+     "values": [
+      "1V15REG"
+     ]
+    },
+    {
+     "name": "2V5REG.pdf",
+     "url": "http://ww1.microchip.com/downloads/en/DeviceDoc/MIC550X.pdf",
+     "sha256": "ecd89dfc7e29efd0b3ea08d15ec97cf920277edfce9165f838fce911785f0e9a",
+     "values": [
+      "1V8REG",
+      "2V5REG"
+     ]
+    },
+    {
+     "name": "PMOS.pdf",
+     "url": "https://www.vishay.com/docs/77080/sia483adj.pdf",
+     "sha256": "ff9415a8e156e97ea1fa84ef0fb38cb719293c253d107210dd6a573a218731a1",
+     "values": [
+      "PMOS"
+     ]
+    }
+   ],
+   "schematic_only": false
+  }
+ ]
+}

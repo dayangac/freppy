@@ -1,0 +1,770 @@
+{
+ "searched": "2026-12-29",
+ "hits": 944,
+ "touch_a_schematic": 254,
+ "automatic_filter": {
+  "no netlist change": 31,
+  "KiCad 9 cannot read it": 49,
+  "not readable": 90,
+  "no project": 17,
+  "read by hand": 31,
+  "large change": 31,
+  "error": 3,
+  "over 400 parts": 2
+ },
+ "read_by_hand": [
+  {
+   "repo": "jcfurey/cambridge_reverb",
+   "commit": "c52716184538fc484778606f8cd988fc744df044",
+   "queries": [
+    "kicad errata",
+    "schematic errata"
+   ],
+   "decision": "rejected",
+   "reason": "component value preference that reverses an earlier opinion"
+  },
+  {
+   "repo": "justinlindh/digits",
+   "commit": "aa57552a986eae6a2b5598fc17c3d5d2b3b02858",
+   "queries": [
+    "kicad errata",
+    "kicad prototype issue",
+    "schematic errata"
+   ],
+   "decision": "rejected",
+   "reason": "new feature (added switch)"
+  },
+  {
+   "repo": "cookie99999/6502",
+   "commit": "d6b6e09e7794ebadd0ffc5314266b0c0b437a5a1",
+   "queries": [
+    "kicad bodge"
+   ],
+   "decision": "accepted as r19",
+   "reason": "message calls the old state wrong; confirmed in the netlist diff"
+  },
+  {
+   "repo": "sufst/pcb",
+   "commit": "34c524095c9d9b673a971fb15f6c6090636be24c",
+   "queries": [
+    "kicad bodge"
+   ],
+   "decision": "accepted as r20",
+   "reason": "message calls the old state wrong; confirmed in the netlist diff"
+  },
+  {
+   "repo": "sufst/pcb",
+   "commit": "42fd82ff76f258160f2ba2e67308517c7762b78e",
+   "queries": [
+    "kicad bodge"
+   ],
+   "decision": "rejected",
+   "reason": "same fault and project as an accepted case"
+  },
+  {
+   "repo": "mmessano/SaunaStatus",
+   "commit": "98579863207c09979e34fae07787209081c17d9f",
+   "queries": [
+    "kicad next revision"
+   ],
+   "decision": "rejected",
+   "reason": "replaces a part for another; not a mistake"
+  },
+  {
+   "repo": "Tim4769/Microver",
+   "commit": "6e53f645eddff112e2e9bbd93e5bf25addc4011f",
+   "queries": [
+    "kicad rev B",
+    "kicad bring-up"
+   ],
+   "decision": "rejected",
+   "reason": "new manufacturing package and features"
+  },
+  {
+   "repo": "Phil-CIA/Development-Station-Power-Supply",
+   "commit": "95939ae6d822599015d25a739d8ed5f7bd80b452",
+   "queries": [
+    "kicad rev B"
+   ],
+   "decision": "rejected",
+   "reason": "new features and controller change"
+  },
+  {
+   "repo": "homesensors/hardware",
+   "commit": "306f9d914abd599ef5553af63c03368825c9fa15",
+   "queries": [
+    "kicad rev B"
+   ],
+   "decision": "rejected",
+   "reason": "the capacitor named in the message is already in the old schematic; the other changes are features"
+  },
+  {
+   "case": "r18",
+   "decision": "accepted",
+   "queries": [
+    "kicad rev B"
+   ]
+  },
+  {
+   "repo": "custom-ds/ptSolar",
+   "commit": "0785a79a54ea2e086a40058ec68916eacd7d462e",
+   "queries": [
+    "kicad v1.1 board"
+   ],
+   "decision": "rejected",
+   "reason": "new features"
+  },
+  {
+   "repo": "timperi/c64-wedge-psu-pcb",
+   "commit": "da3fb75000415789e89397a76bb41c7bdd51c04f",
+   "queries": [
+    "kicad v2 board"
+   ],
+   "decision": "rejected",
+   "reason": "test points and value changes; no fault stated for them"
+  },
+  {
+   "repo": "ukmars/gemini",
+   "commit": "cc7b17ce9d8b80deb4d5dda1a82326cb040d5114",
+   "queries": [
+    "kicad v2 board",
+    "kicad prototype issue"
+   ],
+   "decision": "rejected",
+   "reason": "large rework; no single fault can be tied to the diff"
+  },
+  {
+   "repo": "c3lingo/c3lingo-interpreter-unit",
+   "commit": "5a5b2a2f0e67749a6fe929265e995b1ef8abcba2",
+   "queries": [
+    "kicad prototype issue"
+   ],
+   "decision": "rejected",
+   "reason": "changes of sound preference and features"
+  },
+  {
+   "repo": "thorpej/pg68k",
+   "commit": "dc01abd5da755144442700d6963244df88c850f3",
+   "queries": [
+    "schematic errata"
+   ],
+   "decision": "accepted as r21",
+   "reason": "message calls the old state wrong; confirmed in the netlist diff"
+  },
+  {
+   "repo": "dpiegdon/uart384",
+   "commit": "48db12b96003e4d14fbb627e3875b2505fb1abcc",
+   "queries": [
+    "schematic errata"
+   ],
+   "decision": "accepted as r22",
+   "reason": "message calls the old state wrong; confirmed in the netlist diff"
+  },
+  {
+   "repo": "justinlindh/digits",
+   "commit": "60873bf15fec21e7babe7cc0e12d9c92dbeb31ee",
+   "queries": [
+    "schematic errata"
+   ],
+   "decision": "rejected",
+   "reason": "polarity depends on a donor cable that the design does not describe"
+  },
+  {
+   "repo": "GLGPrograms/tinyDiskII",
+   "commit": "dbb9c4cb95eacddd4040bc0a1893aa438df25937",
+   "queries": [
+    "schematic errata"
+   ],
+   "decision": "rejected",
+   "reason": "spare pin reallocated; the fault cannot be found from the design"
+  },
+  {
+   "repo": "carmamo/Avionics-FYCUS",
+   "commit": "9aacf635877117cfefc050fbc65d8ff1aa76a8f3",
+   "queries": [
+    "schematic errata"
+   ],
+   "decision": "rejected",
+   "reason": "unfinished sheet"
+  },
+  {
+   "repo": "flisboac/mixpower-path-mini-bq25672-lv-board",
+   "commit": "ec3e37cf53191d1098a8ad02f82361da0a43e09c",
+   "queries": [
+    "schematic mistake",
+    "schematic mistake"
+   ],
+   "decision": "rejected",
+   "reason": "part changed for another; no fault stated"
+  },
+  {
+   "repo": "jpmhouston/A2-Audio-Helper",
+   "commit": "ff2e62e22d8aafc88ff5f9fbd3a1ad77d3e37c2e",
+   "queries": [
+    "schematic mistake"
+   ],
+   "decision": "rejected",
+   "reason": "unfinished sheet, no footprints"
+  },
+  {
+   "repo": "MechatronikMonkey/NixiePowerMeter",
+   "commit": "64c1840e73d461bf074394ad81250e5deb2d8099",
+   "queries": [
+    "schematic mistake"
+   ],
+   "decision": "accepted as r23",
+   "reason": "message calls the old state wrong; confirmed in the netlist diff"
+  },
+  {
+   "repo": "choicebuilds/SumoBot-v2",
+   "commit": "f92d452e67bb43340316e6aba85b908451ce8839",
+   "queries": [
+    "schematic mistake"
+   ],
+   "decision": "rejected",
+   "reason": "unfinished sheet, routing not started"
+  },
+  {
+   "repo": "KaiPereira/Helios",
+   "commit": "f13b2925479d243a38610e0ebe92e3dcb64647cc",
+   "queries": [
+    "schematic mistake"
+   ],
+   "decision": "rejected",
+   "reason": "unfinished sheet, connector without footprint"
+  },
+  {
+   "repo": "thorpej/pg68k",
+   "commit": "5ab296befb47f24208bb3c62c0c74657d65e69bf",
+   "queries": [
+    "schematic mistake"
+   ],
+   "decision": "rejected",
+   "reason": "unfinished sheet, before the first board"
+  },
+  {
+   "case": "r24",
+   "decision": "accepted",
+   "queries": [
+    "schematic mistake"
+   ]
+  },
+  {
+   "repo": "larswd/OpenRadioBuoy",
+   "commit": "ea79e46009c1cc485116d486c1f94a6c0f03c7b8",
+   "queries": [
+    "schematic bug"
+   ],
+   "decision": "rejected",
+   "reason": "module board with no pin data; the value cannot be checked from a datasheet"
+  },
+  {
+   "repo": "scefrom/SF68",
+   "commit": "8e5766e18f8f83586a544bd8a153bc000f382496",
+   "queries": [
+    "schematic error"
+   ],
+   "decision": "rejected",
+   "reason": "schematic only; author says schematic and board no longer match"
+  },
+  {
+   "repo": "uzzambutt/ESP32_Offline_GPS_MAPS",
+   "commit": "d6fad7d15adb4ef7449f57dd761bfa82aa27c687",
+   "queries": [
+    "schematic error"
+   ],
+   "decision": "rejected",
+   "reason": "unfinished sheet, checked with ERC while drawing"
+  },
+  {
+   "repo": "ewanuno/tr707_negative_vibes",
+   "commit": "ca1bd8faee5d72f040503b966047bca3f16465fa",
+   "queries": [
+    "pcb respin"
+   ],
+   "decision": "rejected",
+   "reason": "rework with new features"
+  },
+  {
+   "repo": "chenweidu666/EMBEDDED-Sedentary-Detector-ESP32",
+   "commit": "3f602b7e09800b1db95b9b1c88e81231789b500a",
+   "queries": [
+    "fix schematic"
+   ],
+   "decision": "rejected",
+   "reason": "two-part placeholder sheet"
+  }
+ ],
+ "reserved": [],
+ "third_round": {
+  "searched": "2026-12-29",
+  "hits": 1871,
+  "touch_a_schematic": 472,
+  "new_commits": 202,
+  "automatic_filter": {
+   "no netlist change": 18,
+   "only adds schematics": 37,
+   "over 400 parts": 10,
+   "read by hand": 57,
+   "not readable": 16,
+   "no project": 16,
+   "large change": 46,
+   "KiCad 9 cannot read it": 2
+  },
+  "read_by_hand": [
+   {
+    "case": "r25",
+    "decision": "accepted"
+   },
+   {
+    "repo": "zeulewan/singingcard",
+    "commit": "4650ff8e4711d4a778e2b422b2eba3520a366bcb",
+    "queries": [
+     "schematic error"
+    ],
+    "decision": "rejected",
+    "reason": "generated files and new footprint names; no fault stated for the circuit"
+   },
+   {
+    "case": "r26",
+    "decision": "accepted"
+   },
+   {
+    "repo": "shufps/peak-ignitor-hw",
+    "commit": "06a244cbb494cb2bb804d8a933fbfc18afea5cee",
+    "queries": [
+     "schematic bug"
+    ],
+    "decision": "rejected",
+    "reason": "value changes; the message does not say which was a fault"
+   },
+   {
+    "repo": "psas/lv3.1-recovery",
+    "commit": "eba273668149d0c0889f9bcf27612e34e3e23882",
+    "queries": [
+     "schematic error"
+    ],
+    "decision": "rejected",
+    "reason": "bill of materials and symbols brought up to date; no single fault"
+   },
+   {
+    "repo": "calvin-mcd/alpha-curISO",
+    "commit": "524919bab67c65dd1b084ba6c6651cb18bfef42d",
+    "queries": [
+     "schematic mistake"
+    ],
+    "decision": "rejected",
+    "reason": "adds parts for more layouts"
+   },
+   {
+    "repo": "chrisb2/esphome-daikin-ac",
+    "commit": "388c77c2cfd9dcca7b5c800fd9b3029ecafdef2f",
+    "queries": [
+     "schematic error"
+    ],
+    "decision": "rejected",
+    "reason": "unfinished sheet, parts without footprint and an empty board"
+   },
+   {
+    "repo": "Student-Satellite-IITB/Electrical-Power-System",
+    "commit": "1f01550e553d8472f615f00ed0d94881487e8f18",
+    "queries": [
+     "schematic mistake"
+    ],
+    "decision": "rejected",
+    "reason": "unfinished sheet, routing not started"
+   },
+   {
+    "case": "r27",
+    "decision": "accepted"
+   },
+   {
+    "repo": "exilancr/spizdometr",
+    "commit": "a438f702ac25b819dadd5cfc16642ba7f45b0d4a",
+    "queries": [
+     "schematic error"
+    ],
+    "decision": "rejected",
+    "reason": "unfinished sheet, bus still being drawn"
+   },
+   {
+    "repo": "M0LTE/pi-transceiver",
+    "commit": "ff70a48506a701fb25ba741eab03740ab236aa0f",
+    "queries": [
+     "kicad v2 board"
+    ],
+    "decision": "rejected",
+    "reason": "saves files; no fault stated"
+   },
+   {
+    "repo": "RenewableEnergyNexus/TWIST-board",
+    "commit": "3457efdb2c6615a92df8c97a8bddc4c27cc67565",
+    "queries": [
+     "schematic mistake"
+    ],
+    "decision": "rejected",
+    "reason": "layout work; test points removed"
+   },
+   {
+    "repo": "vasilNnikolov/vario",
+    "commit": "ccdca17a9606c15c1b7becacb216446c1dd74e36",
+    "queries": [
+     "schematic mistake"
+    ],
+    "decision": "rejected",
+    "reason": "unfinished sheet, routing not started"
+   },
+   {
+    "repo": "sparkletron/mini_colecovision",
+    "commit": "cc99078469d6beeb3a286c0a5f445a2ee1d0b60d",
+    "queries": [
+     "schematic mistake"
+    ],
+    "decision": "rejected",
+    "reason": "documentation of an old console, no board or footprints"
+   },
+   {
+    "repo": "HateFindingNames/XRayThesis",
+    "commit": "a083b5779385a0c3734aba417ae9dce3c783248a",
+    "queries": [
+     "schematic bug"
+    ],
+    "decision": "rejected",
+    "reason": "part name changed for the same reference"
+   },
+   {
+    "case": "r28",
+    "decision": "accepted"
+   },
+   {
+    "repo": "sparkletron/righteous_tentacle_colecovision",
+    "commit": "a2c06d86af08527a7075650590c94d6d620c0b5e",
+    "queries": [
+     "schematic mistake"
+    ],
+    "decision": "rejected",
+    "reason": "documentation of an old console, same change as in another project"
+   },
+   {
+    "repo": "Paumanok/kasa-remote",
+    "commit": "62a6823a2ddee9db7a4f03d5a15ade76b3f07da5",
+    "queries": [
+     "schematic mistake"
+    ],
+    "decision": "rejected",
+    "reason": "unfinished sheet, starting layout"
+   },
+   {
+    "case": "r29",
+    "decision": "accepted"
+   },
+   {
+    "repo": "supermileage/urban-power-dist-pcb",
+    "commit": "d1a09b225e8d3d5f1fda4eef80a2404cc6e04962",
+    "queries": [
+     "schematic bug"
+    ],
+    "decision": "rejected",
+    "reason": "mounting holes removed; no fault in the circuit"
+   },
+   {
+    "repo": "VanceVagell/kv4p-ht",
+    "commit": "f96d9756b587e719d81f059aa4d2084e326060ef",
+    "queries": [
+     "kicad v2 board"
+    ],
+    "decision": "rejected",
+    "reason": "footprints for other part variants; the old state cannot be shown wrong from the design"
+   },
+   {
+    "case": "r30",
+    "decision": "accepted"
+   },
+   {
+    "repo": "UniDiggers/PCBete",
+    "commit": "e5ce8798b054038c3b308186e104fd1a6c02cd8b",
+    "queries": [
+     "schematic bug"
+    ],
+    "decision": "rejected",
+    "reason": "footprint preference; no fault stated"
+   },
+   {
+    "repo": "goldenjinjo/Bellerophon-PCB",
+    "commit": "213d104d886104eee52864acc7c3829c6288bd01",
+    "queries": [
+     "schematic mistake"
+    ],
+    "decision": "rejected",
+    "reason": "no-connect flags; no circuit fault"
+   },
+   {
+    "repo": "gridbugs/briefcase-synth",
+    "commit": "f2e05af5802d1e3dba6b840a43d8b555651282ff",
+    "queries": [
+     "schematic error"
+    ],
+    "decision": "rejected",
+    "reason": "value preference; the fault cannot be found from the design"
+   },
+   {
+    "case": "r31",
+    "decision": "accepted"
+   },
+   {
+    "repo": "sim82/6502_sbc",
+    "commit": "74363521bf923e710a24111cf65e2451ea759512",
+    "queries": [
+     "schematic bug"
+    ],
+    "decision": "rejected",
+    "reason": "new connectors and features mixed with the fixes"
+   },
+   {
+    "repo": "polsub24/44V_to_12V_5V_Converter",
+    "commit": "56eb1059f21a1405f57d14afa06b6cae41c3b983",
+    "queries": [
+     "schematic error"
+    ],
+    "decision": "rejected",
+    "reason": "unfinished sheet, parts without footprint"
+   },
+   {
+    "repo": "nicholasshort/MP3-Player",
+    "commit": "36ab854cbd1fda7988b19f5758a19327a6403345",
+    "queries": [
+     "schematic error"
+    ],
+    "decision": "rejected",
+    "reason": "unfinished sheet, routing not started"
+   },
+   {
+    "case": "r32",
+    "decision": "accepted"
+   },
+   {
+    "repo": "TadAtThayer/PiPico",
+    "commit": "699a1d7bf2dd8a6aae86c4a9d945610ce3db68a5",
+    "queries": [
+     "schematic bug"
+    ],
+    "decision": "rejected",
+    "reason": "new proto-board version"
+   },
+   {
+    "repo": "linuxyix/pcb_2150",
+    "commit": "d1e4a099874fa8c4b0242cf212f22ca5783c3b59",
+    "queries": [
+     "schematic error"
+    ],
+    "decision": "rejected",
+    "reason": "simulation source replaced by a connector while drawing"
+   },
+   {
+    "repo": "ReSummit/Seismos",
+    "commit": "5df970f43d662c2a67889284cd660eb74f2bf269",
+    "queries": [
+     "schematic error"
+    ],
+    "decision": "rejected",
+    "reason": "references only"
+   },
+   {
+    "repo": "nicholasshort/GuitarFX",
+    "commit": "9b3023edc330385a6e251c0c12c65a3010d39b9f",
+    "queries": [
+     "schematic mistake"
+    ],
+    "decision": "rejected",
+    "reason": "unfinished sheet, most parts without footprint"
+   },
+   {
+    "repo": "Haptic-Solutions/BTMSrev1_4s",
+    "commit": "4068a125526795faf0135aa8a55c2cd2a8b03582",
+    "queries": [
+     "schematic mistake"
+    ],
+    "decision": "rejected",
+    "reason": "added capacitors, no fault stated"
+   },
+   {
+    "repo": "zotbins/zotbins-2025-wrover-pcb",
+    "commit": "614364b99cf6e9685d603ff991ecb054dc6fd9f6",
+    "queries": [
+     "schematic bug"
+    ],
+    "decision": "rejected",
+    "reason": "module variant of another seller, not described in the design"
+   },
+   {
+    "repo": "phaseseeker/RotorRE",
+    "commit": "7b6120084b69c27d77768d27e4bae6d4302db269",
+    "queries": [
+     "schematic mistake"
+    ],
+    "decision": "rejected",
+    "reason": "traces an old board; the change follows the original, not a datasheet"
+   },
+   {
+    "repo": "USBBAD/Us-baddie",
+    "commit": "9d34e6b4dd7237be1d3d5a4b9f5e14fa61a24a56",
+    "queries": [
+     "schematic bug"
+    ],
+    "decision": "rejected",
+    "reason": "rework after simulation with new parts"
+   },
+   {
+    "repo": "Jeremy-Ryan-Mills/hope-project",
+    "commit": "50aa8194834c12d84d54c11916648ed0a61f2d2e",
+    "queries": [
+     "schematic error"
+    ],
+    "decision": "rejected",
+    "reason": "unfinished sheet, parts without footprint, checked while drawing"
+   },
+   {
+    "repo": "jac-oblong/JML",
+    "commit": "d7b6ccb5bc03c8a22eab800118301917125423ac",
+    "queries": [
+     "schematic error"
+    ],
+    "decision": "rejected",
+    "reason": "no public datasheet for the memory that the fault depends on"
+   },
+   {
+    "decision": "rejected",
+    "reason": "same fault and design as an accepted case; project not named, because it would point to a secret case"
+   },
+   {
+    "repo": "dodotronix/RemBrake",
+    "commit": "2796c190510ff0deca2732e16957d16b7943ace5",
+    "queries": [
+     "schematic error"
+    ],
+    "decision": "rejected",
+    "reason": "symbol of one part changed; no fault stated"
+   },
+   {
+    "repo": "Locked-Inc/STAR",
+    "commit": "e14f62f1da12ef6a0df9ae8089d7093ee21952c3",
+    "queries": [
+     "schematic error"
+    ],
+    "decision": "rejected",
+    "reason": "library and reference clean-up"
+   },
+   {
+    "repo": "Andy18650/HEC-Model-Z1",
+    "commit": "4981d1d160c91de2e7c57037ce2d783a3372fabb",
+    "queries": [
+     "schematic error"
+    ],
+    "decision": "rejected",
+    "reason": "clean-up for reading and ERC"
+   },
+   {
+    "repo": "Sharoun-Madoya/Esp32_Devkit",
+    "commit": "b7647d7929522c9dd79ffa0e817c43425ddc9d17",
+    "queries": [
+     "schematic bug"
+    ],
+    "decision": "rejected",
+    "reason": "part and footprint changed while drawing"
+   },
+   {
+    "repo": "MichalVarsanyi/VoxLink",
+    "commit": "b0c5f9059afa62526644be019d7b0d969b3d0831",
+    "queries": [
+     "schematic bug"
+    ],
+    "decision": "rejected",
+    "reason": "unfinished sheet, parts without footprint and an empty board"
+   },
+   {
+    "case": "r33",
+    "decision": "accepted"
+   },
+   {
+    "case": "r34",
+    "decision": "accepted"
+   },
+   {
+    "repo": "sparkletron/mini_colecovision",
+    "commit": "866d2c9e8298e04ce035cf4bfef127103ff74181",
+    "queries": [
+     "schematic mistake"
+    ],
+    "decision": "rejected",
+    "reason": "documentation of an old console, no board or footprints"
+   },
+   {
+    "repo": "jvedder/pbm_driver4_v2",
+    "commit": "50a915c8897c30cf435781cadd6d89ee19371597",
+    "queries": [
+     "schematic error"
+    ],
+    "decision": "rejected",
+    "reason": "unfinished sheet, checked with ERC while drawing, empty board"
+   },
+   {
+    "repo": "sparkletron/righteous_tentacle_colecovision",
+    "commit": "3dc0ab7a51d5ed456b1bd6d66907e39c15bb5285",
+    "queries": [
+     "schematic mistake"
+    ],
+    "decision": "rejected",
+    "reason": "documentation of an old console, same change as in another project"
+   },
+   {
+    "repo": "gardners/megaphone-r5-modular",
+    "commit": "2c64913ebd017b504efe573409c2ba63eb59d1c6",
+    "queries": [
+     "schematic error"
+    ],
+    "decision": "rejected",
+    "reason": "pad sizes; no fault in the circuit"
+   },
+   {
+    "repo": "kennykb/kevins-cave-kludges",
+    "commit": "fbc85d771245ff7dfc60d3e64e7b86b1d69e8ee3",
+    "queries": [
+     "schematic mistake"
+    ],
+    "decision": "rejected",
+    "reason": "demonstration sheet, no footprints"
+   },
+   {
+    "repo": "chipsalliance/rocket-pcb",
+    "commit": "0a421aba41a5435e4046047b64fb75aede363955",
+    "queries": [
+     "kicad after testing"
+    ],
+    "decision": "rejected",
+    "reason": "part exchanged for another after instability; not visible in the design"
+   },
+   {
+    "repo": "vowstar/rocket-pcb-orig",
+    "commit": "cbae520e5e425a3e749f3e9745e1f8de6c5acd28",
+    "queries": [
+     "kicad after testing"
+    ],
+    "decision": "rejected",
+    "reason": "part exchanged for another after instability; not visible in the design"
+   },
+   {
+    "case": "r35",
+    "decision": "accepted"
+   },
+   {
+    "repo": "USBBAD/awful-hardware",
+    "commit": "e87c08f33ba667e4848ce8853cb3ce134923fadc",
+    "queries": [
+     "schematic bug"
+    ],
+    "decision": "rejected",
+    "reason": "no footprints"
+   }
+  ]
+ }
+}
