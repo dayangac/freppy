@@ -1,0 +1,40 @@
+.bring-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.bring-main .kit-bar .button { font-size: 13px; }
+.bring h3 { margin-bottom: 6px; }
+.bring-step { border-bottom: 1px solid var(--line); padding: 7px 0; }
+.bring-line { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.bring-line > input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
+.bring-title { flex: 1 1 200px; min-width: 0; border: 0; padding: 4px 6px; text-align: left; font-size: 14.5px; font-weight: 550; overflow-wrap: anywhere; display: block; }
+.bring-step.done .bring-title { color: var(--dim); font-weight: 400; }
+.bring-want { font: 13px var(--mono); color: var(--soft); }
+.bring-read input { width: 92px; height: 32px; }
+.bring-more { display: grid; gap: 14px 22px; padding: 6px 0 14px 36px; font-size: 14px; }
+.bring-more[hidden] { display: none; }
+.bring-more p { margin: 0 0 7px; overflow-wrap: anywhere; }
+.bring-more .link, .bring-places .link { font: 600 13px var(--mono); text-align: left; overflow-wrap: anywhere; white-space: normal; }
+.bring-spot span { display: inline-block; min-width: 42px; color: var(--dim); font-size: 13px; }
+.bring-places { margin: 0 0 8px; padding-left: 20px; font-size: 13px; color: var(--soft); list-style: decimal; }
+.bring-places li { padding: 1px 0; overflow-wrap: anywhere; }
+.bring-known { color: var(--soft); font-size: 13px; }
+.bring-more blockquote { margin: 6px 0; padding-left: 10px; border-left: 2px solid var(--line-strong); font: 14px var(--serif); }
+.bring-pic { margin: 0; }
+.bring-pic svg { display: block; width: 100%; max-height: 320px; background: var(--board-bg); border: 1px solid var(--line); border-radius: 10px; }
+.bring-pic figcaption { font-size: 12.5px; color: var(--dim); margin-top: 4px; }
+.bring-pic .edge { fill: var(--board-mask); stroke: var(--board-edge); stroke-width: 0.15; }
+.bring-pic .pads { fill: var(--cu-back); }
+.bring-pic circle { fill: none; stroke: var(--board-pick); }
+.bring-pic .black circle { stroke: var(--board-ink); }
+.bring-pic text { fill: var(--board-pick); stroke: var(--board-bg); paint-order: stroke; font-family: var(--sans); font-weight: 700; }
+.bring-pic .black text { fill: var(--board-ink); }
+.bring-verdict { margin: 4px 0 8px 36px; padding: 8px 12px; border-left: 2px solid var(--line-strong); font-size: 13.5px; }
+.bring-verdict.wrong { border-color: var(--err); background: var(--panel); }
+.bring-verdict h4 { margin: 8px 0 2px; font-size: 13px; }
+.bring-verdict p { margin: 0; }
+.bring-look li { padding: 4px 0; overflow-wrap: anywhere; }
+.bring-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: middle; }
+.bring-chips button { font: 12px var(--mono); padding: 1px 7px; overflow-wrap: anywhere; }
+.bring-missing li { font-size: 13.5px; color: var(--soft); padding: 2px 0; overflow-wrap: anywhere; }
+.bring-marks { font-size: 13.5px; color: var(--soft); margin: 0; }
+.bring-careful { color: var(--err); }
+@container (min-width: 700px) { .bring-more { grid-template-columns: minmax(0, 1fr) minmax(240px, 340px); } }
+@container (max-width: 480px) { .bring-more, .bring-verdict { margin-left: 0; padding-left: 0; } .bring-verdict { padding-left: 10px; } .bring-title { flex-basis: calc(100% - 32px); } .bring-want { flex: 1; padding-left: 36px; } }

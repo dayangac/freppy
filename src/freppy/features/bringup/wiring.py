@@ -1,0 +1,387 @@
+from __future__ import annotations
+
+import math
+import re
+from collections import defaultdict
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from functools import cached_property
+
+import numpy as np
+
+from ...checks import names, values
+from ...checks.circuit import Circuit
+from ...models import Design, Part, PartFacts, Pin
+
+IN = {"IN", "VIN", "VI", "PVIN", "AVIN", "VREGIN", "+VIN"}
+OUT = {"OUT", "VOUT", "VO", "OUTPUT", "+VO", "+VOUT", "3V3OUT", "VREG"}
+SWITCH = {"SW", "LX", "PH"}
+_LOW = re.compile(r"(?:^|[_\-\s.])(?:[ADPS]?GND[ADP]?|VSS|0V)(?:$|[_\-\s.])", re.IGNORECASE)
+_VOLTS = re.compile(r"([+-]?)(\d{1,3})V(\d{0,2})(?=$|[_\-\s])|([+-]?)(\d{1,3}\.\d+)V(?=$|[_\-\s])")
+_OUT_VOLTS = re.compile(r"(\d)V(\d{1,2})_?(?:OUT)?")
+_FIXED = re.compile(
+    r"(?:[-_ ]|(?<=[A-Z]))(\d{1,2}\.\d{1,2}|\d{1,2}V\d{0,2}|\d{1,2}\.\d)(?=V?(?:$|[^0-9]))"
+)
+_TVS = re.compile(r"TVS|zener|ESD|_Z|LED", re.IGNORECASE)
+_AC = re.compile(
+    r"^(?:AC\d?|AC_?[LN]|MAINS.*|LINE|NEUTRAL|LIVE|230V.*|115V.*|110V.*|120VAC.*|L_IN|N_IN)$",
+    re.IGNORECASE,
+)
+_AC_PIN = re.compile(r"^(?:AC|~$)", re.IGNORECASE)
+_78XX = re.compile(r"78[LMT]?(05|06|08|09|12|15|18|24)(?!\d)")
+# Cards and test plugs take power from the board and never bring it.
+_TAKES_POWER = re.compile(r"Connector_Card|SD_Card|micro_?SD|SIM_?Card|Tag-Connect", re.IGNORECASE)
+_BRINGS_POWER = re.compile(
+    r"USB|power|supply|batt?(?:ery)?\b|barrel|\bDC\b|\bV?IN(?:PUT)?\b|input|mains|lipo|\bPSU\b|solar",
+    re.IGNORECASE,
+)
+_LITTLE = 1.0
+
+
+@dataclass(frozen=True)
+class Link:
+    """A part that joins two nets for direct current. `closed` is None if a person decides it."""
+
+    ref: str
+    a: str
+    b: str
+    what: str
+    closed: bool | None = True
+    drop: bool = False
+
+    def says(self) -> str:
+        state = {True: "", False: ", open as drawn", None: ", set by hand or by a signal"}
+        return f"{self.what} {self.ref}{state[self.closed]}"
+
+
+@dataclass(frozen=True)
+class Feed:
+    """A regulator: `volts` is set when its part number or its divider states the output."""
+
+    ref: str
+    source: str
+    net: str
+    volts: float | None = None
+    reason: str = ""
+    dissipates: bool = False
+
+    def says(self) -> str:
+        return f"regulator {self.ref}"
+
+
+@dataclass
+class Rail:
+    net: str
+    volts: float | None = None
+    why: str = ""
+    datasheet: bool = False
+    ground: str | None = None
+    feeds: list[Feed] = field(default_factory=list)
+    path: list[Link | Feed] = field(default_factory=list)
+    entry: tuple[Part, Pin] | None = None
+    depth: int = 0
+
+
+class Wiring:
+    """What supplies what on one board."""
+
+    def __init__(self, design: Design, facts: dict[str, PartFacts]) -> None:
+        self.c = Circuit(design, facts)
+
+    def low(self, net: str | None) -> bool:
+        """A ground, also one with a name of its own such as GND-HV."""
+        if not net or names.is_auto(net):
+            return False
+        return names.is_ground(net) or bool(_LOW.search(names.leaf(net)))
+
+    def ac(self, net: str | None) -> bool:
+        return bool(net) and bool(_AC.match(names.leaf(net)))
+
+    def named_volts(self, net: str) -> float | None:
+        if names.is_auto(net) or self.low(net):
+            return None
+        if (known := self.c.volts(net)) is not None:
+            return known
+        match = _VOLTS.match(names.leaf(net))
+        if not match:
+            return None
+        if match[5]:
+            return float(match[4] + match[5])
+        return float(f"{match[1]}{match[2]}.{match[3] or 0}")
+
+    @cached_property
+    def links(self) -> list[Link]:
+        found = []
+        for part in self.c.parts:
+            kind = self.c.kind(part)
+            nets = [n for p in part.pins if (n := self.c.net(part, p))]
+            if kind in {"F", "FB", "L", "R"} and len(part.pins) == 2 and len(set(nets)) == 2:
+                if kind == "R" and not self.c.is_short(part, _LITTLE):
+                    continue
+                what = {"F": "fuse", "FB": "ferrite bead", "L": "inductor", "R": "link"}[kind]
+                found.append(Link(part.ref, nets[0], nets[1], what))
+            elif kind == "D" and len(part.pins) == 2 and len(set(nets)) == 2:
+                ends = self.diode(part)
+                if ends and not _TVS.search(f"{part.lib_id} {part.value} {part.footprint}"):
+                    found.append(Link(part.ref, ends[0], ends[1], "diode", drop=True))
+            elif kind == "JP":
+                found += self._jumper(part)
+            elif kind == "SW" and len(set(nets)) == 2:
+                found.append(Link(part.ref, *sorted(set(nets)), "switch", closed=None))
+            elif kind == "Q":
+                ends = {
+                    t: self.c.net(part, p) for p in part.pins for t in self.c.pin_tokens(part, p)
+                }
+                source = ends.get("S") or ends.get("SOURCE")
+                drain = ends.get("D") or ends.get("DRAIN")
+                if source and drain and source != drain and not self.low(source):
+                    found.append(Link(part.ref, drain, source, "transistor", closed=None))
+        return found
+
+    def _jumper(self, part: Part) -> Iterator[Link]:
+        text = f"{part.lib_id} {part.footprint}"
+        joined = re.search(r"Bridged(\d*)", text)
+        pins = [(p, n) for p in part.pins if (n := self.c.net(part, p))]
+        for i, (p, a) in enumerate(pins):
+            for q, b in pins[i + 1 :]:
+                if a == b or {p.number, q.number} == {"1", "3"}:
+                    continue
+                shut = bool(joined) and (not joined[1] or {p.number, q.number} <= set(joined[1]))
+                state = shut if joined or re.search(r"Open", text) else None
+                yield Link(part.ref, a, b, "jumper", closed=state)
+
+    def diode(self, part: Part) -> tuple[str, str] | None:
+        """Anode and cathode net."""
+        anode = cathode = None
+        for pin in part.pins:
+            found = self.c.pin_tokens(part, pin)
+            anode = self.c.net(part, pin) if found & {"A", "ANODE"} else anode
+            cathode = self.c.net(part, pin) if found & {"K", "C", "CATHODE"} else cathode
+        return (anode, cathode) if anode and cathode else None
+
+    @cached_property
+    def feeds(self) -> list[Feed]:
+        found = []
+        for part in self.c.of_kind("U", "?", "D"):
+            ins, outs, switched = set(), set(), False
+            for pin in part.pins:
+                net, found_names = self.c.net(part, pin), self.c.pin_tokens(part, pin)
+                if not net or self.low(net):
+                    continue
+                mains = bool(_AC_PIN.match(pin.name))
+                if found_names & IN or mains:
+                    ins.add(net)
+                if found_names & OUT or (pin.name == "+" and self.c.kind(part) == "D"):
+                    outs.add(net)
+                if found_names & SWITCH:
+                    coils = {far for _, far in self.c.neighbours(net, "L")}
+                    outs |= {n for n in coils if not self.low(n)}
+                    switched = switched or bool(coils)
+            outs -= ins
+            if not ins or not outs:
+                continue
+            for net in sorted(outs):
+                volts, why = self._set_volts(part, net)
+                source = min(ins)
+                linear = not switched and not self.ac(source) and self.c.kind(part) != "D"
+                found.append(Feed(part.ref, source, net, volts, why, linear))
+        return found
+
+    def _set_volts(self, part: Part, net: str) -> tuple[float | None, str]:
+        from ...checks.rules.power import reference
+
+        sheet = self.c.facts.get(part.ref)
+        for pin in part.pins:
+            if not self.c.pin_tokens(part, pin) & {"FB", "VFB", "ADJ", "FEEDBACK"}:
+                continue
+            legs = self.c.neighbours(self.c.net(part, pin) or "", "R")
+            top = [p for p, far in legs if far == net]
+            bottom = [p for p, far in legs if self.low(far)]
+            known = reference(sheet) if sheet else None
+            if len(top) == 1 and len(bottom) == 1 and known:
+                high, low = (values.resistance(p[0].value) for p in (top, bottom))
+                if high is not None and low:
+                    page = known[1].cite.page if known[1].cite else None
+                    says = f"datasheet page {page}" if page else "datasheet"
+                    return known[0] * (1 + high / low), (
+                        f"{top[0].ref} and {bottom[0].ref} divide it down to the {known[0]:g} V "
+                        f"reference of {part.ref} ({says})"
+                    )
+            return None, ""
+        for text in (part.mpn, part.value, (part.lib_id or "").rpartition(":")[2]):
+            if text and (match := _78XX.search(text.upper())):
+                return float(match[1]), f"{text} is a fixed {int(match[1])} V regulator"
+            if text and (match := _FIXED.search(text.upper())):
+                number = match[1]
+                volts = float(number.replace("V", ".").rstrip(".") if "V" in number else number)
+                if 0.5 <= volts <= 60:
+                    return volts, f"the part number {text} of {part.ref} says {volts:g} V"
+        return None, ""
+
+    def _takes(self, part: Part, pin: Pin) -> bool:
+        """Whether this pin makes its net a supply."""
+        if self.c.kind(part) == "BT":
+            return "+" in pin.name or (not pin.name.strip("~") and pin.number == "1")
+        if self.c.kind(part) != "U" or pin.no_connect:
+            return False
+        name = self.c.pin_name(part, pin)
+        if names.is_ground_pin(name) or re.search(r"REF|CAP|VCP", name.upper()):
+            return False
+        if pin.etype == "power_out":
+            return bool(_OUT_VOLTS.fullmatch(name.upper()))
+        return names.is_power_pin(name) or pin.etype == "power_in"
+
+    @cached_property
+    def rails(self) -> list[Rail]:
+        found: dict[str, Rail] = {}
+        made = {f.net for f in self.feeds}
+        for net in self.c.net_names:
+            conns = self.c.on(net)
+            if self.low(net) or self.ac(net) or not conns:
+                continue
+            named = names.supply(net)[0] or self.named_volts(net) is not None
+            if named or net in made or any(self._takes(p, pin) for p, pin in conns):
+                found[net] = Rail(net)
+        for rail in found.values():
+            rail.feeds = [f for f in self.feeds if f.net == rail.net]
+            rail.ground = self._ground(rail.net)
+        for rail in found.values():
+            self._path(rail)
+        for rail in found.values():
+            self._volts(rail, found)
+        return sorted(found.values(), key=lambda r: (r.depth, r.net))
+
+    def _ground(self, net: str) -> str | None:
+        """The ground that shares most parts with the supply."""
+        count: dict[str, int] = defaultdict(int)
+        for part, _ in self.c.on(net):
+            for low in {n for p in part.pins if self.low(n := self.c.net(part, p))}:
+                count[low] += 1
+        if count:
+            return max(sorted(count), key=lambda n: count[n])
+        lows = [n for n in self.c.net_names if self.low(n)]
+        return lows[0] if len(lows) == 1 else None
+
+    def entry_pin(self, net: str) -> tuple[int, Part, Pin] | None:
+        """The connector or battery on a net that most likely brings the power."""
+        found = []
+        for part, pin in self.c.on(net):
+            kind, text = self.c.kind(part), f"{part.value} {part.footprint} {part.lib_id}"
+            if kind == "BT":
+                found.append((0, part, pin))
+            elif kind == "J" and not _TAKES_POWER.search(text):
+                found.append(
+                    (0 if _BRINGS_POWER.search(f"{part.value} {part.lib_id}") else 1, part, pin)
+                )
+        return min(found, key=lambda x: (x[0], x[1].ref, x[2].number), default=None)
+
+    def _path(self, rail: Rail) -> None:
+        """The way back from a supply to the connector or battery that most likely feeds it."""
+        queue: list[tuple[str, list[Link | Feed]]] = [(rail.net, [])]
+        seen, ends = {rail.net}, []
+        longest: list[Link | Feed] = []
+        while queue:
+            net, path = queue.pop(0)
+            longest = max(longest, path, key=len)
+            feeds = [f for f in self.feeds if f.net == net]
+            if not feeds and (entry := self.entry_pin(net)):
+                # A connector behind a regulator hands the supply out.
+                made = any(isinstance(s, Feed) for s in path)
+                ends.append((entry[0], not made, len(path), len(ends), entry[1:], path))
+            steps: list[tuple[str, Link | Feed]] = [(f.source, f) for f in feeds]
+            if not feeds:
+                for link in self.links:
+                    if link.b == net:
+                        steps.append((link.a, link))
+                    elif link.a == net and not link.drop:
+                        steps.append((link.b, link))
+            for far, step in steps:
+                if far not in seen and not self.low(far):
+                    seen.add(far)
+                    queue.append((far, [*path, step]))
+        if ends:
+            *_, rail.entry, rail.path = min(ends, key=lambda e: e[:4])
+        else:
+            rail.path = longest
+        rail.depth = len(rail.path) if rail.entry else 50 + len(rail.path)
+
+    def _volts(self, rail: Rail, rails: dict[str, Rail]) -> None:
+        named = self.named_volts(rail.net)
+        if named is not None:
+            rail.volts, rail.why = named, "the net name"
+            if names.leaf(rail.net).upper().lstrip("+") in {"VBUS", "USB_VBUS", "VUSB"}:
+                rail.why = "USB supplies 5 V"
+            return
+        for feed in rail.feeds:
+            if feed.volts is not None:
+                rail.volts, rail.why = feed.volts, feed.reason
+                rail.datasheet = "reference" in feed.reason
+                return
+        for part, pin in self.c.on(rail.net):
+            if pin.etype == "power_out" and (m := _OUT_VOLTS.fullmatch(pin.name.upper())):
+                rail.volts = float(f"{m[1]}.{m[2]}")
+                rail.why = f"the name of {part.ref} pin {pin.number}, {pin.name}"
+                return
+        for link in self.links:
+            far = link.b if link.a == rail.net else link.a if link.b == rail.net else None
+            if not far or link.drop or not link.closed:
+                continue
+            if (volts := self.named_volts(far)) is not None:
+                rail.volts, rail.why = volts, f"{link.what} {link.ref} joins it to {far}"
+                return
+
+    def rail(self, net: str | None) -> Rail | None:
+        return next((r for r in self.rails if r.net == net), None)
+
+    def level(self, net: str | None) -> float | None:
+        if self.low(net):
+            return 0.0
+        found = self.rail(net)
+        return found.volts if found else None
+
+    @cached_property
+    def _resistors(self) -> tuple[dict[str, int], np.ndarray]:
+        """Conductance between nets through resistors, beads, coils, fuses and shut jumpers."""
+        edges = [(k.a, k.b, 1e-3) for k in self.links if k.closed and not k.drop]
+        for part in self.c.of_kind("R"):
+            nets = [n for p in part.pins if (n := self.c.net(part, p))]
+            ohm = values.resistance(part.value)
+            if len(part.pins) == 2 and len(set(nets)) == 2 and ohm and ohm > _LITTLE:
+                edges.append((nets[0], nets[1], ohm))
+        index = {n: i for i, n in enumerate(sorted({x for a, b, _ in edges for x in (a, b)}))}
+        table = np.zeros((len(index), len(index)))
+        for a, b, ohm in edges:
+            i, j = index[a], index[b]
+            table[i, i] += 1 / ohm
+            table[j, j] += 1 / ohm
+            table[i, j] -= 1 / ohm
+            table[j, i] -= 1 / ohm
+        return index, table
+
+    def ohms(self, a: str, b: str) -> float | None:
+        """Resistance through the resistors alone. None if they make no path."""
+        index, table = self._resistors
+        if a not in index or b not in index:
+            return None
+        i, j = index[a], index[b]
+        reached, queue = {i}, [i]
+        while queue:
+            for k in np.flatnonzero(table[queue.pop()]):
+                if k not in reached:
+                    reached.add(int(k))
+                    queue.append(int(k))
+        if j not in reached:
+            return None
+        keep = [k for k in sorted(reached) if k != j]
+        current = np.zeros(len(keep))
+        current[keep.index(i)] = 1.0
+        found = float(np.linalg.solve(table[np.ix_(keep, keep)], current)[keep.index(i)])
+        return found if math.isfinite(found) else None
+
+    def straps(self, net: str) -> list[tuple[Part, str]]:
+        """Resistors from a signal to a supply or ground."""
+        return [
+            (p, far)
+            for p, far in self.c.neighbours(net, "R")
+            if self.low(far) or self.rail(far) is not None
+        ]
