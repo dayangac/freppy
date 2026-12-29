@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from typing import Literal
 
+import numpy as np
 from pydantic import Field
 
 from ...author.copper import WIRE_LINK
@@ -13,15 +14,19 @@ from ...ingest import IngestError
 from ...ingest.netlist import compare_board, read_netlist
 from ...ingest.nets import clean_net
 from ...machine import check_machine
+from ...machine.shapes import inside_outline
 from ...models import Design, Finding, Machine, Model, Severity
 from ...route.verify import unrouted
+from .area import Blob
 from .board import Origin
-from .copper import joined
+from .copper import joined, nearly
 from .files import Files
 from .makers import Maker, Row
-from .proof import LayerProof, Proof
+from .proof import LEAST_GAP, LayerProof, Proof
 
 UNCONNECTED = "drc_unconnected_items"
+# Used when no maker is chosen: few makers can etch a smaller gap.
+FINE_GAP = 0.1
 NAMES = {"jlcpcb": "JLCPCB", "pcbway": "PCBWay", "oshpark": "OSH Park",
          "generic-fab": "Typical board maker", "mill-1-64": "Mill with a 1/64 inch tool",
          "fiber-laser": "Fiber laser"}  # fmt: skip
@@ -176,7 +181,7 @@ def _kinds(findings: list[Finding]) -> str:
     return "; ".join(f"{t} ({n})" for t, n in kinds.most_common(4)) + more
 
 
-def _drc(rules: Rules, design: Design) -> list[Entry]:
+def _drc(rules: Rules, design: Design, words: dict[str, list[Blob]]) -> list[Entry]:
     out = []
     if rules.findings is None:
         out.append(Entry(id="drc", state="stop", title="KiCad's rule check did not run",
@@ -208,7 +213,7 @@ def _drc(rules: Rules, design: Design) -> list[Entry]:
     if muted:
         out.append(Entry(id="muted", state="look", title="Your project silences some rules",
                          detail=f"Not checked by KiCad: {', '.join(muted)}."))  # fmt: skip
-    if touching := joined(design):
+    if touching := joined(design, words):
         nets = sorted({n for names, _ in touching for n in names})
         text = "; ".join(" and ".join(names[:4]) for names, _ in touching[:4])
         out.append(Entry(id="touching", state="stop", nets=nets[:200],
@@ -344,7 +349,7 @@ def _same_circuit(origin: Origin, filled: Design) -> Entry:
 
 def _maker_limits(design: Design, maker: Maker, machine: Machine | None) -> list[Entry]:
     if machine is None:
-        return []
+        return [] if maker.machine else _close(design)
     found = _in_words(check_machine(design, machine), machine)
     bad = [f for f in found if f.severity == Severity.error]
     if not bad:
@@ -352,6 +357,36 @@ def _maker_limits(design: Design, maker: Maker, machine: Machine | None) -> list
                       detail=f"Checked for {machine_title(machine)}. Poured areas are left to KiCad.")]  # fmt: skip
     return [_entry("limits", "stop", f"{maker.title} cannot make {many(len(bad), 'thing')}",
                    " ".join(f"{f.title}: {f.detail}" for f in bad[:3]), bad)]  # fmt: skip
+
+
+def _close(design: Design) -> list[Entry]:
+    found = nearly(design, FINE_GAP)
+    if not found:
+        return []
+    least = max(found[0][0], 0)
+    small = [f for f in found if f[0] < LEAST_GAP]
+    shown = small or found
+    where = many(len(shown), "place")
+    return [Entry(
+        id="close", state="stop" if small else "look",
+        title=f"Different nets are less than {LEAST_GAP if small else FINE_GAP:g} mm apart in {where}",
+        detail=f"The smallest gap is {least:.3f} mm. "
+        + ("Such copper can touch on the finished board." if small else
+           "Ask your maker whether they can make it."),
+        nets=sorted({n for _, nets, _ in shown for n in nets})[:200],
+        points=[at for *_, at in shown][:200],
+    )]  # fmt: skip
+
+
+def pieces(design: Design) -> int:
+    """Separate boards in the outline; a loop inside another one is a cutout."""
+    loops = [np.array(loop, float) for loop in design.board.outline if len(loop) > 2]
+    edges = [np.hstack([a, np.roll(a, -1, 0)]) for a in loops]
+    return sum(
+        sum(bool(inside_outline(e, *map(np.atleast_1d, a[0]))[0])
+            for j, e in enumerate(edges) if j != i) % 2 == 0
+        for i, a in enumerate(loops)
+    )  # fmt: skip
 
 
 def _stack(design: Design, copper: list[str]) -> Entry:
@@ -368,7 +403,7 @@ def _stack(design: Design, copper: list[str]) -> Entry:
 
 def ready(
     origin: Origin, filled: Design, files: Files, copper: list[str], proof: Proof, maker: Maker,
-    machine: Machine | None, rules: Rules, turned: list[Turn],
+    machine: Machine | None, rules: Rules, turned: list[Turn], words: dict[str, list[Blob]],
 ) -> list[Entry]:  # fmt: skip
     out = []
     bad = [i for i in proof.layers if not i.ok]
@@ -385,7 +420,7 @@ def ready(
         out.append(Entry(id="proof", state="fine", title="The files match the board",
                          detail="Copper, holes, parts list and placement read back, largest "
                          f"difference {worst:.4f} mm."))  # fmt: skip
-    out += _drc(rules, filled)
+    out += _drc(rules, filled, words)
     out += _missing(origin, filled)
     out += _maker_limits(filled, maker, machine)
     out.append(_same_circuit(origin, filled))
@@ -420,6 +455,24 @@ def ready(
         out.append(Entry(id="links", state="look", refs=links,
                          title=f"{many(len(links), 'wire link')} to solder by hand",
                          detail="The board does not work without them."))  # fmt: skip
+    if files.values:
+        named = [f"{r} ({a}, on the board {b})" for r, (a, b) in files.values.items()]
+        out.append(Entry(id="values", state="look", refs=list(files.values),
+                         title=f"{many(len(named), 'part')} with another value on the board",
+                         detail=f"{_named(named)}. The parts list has the value of the schematic."))  # fmt: skip
+    if partly := sorted({r for i in proof.layers for r in i.partly}):
+        out.append(Entry(id="mask", state="look", refs=partly,
+                         title=f"Solder mask covers a part of pads of {many(len(partly), 'part')}",
+                         detail=f"{_named(partly)}. Some footprints want this. If yours do not, "
+                         "look at the mask clearance in KiCad's board setup."))  # fmt: skip
+    if texts := [i.layer for i in proof.layers if i.text]:
+        out.append(Entry(id="copper-text", state="look", title="There is text drawn in copper",
+                         detail=f"On {_named(texts)}. freppy holds no such text, so it is not "
+                         "compared. It touches no copper of a net. Read it in the maker's preview."))  # fmt: skip
+    if (count := pieces(filled)) > 1:
+        out.append(Entry(id="pieces", state="look", title=f"The outline has {count} separate pieces",
+                         detail="The maker may take them as a panel or as several designs, and ask "
+                         "or charge more. Tell the maker what you want."))  # fmt: skip
     if len(copper) == 1:
         side = "top" if copper == ["F.Cu"] else "bottom"
         out.append(Entry(id="one-layer", state="look", title=f"One copper layer, on the {side}",

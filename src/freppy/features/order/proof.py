@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import math
+import re
 from pathlib import Path
 from typing import Literal
 
 import numpy as np
 from pydantic import Field
 
-from ...machine.shapes import board_shapes, copper_layers, fills, on_layers, pad_ring
-from ...models import Design, Model
+from ...machine.shapes import board_shapes, copper_layers, fills, on_layers, pad_cores, pad_ring
+from ...models import Design, Model, Pad
 from .area import Area, Blob, Grid, blob, farthest
 from .gerber import Gerber, GerberError, Hole, read_drill, read_gerber
 
@@ -19,6 +20,12 @@ EDGE_TOLERANCE = 0.1
 # KiCad joins the ends of edge lines that are this close.
 JOINED = 0.01
 CELLS = 6_000_000
+# None of the makers that freppy knows etches a smaller gap.
+LEAST_GAP = 0.05
+# The least part of a pad that an opening must leave free. Paste is often made smaller on purpose.
+LEAST_OPEN = {"Mask": 0.5, "Paste": 0.2}
+PARTLY = 0.9
+SPOTS = 20
 FINEST = 0.04
 FUNCTION = {
     "F.Mask": "Soldermask,Top", "B.Mask": "Soldermask,Bot", "F.Paste": "Paste,Top",
@@ -42,6 +49,10 @@ class LayerProof(Model):
     problem: str = ""
     reason: str = ""
     refs: list[str] = Field([])
+    # Pads that the solder mask covers in part, as some footprints want it.
+    partly: list[str] = Field([])
+    # Pieces of text drawn in copper, which the board as freppy holds it does not have.
+    text: int = 0
     state: Literal["pass", "fail", "not checked"] = "fail"
 
 
@@ -84,6 +95,25 @@ def compare(made: Area, held: Area) -> tuple[float, tuple[float, float] | None, 
     return *worst, grid.step
 
 
+def _text(gerber: Gerber, held: Area) -> list[Blob]:
+    """Copper that the file calls no conductor and that freppy does not hold."""
+    return [
+        b for b in (gerber.blobs[i] for i in sorted(gerber.idle))
+        if (held.distance(Area([b]).rim(0.2), 0.1) > TOLERANCE).any()
+    ]  # fmt: skip
+
+
+def _beside(design: Design, layer: str, text: list[Blob]) -> tuple[float, float, float] | None:
+    """How near text drawn in copper comes to copper of a net, if less than LEAST_GAP, and where."""
+    shapes = [*board_shapes(design), *fills(design.board)]
+    nets = Area([blob(s.points, s.radius) for s in shapes
+                 if s.net and s.kind != "hole" and layer in s.layers])  # fmt: skip
+    p = np.vstack([q for b in text for q in (Area([b]).rim(0.05), b.points)])
+    near = nets.distance(p, 0.1)
+    i = int(near.argmin())
+    return (float(near[i]), *map(float, p[i])) if near[i] < LEAST_GAP else None
+
+
 def _function(layer: str, copper: list[str]) -> str:
     if layer in FUNCTION:
         return FUNCTION[layer]
@@ -115,7 +145,9 @@ def _misnamed(design: Design, layer: str, gerber: Gerber) -> list[tuple[str, str
     found = []
     for ref, number, x, y in gerber.pins:
         here = [pads[i] for i in np.flatnonzero(np.hypot(*(at - (x, y)).T) < TOLERANCE)]
-        if here and not any((p.ref, p.number) == (ref, number) for p in here):
+        # freppy numbers parts that share a reference: R1, R1_2.
+        same = re.compile(re.escape(ref) + r"(_\d+)?")
+        if here and not any(p.number == number and same.fullmatch(p.ref) for p in here):
             found.append((f"{here[0].ref}.{here[0].number}", f"{ref}.{number}", x, y))
     return found
 
@@ -142,18 +174,50 @@ def open_end(edge: Area) -> tuple[float, float] | None:
     return next(((float(c[0][0]), float(c[0][1])) for c in left.values() if c), None)
 
 
-def _windows(design: Design, layer: str, area: Area) -> tuple[bool, str]:
-    side = layer.split(".")[0]
-    names = {layer, f"*.{layer.split('.')[1]}", f"F&B.{layer.split('.')[1]}"}
+def _spots(pad: Pad) -> np.ndarray:
+    """Points spread evenly over the copper of a pad."""
+    own = Area([blob(points, radius) for points, radius in pad_cores(pad)])
+    x0, y0, x1, y1 = own.box
+    part = (np.arange(SPOTS) + 0.5) / SPOTS
+    x, y = np.meshgrid(x0 + part * (x1 - x0), y0 + part * (y1 - y0))
+    p = np.column_stack([x.ravel(), y.ravel()])
+    return p[own.distance(p, 0.1) <= 0]
+
+
+def _free(pads: list[Pad], area: Area) -> list[float]:
+    """The part of each pad that lies in an opening."""
+    spots = [_spots(p) for p in pads]
+    open_ = area.distance(np.vstack(spots), 0.1) <= 0
+    cuts = np.cumsum([len(s) for s in spots])[:-1]
+    return [float(o.mean()) if len(o) else 1.0 for o in np.split(open_, cuts)]
+
+
+def _windows(design: Design, layer: str, area: Area) -> tuple[bool, str, list[Pad], list[Pad]]:
+    """Whether every pad has its opening, in words; the pads at fault and those covered in part."""
+    side, kind = layer.split(".")
+    names = {layer, f"*.{kind}", f"F&B.{kind}"}
     pads = [p for p in design.board.pads if names & set(p.layers)]
     if not pads:
-        return True, "no pad needs an opening"
+        return True, "no pad needs an opening", [], []
     far = area.distance(np.array([(p.x, p.y) for p in pads]), 0.1) if area.blobs else None
-    missing = [p for i, p in enumerate(pads) if far is None or far[i] > TOLERANCE]
+    missing = [i for i in range(len(pads)) if far is None or far[i] > TOLERANCE]
+    gone = set(missing)
+    free = _free(pads, area) if area.blobs else [0.0] * len(pads)
+    small = [i for i, f in enumerate(free) if f < LEAST_OPEN[kind] and i not in gone]
+    said = []
     if missing:
-        first = f"{missing[0].ref}.{missing[0].number}"
-        return False, f"{len(missing)} of {len(pads)} pads have no opening on {side}, first {first}"
-    return True, f"an opening at each of {len(pads)} pads"
+        first = pads[missing[0]]
+        said.append(f"{len(missing)} of {len(pads)} pads have no opening on {side}, first "
+                    f"{first.ref}.{first.number}")  # fmt: skip
+    if small:
+        worst = pads[min(small, key=lambda i: free[i])]
+        what = "solder mask covers" if kind == "Mask" else "paste is missing on"
+        said.append(f"{what} most of {len(small)} of {len(pads)} pads on {side}, worst "
+                    f"{worst.ref}.{worst.number} with {min(free[i] for i in small):.0%} free")  # fmt: skip
+    if said:
+        return False, "; ".join(said), [pads[i] for i in (*missing, *small)], []
+    partly = [p for f, p in zip(free, pads, strict=True) if kind == "Mask" and f < PARTLY]
+    return True, f"an opening at each of {len(pads)} pads, at least {min(free):.0%} of each free", [], partly
 
 
 def board_holes(design: Design) -> list[Hole]:
@@ -211,7 +275,7 @@ def compare_holes(
     return worst, place, ""
 
 
-def _text(path: Path) -> str:
+def _content(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="strict")
 
 
@@ -220,11 +284,12 @@ def _reason(item: LayerProof) -> str:
         return "only that it can be read and is the right layer; freppy does not hold its drawing"
     if item.compared in ("copper", "holes", "outline"):
         limit = EDGE_TOLERANCE if item.compared == "outline" else TOLERANCE
-        return f"the whole drawing, {limit:g} mm allowed" if item.compared != "holes" else (
+        whole = "the whole drawing without its text" if item.text else "the whole drawing"
+        return f"{whole}, {limit:g} mm allowed" if item.compared != "holes" else (
             f"place, size and plating of {item.shapes}, {limit:g} mm allowed")  # fmt: skip
     if item.compared == "layer not used":
         return "the board does not use this layer"
-    return f"{item.compared}; the size is not compared"
+    return item.compared
 
 
 def proof_of(found: list[LayerProof]) -> Proof:
@@ -250,15 +315,18 @@ def prove(
         item = LayerProof(layer=layer, file=path.name if path else "", compared=kind, ok=False)
         found.append(item)
         if path is None and kind in ("openings", "text only read"):
-            ok, text = _windows(design, layer, Area([])) if kind == "openings" else (True, "")
+            ok, text, bad, _ = (
+                _windows(design, layer, Area([])) if kind == "openings" else (True, "", [], [])
+            )
             item.compared, item.ok = text if text and ok else "layer not used", ok
+            item.refs = sorted({p.ref for p in bad})
             item.problem = "" if ok else text
             continue
         if path is None or not path.is_file():
             item.problem = "the file is missing"
             continue
         try:
-            gerber = read_gerber(_text(path))
+            gerber = read_gerber(_content(path))
         except (GerberError, UnicodeDecodeError) as exc:
             item.problem = f"could not be read back: {exc}"
             continue
@@ -267,6 +335,10 @@ def prove(
         if kind == "copper" or kind == "outline":
             held = held_copper(design, layer) if kind == "copper" else _outline(design)
             made = gerber.area if kind == "copper" else _thin(gerber.area)
+            text = _text(gerber, held) if kind == "copper" else []
+            if text:
+                gerber.text, item.text, known = text, len(text), set(map(id, text))
+                made = Area([b for b in made.blobs if id(b) not in known])
             if kind == "outline" and not held.blobs:
                 item.problem = item.problem or "the board has no closed outline"
             gap, at, item.step = compare(made, held)
@@ -276,14 +348,22 @@ def prove(
                 item.problem, (item.x, item.y) = "the outline is not closed", end
             if gap > (EDGE_TOLERANCE if kind == "outline" else TOLERANCE) and not item.problem:
                 item.problem = f"differs from the board by {gap:.3f} mm"
+            if text and not item.problem and (beside := _beside(design, layer, text)):
+                gap, item.x, item.y = beside
+                item.problem = "text drawn in copper " + (
+                    f"is only {gap:.3f} mm from other copper" if gap else "touches other copper")  # fmt: skip
             wrong = _misnamed(design, layer, gerber) if kind == "copper" else []
             if wrong and not item.problem:
                 pad, said, item.x, item.y = wrong[0]
                 item.problem = f"pad {pad} is named {said} in the file"
                 item.refs = sorted({w[0].rpartition(".")[0] for w in wrong})
         elif kind == "openings":
-            ok, text = _windows(design, layer, gerber.area)
+            ok, text, bad, partly = _windows(design, layer, gerber.area)
             item.compared = text if ok else kind
+            item.partly = sorted({p.ref for p in partly})
+            if bad and not item.problem:
+                item.refs = sorted({p.ref for p in bad})
+                item.x, item.y = bad[0].x, bad[0].y
             item.problem = item.problem or ("" if ok else text)
         item.ok = not item.problem
     held = board_holes(design)
@@ -296,7 +376,7 @@ def prove(
             item.problem = "the file is missing"
             continue
         try:
-            made = read_drill(_text(path))
+            made = read_drill(_content(path))
         except (GerberError, UnicodeDecodeError) as exc:
             item.problem = f"could not be read back: {exc}"
             continue

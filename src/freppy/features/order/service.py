@@ -31,7 +31,7 @@ from .model3d import ModelInfo, about_model, write_model
 from .proof import Proof, proof_of, prove
 from .ready import Entry, Rules, Turn, ready, turn_key, turn_proof, turns
 
-VERSION = "4"
+VERSION = "6"
 KEEP = 20
 MAX_TURNS = 5000
 
@@ -258,7 +258,7 @@ class Desk:
                 shutil.rmtree(work)
                 files = write_files(board, filled, layers, maker, name, work, added, off)
             wanted = layers_of(filled, layers)
-            proof, _ = prove(filled, files.gerbers, files.drills, wanted)
+            proof, made = prove(filled, files.gerbers, files.drills, wanted)
             turned = turns(filled, plain.rows, maker, known)
             out_of = files.left_out
             proof = proof_of([
@@ -268,7 +268,8 @@ class Desk:
             ])  # fmt: skip
             copper = copper_of(filled, layers)
             entries = ready(origin, filled, files, copper, proof, maker,
-                            maker_machine(maker, layers), check_rules(board), turned)  # fmt: skip
+                            maker_machine(maker, layers), check_rules(board), turned,
+                            {layer: g.text for layer, g in made.items() if g.text})  # fmt: skip
             order = Order(
                 id=_digest(home.name.encode(), out.name.encode()), maker=maker.name, title=maker.title,
                 makers=[{"name": m.name, "title": m.title} for m in MAKERS.values()],

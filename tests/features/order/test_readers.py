@@ -4,7 +4,12 @@ import numpy as np
 import pytest
 
 from freppy.features.order.area import Area, Grid, blob, farthest
-from freppy.features.order.gerber import GerberError, read_drill, read_gerber
+from freppy.features.order.copper import joined, nearly
+from freppy.features.order.gerber import Gerber, GerberError, read_drill, read_gerber
+from freppy.features.order.proof import _misnamed
+from freppy.models import Copper
+
+from .conftest import small_board
 
 HEAD = "%FSLAX46Y46*%%MOMM*%%LPD*%G01*"
 
@@ -95,3 +100,47 @@ def test_big_polygons_are_measured_like_small_ones():
     disc = Area([blob(np.column_stack([10 * np.cos(a), 10 * np.sin(a)]))])
     points = np.array([(0, 0), (9.9, 0), (10.5, 0), (0, -12.0)])
     assert disc.distance(points, 5) == pytest.approx([0, 0, 0.5, 2], abs=1e-3)
+
+
+def test_copper_that_a_jumper_draws_between_its_own_pads_is_no_small_gap():
+    design = small_board()
+    bridge = [(4, 4.9), (5.3, 4.9), (5.3, 5.1), (4, 5.1)]
+    for ref, near in (("R1", []), ("", [{"VIN", "OUT"}])):
+        drawn = Copper(layer="F.Cu", polygon=bridge, net="VIN", ref=ref)
+        board = design.board.model_copy(update={"copper": [drawn], "zones": []})
+        found = nearly(design.model_copy(update={"board": board}), 0.1)
+        assert [nets for _, nets, _ in found][:1] == near
+
+
+def test_a_second_part_with_the_same_name_is_not_misnamed():
+    design = small_board()
+    pads = [p.model_copy(update={"ref": "R1_2"}) if p.ref == "R2" else p for p in design.board.pads]
+    design = design.model_copy(update={"board": design.board.model_copy(update={"pads": pads})})
+    named = Gerber(pins=[("R1", "1", 9.0, 5.0), ("R1", "2", 10.6, 5.0)])
+    assert _misnamed(design, "F.Cu", named) == []
+    named.pins[0] = ("R1", "2", 9.0, 5.0)
+    assert [w[:2] for w in _misnamed(design, "F.Cu", named)] == [("R1_2.1", "R1.2")]
+
+
+def polygons(*loops):
+    """The small board with copper drawn as polygons that name no net."""
+    design = small_board()
+    drawn = [Copper(layer="F.Cu", polygon=p) for p in loops]
+    update = {"copper": drawn, "zones": [], "tracks": [], "vias": []}
+    return design.model_copy(update={"board": design.board.model_copy(update=update)})
+
+
+def box(x0, y0, x1, y1):
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+def test_a_polygon_over_two_square_pads_joins_them():
+    # R1.1 ends at x = 4.4 and R1.2 begins at 5.2, both from y = 4.55 to 5.45.
+    assert joined(polygons(box(4.3, 4.9, 5.3, 5.1)))[0][0] == ["OUT", "VIN"]
+    assert joined(polygons(box(3, 4, 7, 6)))[0][0] == ["OUT", "VIN"]
+
+
+def test_crossing_polygons_join_and_a_shared_edge_does_not():
+    cross = box(4.3, 4.9, 4.8, 5.1), box(4.7, 4.95, 5.3, 5.05)
+    assert joined(polygons(*cross))[0][0] == ["OUT", "VIN"]
+    assert joined(polygons(box(4.4, 4.9, 5.2, 5.1))) == []

@@ -10,6 +10,7 @@ from .area import Area, Blob, blob
 
 MAX_BYTES = 200_000_000
 CHORD = 0.0005
+IDLE = "NonConductor"
 _WORD = re.compile(r"([XYIJD])([+-]?\d+)")
 _TOKENS = re.compile(r"%([^%]*)%|([^*%]*)\*")
 _NUMBER = re.compile(r"\d+\.?\d*|\.\d+")
@@ -25,6 +26,10 @@ class Gerber:
     attributes: dict[str, str] = field(default_factory=dict)
     # Part and pin that the file names for a flash, with its place.
     pins: list[tuple[str, str, float, float]] = field(default_factory=list)
+    # Which of the blobs the file calls no conductor, such as text drawn in copper.
+    idle: set[int] = field(default_factory=set)
+    # Those of them that the board as freppy holds it does not have.
+    text: list[Blob] = field(default_factory=list)
 
     @property
     def area(self) -> Area:
@@ -175,6 +180,13 @@ def _pin(word: str, now: tuple[str, str] | None) -> tuple[str, str] | None:
     return None if word in ("TD", "TD.P") else now
 
 
+def _use(word: str, now: str) -> str:
+    """What the copper is for, as the last attribute says."""
+    if word.startswith("TA.AperFunction,"):
+        return word.removeprefix("TA.AperFunction,")
+    return "" if word in ("TD", "TD.AperFunction") else now
+
+
 def read_gerber(text: str) -> Gerber:
     """The dark image of a Gerber file in millimetres, y down like a KiCad board."""
     if len(text) > MAX_BYTES:
@@ -187,6 +199,7 @@ def read_gerber(text: str) -> Gerber:
     at, tool, mode, quadrant = (0.0, 0.0), None, 1, False
     region: list[list[tuple[float, float]]] | None = None
     ended, pin = False, None
+    use, uses = "", {}
     clean = text.replace("\r", "").replace("\n", "")
     end = 0
     for m in _TOKENS.finditer(clean):
@@ -206,7 +219,7 @@ def read_gerber(text: str) -> Gerber:
                     name, _, value = w[3:].partition(",")
                     out.attributes[name] = value
                 elif w.startswith(("TA", "TO", "TD")):
-                    pin = _pin(w, pin)
+                    pin, use = _pin(w, pin), _use(w, use)
                 elif w == "LPD":
                     continue
                 elif w == "LPC":
@@ -223,6 +236,7 @@ def read_gerber(text: str) -> Gerber:
                     except ValueError:
                         raise GerberError(f"aperture {w[:40]!r}") from None
                     apertures[int(f[1])] = f[2], sizes
+                    uses[int(f[1])] = use
                 else:
                     raise GerberError(f"command {w[:40]!r}")
             continue
@@ -232,7 +246,7 @@ def read_gerber(text: str) -> Gerber:
             if a := re.fullmatch(r"G04 #@! TF\.(\w+),(.*)", w):
                 out.attributes[a[1]] = a[2]
             elif w.startswith("G04 #@! T"):
-                pin = _pin(w[8:], pin)
+                pin, use = _pin(w[8:], pin), _use(w[8:], use)
             continue
         if not w:
             continue
@@ -248,8 +262,11 @@ def read_gerber(text: str) -> Gerber:
             elif code == 37:
                 if region is None:
                     raise GerberError("the end of a region without its start")
+                first = len(out.blobs)
                 out.blobs += [blob(loop[:-1] if loop[0] == loop[-1] else loop)
                               for loop in region if len(loop) > 3]  # fmt: skip
+                if use == IDLE:
+                    out.idle |= set(range(first, len(out.blobs)))
                 region = None
             elif code == 75:
                 quadrant = True
@@ -299,6 +316,8 @@ def read_gerber(text: str) -> Gerber:
                     raise GerberError(f"a line drawn with aperture {kind[:20]!r}")
                 r = sizes[0] * unit / 2
                 for a, b in zip([at, *path], path, strict=False):
+                    if uses[tool] == IDLE:
+                        out.idle.add(len(out.blobs))
                     out.blobs.append(blob([a] if a == b else [a, b], r))
         else:
             if tool is None:

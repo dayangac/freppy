@@ -11,6 +11,7 @@ from freppy.engine import Engine
 from freppy.engine.drc import export
 from freppy.engine.modules import Modules
 from freppy.features.order.board import of_file
+from freppy.features.order.gerber import read_gerber
 from freppy.features.order.makers import get_maker
 from freppy.ingest import load, run_kicad_cli
 from freppy.models import Part, Pin, Placement, Track
@@ -186,3 +187,139 @@ def test_a_saved_one_layer_board_with_a_wire_link_is_whole(desk, tmp_path):
     found, order = entries(desk, tmp_path, path)
     assert found["unrouted"].state == "fine" and found["proof"].state == "fine"
     assert order.layers == ["F.Cu"] and found["links"].refs == ["W1"]
+
+
+def test_openings_that_leave_the_pad_covered_are_a_stop(desk, tmp_path):
+    path = save(tmp_path)
+    text = re.sub(r"\(pad_to_mask_clearance [^)]*\)", "", path.read_text())
+    path.write_text(text.replace("(setup", "(setup (pad_to_mask_clearance -0.39)", 1))
+    found, order = entries(desk, tmp_path, path)
+    assert found["proof"].state == "stop" and "solder mask covers" in found["proof"].detail
+    assert "R1" in found["proof"].refs
+    assert next(i for i in order.proof.layers if i.layer == "F.Mask").state == "fail"
+
+
+def test_openings_a_little_smaller_than_the_pad_are_a_look(desk, tmp_path):
+    path = save(tmp_path)
+    text = re.sub(r"\(pad_to_mask_clearance [^)]*\)", "", path.read_text())
+    path.write_text(text.replace("(setup", "(setup (pad_to_mask_clearance -0.08)", 1))
+    found, _ = entries(desk, tmp_path, path)
+    assert found["proof"].state == "fine"
+    assert found["mask"].state == "look" and "R1" in found["mask"].refs
+
+
+@pytest.mark.parametrize(("gap", "state"), [(0.0, "stop"), (0.01, "stop"), (0.08, "look")])
+def test_copper_that_nearly_touches_is_named_without_a_maker(desk, tmp_path, gap, state):
+    # The left edge of R1.2 lies at x = 5.2.
+    near = Track(net="VIN", x1=4, y1=5, x2=5.2 - gap - 0.1, y2=5, width=0.2, layer="F.Cu")
+    path = save(tmp_path, more=[near])
+    path.with_suffix(".kicad_dru").write_text(
+        "(version 1)\n(rule a (constraint clearance (min 0mm)))\n"
+    )
+    found, _ = entries(desk, tmp_path, path, "plain")
+    assert found["close"].state == state
+    assert {"VIN", "OUT"} <= set(found["close"].nets)
+
+
+def test_a_normal_gap_says_nothing_without_a_maker(desk, tmp_path):
+    assert "close" not in entries(desk, tmp_path, save(tmp_path), "plain")[0]
+
+
+def test_two_outlines_are_named_and_a_cutout_is_not(desk, tmp_path):
+    def loop(x0, y0, x1, y1):
+        return (f'(gr_rect (start {x0} {y0}) (end {x1} {y1}) (stroke (width 0.05) (type solid)) '
+                '(fill no) (layer "Edge.Cuts"))')  # fmt: skip
+
+    path = save(tmp_path)
+    text = path.read_text().rstrip()
+    x, y = map(min, zip(*load(path).board.outline[0], strict=True))
+    path.write_text(text[:-1] + loop(x + 40, y, x + 60, y + 10) + ")\n")
+    found, _ = entries(desk, tmp_path, path)
+    assert found["pieces"].state == "look" and "2 separate pieces" in found["pieces"].title
+    path.write_text(text[:-1] + loop(x + 17, y + 8, x + 18.5, y + 10) + ")\n")
+    assert "pieces" not in entries(desk, tmp_path, path)[0]
+
+
+def test_a_value_that_only_the_schematic_has_is_a_look(desk, tmp_path):
+    path = save(tmp_path)
+    path.with_suffix(".kicad_sch").write_text(schematic((1, {}), (2, {})))
+    found, _ = entries(desk, tmp_path, path, "plain")
+    assert found["values"].state == "look" and found["values"].refs == ["R2"]
+    assert "R2 (10k, on the board 1k)" in found["values"].detail
+
+
+@pytest.mark.parametrize(("at", "maker"), [((13, 10.5), "plain"), ((13, 10.5), "pcbway")])
+def test_text_in_copper_is_named_and_is_no_difference(desk, tmp_path, at, maker):
+    path = save(tmp_path)
+    found, order = entries(desk, tmp_path, written(path, *at), maker)
+    assert found["proof"].state == "fine" and "F.Cu" in found["copper-text"].detail
+    layer = next(i for i in order.proof.layers if i.layer == "F.Cu")
+    assert layer.text and "without its text" in layer.reason
+
+
+def test_text_in_copper_that_touches_a_track_is_a_stop(desk, tmp_path):
+    found, _ = entries(desk, tmp_path, written(save(tmp_path), 10, 2), "plain")
+    assert "text drawn in copper touches other copper" in found["proof"].detail
+
+
+def written(path, x, y, words="AB"):
+    text = path.read_text().rstrip()
+    more = f"""(gr_text "{words}" (at {x} {y} 0) (layer "F.Cu")
+      (effects (font (size 1 1) (thickness 0.2))))"""
+    path.write_text(text[:-1] + more + ")\n")
+    return path
+
+
+LOOSE = "(version 1)\n(rule a (constraint clearance (min -1mm)))\n"
+
+
+def line(x1, y1, x2, y2):
+    return (
+        f"(gr_line (start {x1} {y1}) (end {x2} {y2}) (stroke (width 0.3) (type solid)) "
+        '(layer "F.Cu"))'
+    )
+
+
+@pytest.mark.parametrize("maker", ["plain", "jlcpcb"])
+def test_text_in_copper_that_completes_a_short_is_a_stop(desk, tmp_path, maker):
+    # Loose lines reach from VIN and from GND to the two ends of a dash of text.
+    path = dash(desk, tmp_path, maker, 5.25, 11.5)
+    text = path.read_text().rstrip()
+    one = line(4, 10, 4, 11.5) + line(4, 11.5, 4.9, 11.5)
+    path.write_text(text[:-1] + one + ")\n")
+    found, _ = entries(desk, tmp_path, path, maker)
+    assert "touching" not in found
+    two = line(6.54, 10, 6.54, 11.5) + line(6.54, 11.5, 5.6, 11.5)
+    path.write_text(text[:-1] + one + two + ")\n")
+    found, _ = entries(desk, tmp_path, path, maker)
+    assert found["touching"].state == "stop" and {"VIN", "GND"} <= set(found["touching"].nets)
+    plain = re.sub(r"\(gr_text .*?thickness [\d.]+\)+", "", path.read_text(), flags=re.DOTALL)
+    path.write_text(plain)
+    assert "touching" not in entries(desk, tmp_path, path, maker)[0]
+
+
+@pytest.mark.parametrize("maker", ["plain", "jlcpcb"])
+def test_text_in_copper_right_beside_a_net_is_a_stop(desk, tmp_path, maker):
+    # The VIN track at y = 2 is 0.3 mm wide and the dash 0.2 mm high, so 0.02 mm stay free.
+    path = dash(desk, tmp_path, maker, 10, 2 - 0.15 - 0.1 - 0.02)
+    found, _ = entries(desk, tmp_path, path, maker)
+    assert "0.020 mm" in found["proof"].detail and found["proof"].state == "stop"
+
+
+def dash(desk, tmp_path, maker, x, y):
+    """The small board with loose rules and a dash of text whose middle lies at x, y."""
+    path = written(save(tmp_path), 10, 0, "-")
+    path.with_suffix(".kicad_dru").write_text(LOOSE)
+    x0, y0, x1, y1 = drawn(desk, tmp_path, path, maker)[0].box
+    place = f"(at {10 + x - (x0 + x1) / 2} {y - (y0 + y1) / 2} 0)"
+    path.write_text(path.read_text().replace("(at 10 0 0)", place))
+    return path
+
+
+def drawn(desk, tmp_path, path, maker):
+    """The pieces of text in the copper file of the top."""
+    origin = of_file(Engine(tmp_path), path, load(path))
+    order = desk.order(origin, get_maker(maker))
+    file = next(i.file for i in order.proof.layers if i.layer == "F.Cu")
+    gerber = read_gerber(next(desk.folder.glob(f"*/{maker}-*/{file}")).read_text())
+    return [gerber.blobs[i] for i in gerber.idle]

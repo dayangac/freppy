@@ -43,6 +43,8 @@ class Files:
     # Parts that KiCad's own placement file has elsewhere, and those that share a reference.
     unlike: list[str] = field(default_factory=list)
     twice: list[str] = field(default_factory=list)
+    # Parts whose value in the lists is not the one that the board shows.
+    values: dict[str, tuple[str, str]] = field(default_factory=dict)
 
 
 def safe_name(name: str) -> str:
@@ -187,7 +189,7 @@ def write_files(
         drills[kind] = path.rename(folder / f"{name}-{kind}.drl")
     for left in (raw, holes):
         shutil.rmtree(left)
-    rows, left_out, raw = _rows(board, design, maker, off_bom)
+    rows, left_out, raw, shown = _rows(board, design, maker, off_bom)
     unlike = _unlike(rows, raw, _positions(board, folder))
     rows = [replace(r, rotation=r.rotation + (turns or {}).get(r.ref, 0)) for r in rows]
     groups: dict[tuple, list[Row]] = defaultdict(list)
@@ -200,16 +202,22 @@ def write_files(
     placement.write_text(table(maker.cpl, placed), encoding="utf-8", newline="")
     seen = Counter(raw[r.ref] for r in rows)
     twice = [r.ref for r in rows if seen[raw[r.ref]] > 1]
-    return Files(gerbers, drills, parts, placement, rows, left_out, unlike, twice)
+    values = {r.ref: (r.value, shown[r.ref]) for r in rows if _differ(r.value, shown[r.ref])}
+    return Files(gerbers, drills, parts, placement, rows, left_out, unlike, twice, values)
+
+
+def _differ(listed: str, shown: str) -> bool:
+    known = shown.strip() not in ("", "~") and "${" not in listed + shown
+    return known and listed.strip() != shown.strip()
 
 
 def _rows(
     board: Path, design: Design, maker: Maker, off_bom: frozenset[str]
-) -> tuple[list[Row], dict[str, str], dict[str, str]]:
-    """Parts to place, why others are left out, and the reference that the file has for each."""
+) -> tuple[list[Row], dict[str, str], dict[str, str], dict[str, str]]:
+    """Parts to place, why others are left out, and the reference and value in the file."""
     by_ref = {p.ref: p for p in design.parts}
     drilled = {p.ref for p in design.board.pads if p.drill and p.plated}
-    rows, left_out, raw = [], {}, {}
+    rows, left_out, raw, shown = [], {}, {}, {}
     for on_board, name, flags in placed(board):
         ref = on_board.ref
         part = by_ref.get(ref) or on_board
@@ -222,7 +230,7 @@ def _rows(
         elif "exclude_from_pos_files" in flags:
             left_out[ref] = "excluded from the placement file"
         else:
-            raw[ref], at = name, on_board.placement
+            raw[ref], shown[ref], at = name, on_board.value or "", on_board.placement
             rows.append(
                 Row(ref, part.value or on_board.value,
                     (on_board.footprint or "").rpartition(":")[2], number_of(part, maker),
@@ -230,7 +238,7 @@ def _rows(
                     _shown(part.mpn or on_board.mpn or ""))
             )  # fmt: skip
     ordered = {ref: left_out[ref] for ref in sorted(left_out, key=_natural)}
-    return sorted(rows, key=lambda r: _natural(r.ref)), ordered, raw
+    return sorted(rows, key=lambda r: _natural(r.ref)), ordered, raw, shown
 
 
 def _zip(files: list[tuple[str, bytes]]) -> bytes:
