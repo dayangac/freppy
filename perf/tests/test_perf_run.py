@@ -1,4 +1,14 @@
-from perf.run import lost_tests, merge, problems, slower, spread, summarise
+from perf.run import (
+    lost_tests,
+    merge,
+    over_budget,
+    problems,
+    slower,
+    slower_tests,
+    spread,
+    summarise,
+    suspicious,
+)
 
 
 def stat(*cpu):
@@ -78,3 +88,45 @@ def test_worker_results_are_merged():
     out = merge([one, two, {"tests": {}, "kicad": {}}])
     assert set(out["tests"]) == {"a", "b"}
     assert out["kicad"] == {"pcb drc": {"calls": 3, "wall": 5.5}}
+
+
+def test_cpu_budget_allows_for_a_slow_machine_but_not_for_a_fast_one():
+    new = stat(3.0) | {"pace": 0.08}
+    assert not over_budget("a", new, {"cpu": 2}, pace=0.04)
+    assert over_budget("a", new, {"cpu": 2}, pace=0.08)
+    assert over_budget("a", stat(3.0) | {"pace": 0.01}, {"cpu": 2}, pace=0.04)
+    assert over_budget("a", new, {"wall": 2}, pace=0.04)
+
+
+def test_worse_boards_are_a_problem_even_when_faster():
+    old = result(a=stat(2) | {"quality": {"legal": 3, "wire": 100, "vias": 0}})
+
+    def check(**quality):
+        return problems(result(a=stat(1) | {"quality": quality}), old, {})
+
+    assert not check(legal=3, wire=104, vias=0)
+    assert check(legal=2, wire=90, vias=0)
+    assert check(legal=3, wire=106, vias=0)
+    assert check(legal=3, wire=100, vias=1)
+    assert check(legal=3, wire=100)
+
+
+def test_new_tests_do_not_count_as_a_slower_suite():
+    old = {"cpu_by_test": {"a": 10.0, "b": 5.0}}
+    assert not slower_tests({"cpu_by_test": {"a": 10.0, "c": 90.0}}, old)
+    assert slower_tests({"cpu_by_test": {"a": 14.0, "b": 7.0}}, old)
+    loaded = {"cpu_by_test": {"a": 14.0, "b": 7.0}, "pace": 0.08}
+    assert not slower_tests(loaded, old | {"pace": 0.05})
+
+
+def test_less_cpu_time_is_never_a_regression():
+    old, new = stat(9.0, 9.5, 10.0) | {"pace": 0.06}, stat(8.0, 8.3, 9.0) | {"pace": 0.03}
+    assert not problems(result(a=new), result(a=old), {})
+    suite = {"cpu_by_test": {"a": 9.0}, "pace": 0.03}
+    assert not slower_tests(suite, {"cpu_by_test": {"a": 10.0}, "pace": 0.06})
+
+
+def test_a_gain_that_is_too_good_is_pointed_out():
+    old = result(a=stat(0.36), b=stat(2.0))
+    assert len(suspicious(result(a=stat(0.014), b=stat(1.0)), old)) == 1
+    assert not suspicious(result(c=stat(1.0)), old)

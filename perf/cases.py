@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import importlib
 import json
+import math
 import os
 import random
 import resource
@@ -129,7 +130,14 @@ def _board() -> Path:
 
 def ingest_load():
     load, path = need("freppy.ingest", "load"), _board()
-    return lambda: digest(load(path).model_dump(mode="json"))
+    forget = need("freppy.ingest.netlist", "forget")
+
+    def run() -> str:
+        # Otherwise every sample after the first measures the netlist cache.
+        forget()
+        return digest(load(path).model_dump(mode="json"))
+
+    return run
 
 
 def ingest_board():
@@ -139,7 +147,13 @@ def ingest_board():
 
 def ingest_native():
     native, path = need("freppy.ingest", "native_checks"), _board()
-    return lambda: digest(sorted(f.id for f in native(path)))
+    forget = need("freppy.ingest.netlist", "forget")
+
+    def run() -> str:
+        forget()
+        return digest(sorted(f.id for f in native(path)))
+
+    return run
 
 
 def engine_run():
@@ -197,12 +211,17 @@ def program(parts: int, area: float):
 
 
 def _solver(parts: int, area: float):
+    """Three seeds, because the wire length of a single one moves by several percent."""
     solve = need("freppy.frep", "solve_report")
-    task = program(parts, area)
+    tasks = [program(parts, area).model_copy(update={"seed": seed}) for seed in range(3)]
 
-    def run() -> str:
-        found = solve(task)
-        return f"ok={found.ok} wire={found.wirelength} {digest(dump([found.design]))}"
+    def run():
+        found = [solve(task) for task in tasks]
+        quality = {
+            "legal": sum(f.ok for f in found),
+            "wire": round(sum(f.wirelength for f in found) / len(found), 2),
+        }
+        return digest(dump([f.design for f in found])), quality
 
     return run
 
@@ -261,10 +280,16 @@ def router():
     machine = need("freppy.machine", "get_machine")("generic-fab")
     design = open_design()
 
-    def run() -> str:
-        found = route(design, machine, seed=0, timeout=60)
-        tracks = digest(found.design.model_dump(mode="json"))
-        return f"complete={found.complete} unrouted={len(found.unrouted)} {tracks}"
+    def run():
+        found = route(design, machine, seed=0, timeout=600)
+        board = found.design.board
+        quality = {
+            "complete": int(found.complete),
+            "unrouted": len(found.unrouted),
+            "track_mm": round(sum(math.dist((t.x1, t.y1), (t.x2, t.y2)) for t in board.tracks), 1),
+            "vias": len(board.vias),
+        }
+        return digest(found.design.model_dump(mode="json")), quality
 
     return run
 
@@ -282,10 +307,10 @@ def freppmaxx():
     if not real.symbol_dirs():
         raise Skip("KiCad libraries are not installed")
 
-    def run() -> str:
+    def run():
         found = asyncio.run(build(fakes.SPEC_TEXT, machine, real.blinky(), candidates=9, jobs=0))
-        legal = sum(c.legal for c in found)
-        return f"legal={legal}/{len(found)} {digest(dump(found))}"
+        quality = {"legal": sum(c.legal for c in found), "score": round(found[0].score or 0, 2)}
+        return digest(dump(found)), quality
 
     return run
 
@@ -297,7 +322,7 @@ CASES: dict[str, tuple[Callable, int]] = {
     "ingest_load": (ingest_load, 5),
     "ingest_native": (ingest_native, 3),
     "engine_run": (engine_run, 5),
-    "solver": (solver, 5),
+    "solver": (solver, 3),
     "solver_tight": (solver_tight, 3),
     "router": (router, 3),
     "freppmaxx": (freppmaxx, 3),
@@ -319,13 +344,15 @@ def measure(name: str) -> dict:
     except Skip as exc:
         return {"skipped": str(exc)}
     run()
-    samples, outputs = [], set()
+    samples, outputs, quality = [], set(), {}
     for _ in range(repeats):
         wall, used = time.perf_counter(), cpu()
         output = run()
         samples.append({"cpu": cpu() - used, "wall": time.perf_counter() - wall})
+        if isinstance(output, tuple):
+            output, quality = output
         outputs.add(output)
-    return {"samples": samples, "output": sorted(outputs)}
+    return {"samples": samples, "output": sorted(outputs), "quality": quality}
 
 
 if __name__ == "__main__":

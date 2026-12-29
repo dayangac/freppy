@@ -85,7 +85,13 @@ def numba_path(cost, via, n, width, sources, targets, goal, tables, weight, budg
 
 def library() -> ctypes._CFuncPtr:
     source = Path(__file__).with_name("kernel.c")
-    built = source.with_suffix(".dylib" if sys.platform == "darwin" else ".so")
+    # Beside the results, which git ignores.
+    built = (
+        source.parents[1]
+        / "results"
+        / ("kernel.dylib" if sys.platform == "darwin" else "kernel.so")
+    )
+    built.parent.mkdir(exist_ok=True)
     if not built.exists() or built.stat().st_mtime < source.stat().st_mtime:
         # Fused multiply-add rounds differently from Python and could change a route.
         flags = ["-O2", "-ffp-contract=off", "-shared", "-fPIC"]

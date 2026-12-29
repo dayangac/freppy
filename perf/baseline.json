@@ -1,465 +1,918 @@
 {
- "time": "2026-12-29T15:43:57+0300",
+ "time": "2026-12-29T16:43:55+0300",
  "machine": {
   "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
   "arch": "arm64",
   "cores": 18,
   "python": "3.13.5",
   "load": [
-   75.1,
-   119.1,
-   112.0
+   160.1,
+   116.2,
+   114.6
   ]
  },
  "git": {
   "commit": "4889d256f8df92774dd0ead3b8552292e4e0132d",
   "branch": "harness",
   "dirty": true,
-  "tree": "970b080fb0fdedc4",
-  "changed_while_running": true
+  "tree": "5e6dd76e08aa12e2",
+  "changed_while_running": false
  },
  "benchmarks": {
   "import_freppy": {
    "runs": 9,
    "cpu": {
-    "median": 0.0204,
-    "min": 0.0194,
-    "max": 0.0207
+    "median": 0.0207,
+    "min": 0.0197,
+    "max": 0.0217
    },
    "wall": {
-    "median": 0.0234,
-    "min": 0.022,
-    "max": 0.0259
+    "median": 0.0237,
+    "min": 0.0231,
+    "max": 0.0254
    },
-   "pace": 0.04415
+   "pace": 0.03696
   },
   "import_models": {
    "runs": 9,
    "cpu": {
-    "median": 0.1433,
-    "min": 0.1336,
-    "max": 0.1517
+    "median": 0.1292,
+    "min": 0.1226,
+    "max": 0.1432
    },
    "wall": {
-    "median": 0.1692,
-    "min": 0.139,
-    "max": 0.2234
+    "median": 0.1359,
+    "min": 0.1266,
+    "max": 0.1519
    },
-   "pace": 0.05419
+   "pace": 0.0528
   },
   "import_cli": {
    "runs": 9,
    "cpu": {
-    "median": 0.292,
-    "min": 0.2696,
-    "max": 0.3285
+    "median": 0.2357,
+    "min": 0.1921,
+    "max": 0.2515
    },
    "wall": {
-    "median": 0.4325,
-    "min": 0.323,
-    "max": 0.5106
+    "median": 0.2759,
+    "min": 0.198,
+    "max": 0.3268
    },
-   "pace": 0.04939
+   "pace": 0.04066
   },
   "cli_help": {
    "runs": 9,
    "cpu": {
-    "median": 0.3538,
-    "min": 0.3103,
-    "max": 0.3795
+    "median": 0.277,
+    "min": 0.2678,
+    "max": 0.333
    },
    "wall": {
-    "median": 0.4734,
-    "min": 0.355,
-    "max": 0.5361
+    "median": 0.3041,
+    "min": 0.2728,
+    "max": 0.4578
    },
-   "pace": 0.05378
+   "pace": 0.04084
   },
-  "cold_symbols": {
+  "symbols": {
    "runs": 3,
    "cpu": {
-    "median": 1.0038,
-    "min": 0.9908,
-    "max": 1.0327
+    "median": 0.9973,
+    "min": 0.9909,
+    "max": 1.0139
    },
    "wall": {
-    "median": 1.4932,
-    "min": 1.4751,
-    "max": 1.6577
+    "median": 1.4745,
+    "min": 1.246,
+    "max": 1.6138
    },
-   "pace": 0.06285
+   "pace": 0.04173
   },
-  "cold_footprints": {
+  "footprints_cold": {
    "runs": 3,
    "cpu": {
-    "median": 3.1955,
-    "min": 3.0228,
-    "max": 3.2137
+    "median": 2.1752,
+    "min": 2.1255,
+    "max": 2.2632
    },
    "wall": {
-    "median": 2.3189,
-    "min": 2.2978,
-    "max": 2.5545
+    "median": 1.7946,
+    "min": 1.7097,
+    "max": 1.8461
    },
-   "pace": 0.06325
+   "pace": 0.04182
+  },
+  "footprints_warm": {
+   "runs": 3,
+   "cpu": {
+    "median": 0.5094,
+    "min": 0.4906,
+    "max": 0.5163
+   },
+   "wall": {
+    "median": 0.5716,
+    "min": 0.5543,
+    "max": 0.6185
+   },
+   "pace": 0.03459
   },
   "field_build": {
    "runs": 7,
    "cpu": {
-    "median": 0.089,
-    "min": 0.0866,
-    "max": 0.113
+    "median": 0.0862,
+    "min": 0.0845,
+    "max": 0.1069
    },
    "wall": {
-    "median": 0.173,
-    "min": 0.147,
-    "max": 0.205
+    "median": 0.1069,
+    "min": 0.0957,
+    "max": 0.143
    },
    "output": [
     "05566240fa246cf0"
    ],
-   "pace": 0.0622
+   "quality": {},
+   "pace": 0.0349
   },
   "field_check": {
    "runs": 7,
    "cpu": {
-    "median": 0.2604,
-    "min": 0.2457,
-    "max": 0.306
+    "median": 0.284,
+    "min": 0.2575,
+    "max": 0.3162
    },
    "wall": {
-    "median": 0.4656,
-    "min": 0.42,
-    "max": 0.5192
+    "median": 0.3832,
+    "min": 0.3022,
+    "max": 0.513
    },
    "output": [
-    "c1f58b896c873b79"
+    "0ded07ca8af0ca3a"
    ],
-   "pace": 0.05504
+   "quality": {},
+   "pace": 0.03335
   },
   "ingest_board": {
    "runs": 7,
    "cpu": {
-    "median": 0.0111,
-    "min": 0.0105,
-    "max": 0.013
+    "median": 0.0113,
+    "min": 0.0108,
+    "max": 0.0126
    },
    "wall": {
-    "median": 0.0146,
-    "min": 0.011,
-    "max": 0.0355
+    "median": 0.0115,
+    "min": 0.0108,
+    "max": 0.0132
    },
    "output": [
-    "3e4de6205407b8f4"
+    "61e3d0367b0a8334"
    ],
-   "pace": 0.04354
+   "quality": {},
+   "pace": 0.03272
   },
   "ingest_load": {
    "runs": 5,
    "cpu": {
-    "median": 0.3686,
-    "min": 0.3621,
-    "max": 0.3783
+    "median": 0.3683,
+    "min": 0.3596,
+    "max": 0.3767
    },
    "wall": {
-    "median": 0.4958,
-    "min": 0.4802,
-    "max": 0.6435
+    "median": 0.5488,
+    "min": 0.4979,
+    "max": 0.5881
    },
    "output": [
-    "0eee8ce2e2eecb70"
+    "56bff268bab35d33"
    ],
-   "pace": 0.04775
+   "quality": {},
+   "pace": 0.03765
   },
   "ingest_native": {
    "runs": 3,
    "cpu": {
-    "median": 1.2145,
-    "min": 1.1844,
-    "max": 1.2317
+    "median": 1.5471,
+    "min": 1.5387,
+    "max": 1.5575
    },
    "wall": {
-    "median": 1.2169,
-    "min": 1.1297,
-    "max": 1.2251
+    "median": 1.2121,
+    "min": 1.1879,
+    "max": 1.2796
    },
    "output": [
     "c3b4206c56614123"
    ],
-   "pace": 0.0593
+   "quality": {},
+   "pace": 0.04196
   },
   "engine_run": {
    "runs": 5,
    "cpu": {
-    "median": 0.3731,
-    "min": 0.3675,
-    "max": 0.3801
+    "median": 2.122,
+    "min": 2.0868,
+    "max": 2.2087
    },
    "wall": {
-    "median": 0.3963,
-    "min": 0.3812,
-    "max": 0.4045
+    "median": 3.6845,
+    "min": 3.5578,
+    "max": 4.0619
    },
    "output": [
     "f8de79cca3ad270d"
    ],
-   "pace": 0.05376
+   "quality": {},
+   "pace": 0.03506
   },
   "solver": {
-   "runs": 5,
+   "runs": 3,
    "cpu": {
-    "median": 1.1157,
-    "min": 1.0848,
-    "max": 1.1811
+    "median": 3.3468,
+    "min": 3.3309,
+    "max": 3.3556
    },
    "wall": {
-    "median": 1.1964,
-    "min": 1.1764,
-    "max": 1.2972
+    "median": 7.9749,
+    "min": 4.5221,
+    "max": 9.0304
    },
    "output": [
-    "ok=True wire=328.275 3aceed4a327b613f"
+    "3edd60920ffea1b9"
    ],
-   "pace": 0.05635
+   "quality": {
+    "legal": 3,
+    "wire": 327.82
+   },
+   "pace": 0.04978
   },
   "solver_tight": {
    "runs": 3,
    "cpu": {
-    "median": 1.9528,
-    "min": 1.8264,
-    "max": 2.189
+    "median": 5.4888,
+    "min": 5.4292,
+    "max": 5.522
    },
    "wall": {
-    "median": 3.0647,
-    "min": 2.1953,
-    "max": 4.0997
+    "median": 15.3382,
+    "min": 13.4536,
+    "max": 16.9127
    },
    "output": [
-    "ok=True wire=943.545 94d8123a795a6edb"
+    "d503c9cb4e4174fa"
    ],
-   "pace": 0.05136
+   "quality": {
+    "legal": 3,
+    "wire": 757.5
+   },
+   "pace": 0.04417
   },
   "router": {
    "runs": 3,
    "cpu": {
-    "median": 5.7864,
-    "min": 5.7646,
-    "max": 5.8512
+    "median": 1.7841,
+    "min": 1.7485,
+    "max": 1.7916
    },
    "wall": {
-    "median": 10.5605,
-    "min": 9.8556,
-    "max": 12.1434
+    "median": 5.5069,
+    "min": 5.2863,
+    "max": 5.7905
    },
    "output": [
-    "complete=True unrouted=0 69c4c09444677b5a"
+    "856777f85c62c515"
    ],
-   "pace": 0.04485
+   "quality": {
+    "complete": 1,
+    "unrouted": 0,
+    "track_mm": 996.1,
+    "vias": 73
+   },
+   "pace": 0.05022
   },
   "freppmaxx": {
    "runs": 3,
    "cpu": {
-    "median": 11.2646,
-    "min": 11.1511,
-    "max": 14.1886
+    "median": 9.1038,
+    "min": 9.0904,
+    "max": 9.2159
    },
    "wall": {
-    "median": 10.0466,
-    "min": 9.7811,
-    "max": 11.0366
+    "median": 9.9871,
+    "min": 9.5893,
+    "max": 10.5945
    },
    "output": [
-    "legal=9/9 2053a8a79ccb0d51"
+    "a33a61534c9a61ac"
    ],
-   "pace": 0.04714
+   "quality": {
+    "legal": 9,
+    "score": 64.4
+   },
+   "pace": 0.04879
   },
   "gui_build": {
    "runs": 3,
    "cpu": {
-    "median": 1.656,
-    "min": 1.6253,
-    "max": 1.7826
+    "median": 1.8215,
+    "min": 1.8047,
+    "max": 1.9568
    },
    "wall": {
-    "median": 1.6166,
-    "min": 1.4547,
-    "max": 1.7802
+    "median": 2.0797,
+    "min": 2.0274,
+    "max": 2.3038
    },
-   "bundle_bytes": 606692,
-   "code_gzip_bytes": 110456,
-   "pace": 0.04276
+   "bundle_bytes": 616426,
+   "code_gzip_bytes": 113348,
+   "pace": 0.04677
   },
   "tests": {
    "runs": 1,
    "cpu": {
-    "median": 149.792,
-    "min": 149.792,
-    "max": 149.792
+    "median": 227.3027,
+    "min": 227.3027,
+    "max": 227.3027
    },
    "wall": {
-    "median": 232.6066,
-    "min": 232.6066,
-    "max": 232.6066
+    "median": 65.0743,
+    "min": 65.0743,
+    "max": 65.0743
    },
    "folders": {
-    "tests/author": {
-     "tests": 60,
-     "cpu": 27.857
+    "tests/frep": {
+     "tests": 424,
+     "cpu": 25.068
     },
     "tests/checks": {
-     "tests": 337,
-     "cpu": 0.585
+     "tests": 443,
+     "cpu": 0.963
+    },
+    "tests/engine": {
+     "tests": 197,
+     "cpu": 27.744
+    },
+    "tests/parts": {
+     "tests": 151,
+     "cpu": 19.057
+    },
+    "tests/ingest": {
+     "tests": 152,
+     "cpu": 26.707
+    },
+    "bench/tests": {
+     "tests": 66,
+     "cpu": 1.874
+    },
+    "tests/route": {
+     "tests": 66,
+     "cpu": 21.445
+    },
+    "tests/review": {
+     "tests": 225,
+     "cpu": 12.0
+    },
+    "tests/server": {
+     "tests": 84,
+     "cpu": 3.862
+    },
+    "tests/author": {
+     "tests": 126,
+     "cpu": 47.242
+    },
+    "perf/tests": {
+     "tests": 12,
+     "cpu": 0.001
+    },
+    "tests/export": {
+     "tests": 67,
+     "cpu": 34.174
     },
     "tests/contracts": {
      "tests": 4,
-     "cpu": 0.001
+     "cpu": 0.002
     },
-    "tests/engine": {
-     "tests": 158,
-     "cpu": 24.003
-    },
-    "tests/export": {
-     "tests": 55,
-     "cpu": 27.195
-    },
-    "tests/frep": {
-     "tests": 416,
-     "cpu": 25.526
-    },
-    "tests/ingest": {
-     "tests": 114,
-     "cpu": 9.717
-    },
-    "tests/parts": {
-     "tests": 116,
-     "cpu": 16.812
-    },
-    "tests/review": {
-     "tests": 207,
-     "cpu": 13.033
-    },
-    "tests/server": {
-     "tests": 70,
-     "cpu": 2.311
-    },
-    "bench/tests": {
-     "tests": 42,
-     "cpu": 0.777
+    "tests/machine": {
+     "tests": 44,
+     "cpu": 0.054
     }
    },
    "slowest": [
     [
      "tests/author/test_author_real.py::test_real_search_is_repeatable_across_processes",
-     15.644
+     20.225
     ],
     [
-     "tests/parts/test_against_kicad.py::test_pads_match_kicads_own_geometry",
-     7.839
+     "tests/route/test_route.py::test_crossing_nets_need_two_layers",
+     9.226
     ],
     [
      "tests/author/test_author_real.py::test_real_modules_build_a_board_that_kicad_accepts",
-     7.236
+     8.425
+    ],
+    [
+     "tests/parts/test_against_kicad.py::test_pads_match_kicads_own_geometry",
+     6.182
     ],
     [
      "tests/engine/test_proof.py::test_wrong_pin_is_carried_through_to_checked_copper[True]",
-     5.722
+     4.553
     ],
     [
      "tests/engine/test_proof.py::test_wrong_pin_is_carried_through_to_checked_copper[False]",
-     4.134
+     3.415
     ],
     [
-     "tests/engine/test_proof.py::test_zones_are_filled_with_the_rules_of_the_project[0.3]",
-     3.083
-    ],
-    [
-     "tests/parts/test_against_kicad.py::test_board_and_library_readers_agree",
-     2.843
-    ],
-    [
-     "tests/export/test_export.py::test_a_track_below_the_machine_minimum_is_reported",
-     2.817
-    ],
-    [
-     "tests/engine/test_proof.py::test_drc_notices_a_circuit_fix_without_new_copper",
-     2.386
-    ],
-    [
-     "tests/ingest/test_kicad.py::test_native_findings",
-     2.382
+     "tests/author/test_author_build.py::test_same_seed_same_boards_in_processes_and_in_line",
+     3.335
     ],
     [
      "tests/frep/test_solve.py::test_contradiction_names_the_constraint",
-     2.337
+     2.811
+    ],
+    [
+     "tests/engine/test_proof.py::test_zones_are_filled_with_the_rules_of_the_project[0.3]",
+     2.775
     ],
     [
      "tests/engine/test_proof.py::test_zones_are_filled_with_the_rules_of_the_project[0.9]",
-     2.222
+     2.721
     ],
     [
-     "tests/export/test_export.py::test_footprints_still_match_their_library",
-     1.793
+     "tests/ingest/test_net_findings.py::test_old_names_become_one_info_finding",
+     2.645
     ],
     [
-     "tests/export/test_carry.py::test_template_boards_keep_their_items[Edgeberry_Cartridge]",
-     1.648
+     "tests/ingest/test_kicad.py::test_native_findings",
+     2.255
     ],
     [
-     "tests/export/test_export.py::test_kicad_accepts_the_board",
-     1.637
+     "tests/parts/test_against_kicad.py::test_board_and_library_readers_agree",
+     2.226
+    ],
+    [
+     "tests/engine/test_proof.py::test_drc_notices_a_circuit_fix_without_new_copper",
+     2.092
+    ],
+    [
+     "tests/engine/test_demo.py::test_demo_repairs_every_fault_without_a_model",
+     2.086
+    ],
+    [
+     "tests/export/test_export.py::test_a_track_below_the_machine_minimum_is_reported",
+     1.999
+    ],
+    [
+     "tests/ingest/test_net_findings.py::test_the_netlist_is_read_again_only_when_the_schematic_changes",
+     1.89
     ],
     [
      "tests/engine/test_proof.py::test_the_board_hides_its_fault_from_kicad",
-     1.588
+     1.796
     ],
     [
-     "tests/ingest/test_kicad.py::test_source_folder_is_untouched",
-     1.556
+     "tests/export/test_export.py::test_kicad_accepts_the_board",
+     1.722
     ],
     [
-     "tests/export/test_carry.py::test_template_boards_keep_their_items[Arduino_Micro]",
-     1.551
-    ],
-    [
-     "tests/export/test_carry.py::test_template_boards_keep_their_items[API_Series-500]",
-     1.503
-    ],
-    [
-     "tests/frep/test_shapes.py::test_seed_argument_overrides_the_program",
-     1.419
+     "tests/export/test_carry.py::test_template_boards_keep_their_items[Edgeberry_Cartridge]",
+     1.698
     ]
    ],
    "kicad": {
     "version": {
-     "calls": 3,
-     "wall": 0.51
-    },
-    "pcb drc": {
-     "calls": 47,
-     "wall": 45.43
-    },
-    "sch erc": {
-     "calls": 7,
-     "wall": 5.02
+     "calls": 6,
+     "wall": 1.0
     },
     "sch export netlist": {
-     "calls": 34,
-     "wall": 13.07
+     "calls": 30,
+     "wall": 9.96
     },
-    "pcb export gerbers": {
-     "calls": 1,
-     "wall": 0.47
+    "sch erc": {
+     "calls": 21,
+     "wall": 8.72
+    },
+    "pcb drc": {
+     "calls": 74,
+     "wall": 59.58
     },
     "pcb export drill": {
      "calls": 2,
-     "wall": 1.3
+     "wall": 0.75
     },
     "pcb nonsense": {
      "calls": 1,
-     "wall": 0.29
+     "wall": 0.17
+    },
+    "pcb export gerbers": {
+     "calls": 1,
+     "wall": 0.44
     }
    },
+   "cpu_by_test": {
+    "bench/tests/test_corpus.py::test_built_cases_hold_only_design_files": 0.066,
+    "bench/tests/test_isolation.py::test_sandbox_blocks_the_benchmark_and_allows_the_case": 0.073,
+    "bench/tests/test_kicad.py::test_nothing_in_bench_starts_kicad_itself": 0.24,
+    "bench/tests/test_run.py::test_incomplete_runs_do_not_count_on_clean_designs": 0.124,
+    "bench/tests/test_run.py::test_no_false_positive_figure_before_clean_designs_are_reviewed": 0.124,
+    "bench/tests/test_run.py::test_report_counts_value_refutations_and_empty_budgets": 0.41,
+    "bench/tests/test_run.py::test_report_fills_the_summary_and_hides_heldout": 0.456,
+    "bench/tests/test_run.py::test_the_low_cost_arm_has_its_own_cap": 0.11,
+    "tests/author/test_author_build.py::test_a_broken_listener_does_not_break_the_build": 0.079,
+    "tests/author/test_author_build.py::test_a_broken_on_candidate_does_not_break_the_build": 0.085,
+    "tests/author/test_author_build.py::test_a_search_without_progress_gives_up": 0.102,
+    "tests/author/test_author_build.py::test_an_unpublished_limit_is_left_out_and_said_so[edge_clearance]": 0.064,
+    "tests/author/test_author_build.py::test_an_unpublished_limit_is_left_out_and_said_so[min_annular]": 0.073,
+    "tests/author/test_author_build.py::test_assumptions_and_questions_reach_the_result": 0.079,
+    "tests/author/test_author_build.py::test_bad_pins_get_precise_errors_and_a_second_try": 0.084,
+    "tests/author/test_author_build.py::test_cancelling_ends_quickly_and_leaves_no_processes": 0.605,
+    "tests/author/test_author_build.py::test_choices_outside_the_results_are_refused": 0.067,
+    "tests/author/test_author_build.py::test_demand_lost_with_the_layout_call_makes_the_board_illegal": 0.077,
+    "tests/author/test_author_build.py::test_demand_no_rule_can_express_is_reported": 0.072,
+    "tests/author/test_author_build.py::test_description_becomes_a_legal_board": 0.097,
+    "tests/author/test_author_build.py::test_failed_layout_call_falls_back_to_the_baseline": 0.06,
+    "tests/author/test_author_build.py::test_footprint_must_have_the_symbol_pins_and_be_makeable": 0.065,
+    "tests/author/test_author_build.py::test_forgotten_and_doubled_pins_are_rejected": 0.081,
+    "tests/author/test_author_build.py::test_forgotten_placement_demand_is_sent_back": 0.072,
+    "tests/author/test_author_build.py::test_instructions_in_library_text_stay_data": 0.063,
+    "tests/author/test_author_build.py::test_invalid_schema_is_reported_back": 0.073,
+    "tests/author/test_author_build.py::test_missing_part_can_be_added": 0.082,
+    "tests/author/test_author_build.py::test_new_search_words_are_tried": 0.056,
+    "tests/author/test_author_build.py::test_objection_without_a_real_place_is_dropped": 0.059,
+    "tests/author/test_author_build.py::test_objections_send_the_netlist_back_and_the_reviewer_sees_no_reasoning": 0.061,
+    "tests/author/test_author_build.py::test_on_candidate_gets_each_design_just_before_its_event": 0.758,
+    "tests/author/test_author_build.py::test_placement_demands_hold_in_every_idea_with_the_baseline_too": 0.582,
+    "tests/author/test_author_build.py::test_same_seed_same_boards_in_processes_and_in_line": 3.335,
+    "tests/author/test_author_build.py::test_search_ranks_links_parents_and_uses_no_more_calls": 1.188,
+    "tests/author/test_author_build.py::test_search_stops_when_the_score_levels_off": 0.449,
+    "tests/author/test_author_build.py::test_size_not_in_the_description_is_refused": 0.077,
+    "tests/author/test_author_build.py::test_standing_objection_makes_every_board_illegal": 0.098,
+    "tests/author/test_author_build.py::test_stop_keeps_what_was_found": 0.28,
+    "tests/author/test_author_real.py::test_real_modules_build_a_board_that_kicad_accepts": 8.425,
+    "tests/author/test_author_real.py::test_real_search_is_repeatable_across_processes": 20.225,
+    "tests/author/test_author_real.py::test_realised_pads_sit_where_the_solver_put_them[0-bottom]": 0.063,
+    "tests/author/test_author_real.py::test_realised_pads_sit_where_the_solver_put_them[0-top]": 0.2,
+    "tests/author/test_author_real.py::test_realised_pads_sit_where_the_solver_put_them[180-bottom]": 0.066,
+    "tests/author/test_author_real.py::test_realised_pads_sit_where_the_solver_put_them[180-top]": 0.187,
+    "tests/author/test_author_real.py::test_realised_pads_sit_where_the_solver_put_them[270-bottom]": 0.063,
+    "tests/author/test_author_real.py::test_realised_pads_sit_where_the_solver_put_them[270-top]": 0.181,
+    "tests/author/test_author_real.py::test_realised_pads_sit_where_the_solver_put_them[90-bottom]": 0.068,
+    "tests/author/test_author_real.py::test_realised_pads_sit_where_the_solver_put_them[90-top]": 0.179,
+    "tests/author/test_author_real.py::test_symbols_give_pin_names_and_types": 0.627,
+    "tests/author/test_author_rules.py::test_a_distance_wider_than_the_board_is_sent_back": 0.068,
+    "tests/author/test_author_rules.py::test_a_limit_called_exact_is_sent_back_and_the_board_shrinks": 1.67,
+    "tests/author/test_author_rules.py::test_a_pin_outside_its_datasheet_range_goes_back_and_then_stays_as_a_warning": 0.156,
+    "tests/author/test_author_rules.py::test_a_wrong_footprint_is_sent_back": 0.083,
+    "tests/author/test_author_rules.py::test_an_assumed_placement_does_not_condemn_the_board": 0.051,
+    "tests/author/test_author_rules.py::test_an_exact_size_stays": 0.621,
+    "tests/author/test_author_rules.py::test_an_unknown_direction_is_a_warning": 0.084,
+    "tests/author/test_author_rules.py::test_facts_are_read_again_only_for_changed_parts": 0.086,
+    "tests/author/test_author_rules.py::test_facts_reach_the_writer_the_reviewer_and_the_checks": 0.088,
+    "tests/author/test_author_rules.py::test_functional_placement_becomes_rules_and_listed_assumptions": 0.305,
+    "tests/author/test_author_rules.py::test_missing_facts_are_reported_as_gaps": 0.079,
+    "tests/author/test_author_rules.py::test_ranges_inside_the_limits_or_without_facts_are_silent": 0.162,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-bottom-bottom]": 0.13,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-bottom-left]": 0.127,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-bottom-right]": 0.128,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-bottom-top]": 0.128,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-left-bottom]": 0.14,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-left-left]": 0.165,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-left-right]": 0.141,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-left-top]": 0.152,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-right-bottom]": 0.14,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-right-left]": 0.137,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-right-right]": 0.138,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-right-top]": 0.135,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-top-bottom]": 0.131,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-top-left]": 0.121,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-top-right]": 0.131,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-top-top]": 0.126,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-bottom-bottom]": 0.148,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-bottom-left]": 0.133,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-bottom-right]": 0.152,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-bottom-top]": 0.14,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-left-bottom]": 0.134,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-left-left]": 0.134,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-left-right]": 0.14,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-left-top]": 0.144,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-right-bottom]": 0.142,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-right-left]": 0.132,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-right-right]": 0.131,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-right-top]": 0.14,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-top-bottom]": 0.136,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-top-left]": 0.133,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-top-right]": 0.139,
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-top-top]": 0.136,
+    "tests/engine/test_budget.py::test_a_pass_with_facts_cut_short_says_so_in_the_headline": 0.23,
+    "tests/engine/test_budget.py::test_an_unverified_error_must_be_settled_by_a_person[no answer]": 0.202,
+    "tests/engine/test_budget.py::test_an_unverified_error_must_be_settled_by_a_person[unverified]": 0.203,
+    "tests/engine/test_budget.py::test_claims_are_reported_when_the_verifier_crashes_or_the_run_is_cancelled": 0.062,
+    "tests/engine/test_budget.py::test_more_budget_continues_the_facts_and_the_same_budget_reuses_them": 0.247,
+    "tests/engine/test_budget.py::test_the_real_reviewer_names_the_parts_it_could_not_pay_for": 0.14,
+    "tests/engine/test_budget.py::test_unverified_claim_is_never_repaired": 0.125,
+    "tests/engine/test_builds.py::test_shared_cause_and_limit_are_reported": 0.052,
+    "tests/engine/test_demo.py::test_demo_repairs_every_fault_without_a_model": 2.086,
+    "tests/engine/test_engine.py::test_a_pass_says_when_it_needs_repairs": 0.071,
+    "tests/engine/test_engine.py::test_changed_input_marks_later_stages_stale": 0.054,
+    "tests/engine/test_engine.py::test_dismiss_after_finish_changes_verdict_and_survives_rerun": 0.052,
+    "tests/engine/test_engine.py::test_dismissal_does_not_cover_a_different_claim": 0.057,
+    "tests/engine/test_engine.py::test_process_crash_and_resume": 0.285,
+    "tests/engine/test_faults.py::test_attempts_are_structured_on_the_run": 0.056,
+    "tests/engine/test_kicad_calls.py::test_every_kicad_call_uses_a_copy_of_the_settings": 1.07,
+    "tests/engine/test_layout.py::test_fills_stay_out_of_everything_but_their_own_files": 0.062,
+    "tests/engine/test_proof.py::test_custom_rules_of_the_project_shape_the_fill": 1.548,
+    "tests/engine/test_proof.py::test_drc_notices_a_circuit_fix_without_new_copper": 2.092,
+    "tests/engine/test_proof.py::test_the_board_hides_its_fault_from_kicad": 1.796,
+    "tests/engine/test_proof.py::test_wrong_pin_is_carried_through_to_checked_copper[False]": 3.415,
+    "tests/engine/test_proof.py::test_wrong_pin_is_carried_through_to_checked_copper[True]": 4.553,
+    "tests/engine/test_proof.py::test_zones_are_filled_with_the_rules_of_the_project[0.3]": 2.775,
+    "tests/engine/test_proof.py::test_zones_are_filled_with_the_rules_of_the_project[0.9]": 2.721,
+    "tests/engine/test_repair.py::test_approval_survives_interruption": 0.056,
+    "tests/engine/test_repair.py::test_cancel_keeps_accepted_repairs_in_the_report": 0.051,
+    "tests/export/test_carry.py::test_ids_stay_unique_when_an_export_is_exported_again": 0.103,
+    "tests/export/test_carry.py::test_pads_naming_absent_layers_do_not_grow_the_stack": 0.381,
+    "tests/export/test_carry.py::test_template_boards_keep_their_items[API_Series-500]": 1.537,
+    "tests/export/test_carry.py::test_template_boards_keep_their_items[Arduino_Micro]": 1.588,
+    "tests/export/test_carry.py::test_template_boards_keep_their_items[Arduino_Uno]": 1.696,
+    "tests/export/test_carry.py::test_template_boards_keep_their_items[Edgeberry_Cartridge]": 1.698,
+    "tests/export/test_carry.py::test_template_boards_keep_their_items[EuroCard160mmX100mm]": 1.395,
+    "tests/export/test_carry.py::test_unmodelled_items_are_carried": 0.83,
+    "tests/export/test_export.py::test_a_moved_part_with_a_new_value_keeps_its_drawings": 0.677,
+    "tests/export/test_export.py::test_a_track_below_the_machine_minimum_is_reported": 1.999,
+    "tests/export/test_export.py::test_custom_rules_shape_the_fill": 1.318,
+    "tests/export/test_export.py::test_drc_still_sees_real_mistakes": 0.408,
+    "tests/export/test_export.py::test_filling_leaves_the_users_settings_alone": 0.368,
+    "tests/export/test_export.py::test_footprint_keepouts_are_not_doubled": 0.497,
+    "tests/export/test_export.py::test_footprints_from_the_library_match_it[0.0-bottom]": 0.853,
+    "tests/export/test_export.py::test_footprints_from_the_library_match_it[0.0-top]": 0.894,
+    "tests/export/test_export.py::test_footprints_from_the_library_match_it[33.0-bottom]": 0.9,
+    "tests/export/test_export.py::test_footprints_from_the_library_match_it[33.0-top]": 0.935,
+    "tests/export/test_export.py::test_footprints_from_the_library_match_it[90.0-bottom]": 0.907,
+    "tests/export/test_export.py::test_footprints_from_the_library_match_it[90.0-top]": 0.864,
+    "tests/export/test_export.py::test_footprints_still_match_their_library": 1.578,
+    "tests/export/test_export.py::test_four_layers": 0.409,
+    "tests/export/test_export.py::test_kicad_accepts_the_board": 1.722,
+    "tests/export/test_export.py::test_library_pads_survive_export[0.0-bottom]": 0.414,
+    "tests/export/test_export.py::test_library_pads_survive_export[0.0-top]": 0.417,
+    "tests/export/test_export.py::test_library_pads_survive_export[33.0-bottom]": 0.4,
+    "tests/export/test_export.py::test_library_pads_survive_export[33.0-top]": 0.385,
+    "tests/export/test_export.py::test_library_pads_survive_export[90.0-bottom]": 0.401,
+    "tests/export/test_export.py::test_library_pads_survive_export[90.0-top]": 0.39,
+    "tests/export/test_export.py::test_machine_gap_replaces_kicads_default_clearance": 0.868,
+    "tests/export/test_export.py::test_machine_rules_reach_drc": 0.43,
+    "tests/export/test_export.py::test_refill_puts_no_copper_in_a_keepout": 0.696,
+    "tests/export/test_labels.py::test_copper_too_near_a_hole_is_reported": 1.232,
+    "tests/export/test_labels.py::test_labels_land_where_the_board_wants_them[Nowhere:Unknown-bottom]": 0.368,
+    "tests/export/test_labels.py::test_labels_land_where_the_board_wants_them[Nowhere:Unknown-top]": 0.363,
+    "tests/export/test_labels.py::test_labels_land_where_the_board_wants_them[Resistor_SMD:R_0603_1608Metric-bottom]": 0.82,
+    "tests/export/test_labels.py::test_labels_land_where_the_board_wants_them[Resistor_SMD:R_0603_1608Metric-top]": 0.805,
+    "tests/export/test_labels.py::test_parts_without_a_label_keep_their_text": 0.751,
+    "tests/export/test_labels.py::test_silkscreen_lines_are_where_kicad_draws_them": 0.341,
+    "tests/export/test_zones.py::test_a_saved_fill_is_never_copied": 0.346,
+    "tests/export/test_zones.py::test_overlapping_zones_refill_to_the_same_copper": 0.928,
+    "tests/export/test_zones.py::test_settings_survive_a_new_net_name_and_a_new_outline": 0.067,
+    "tests/frep/test_board.py::test_large_fill_matches_the_plain_sum_over_its_edges": 0.106,
+    "tests/frep/test_kernel.py::test_culled_union_matches_brute_force[0]": 0.668,
+    "tests/frep/test_kernel.py::test_culled_union_matches_brute_force[1]": 0.736,
+    "tests/frep/test_kernel.py::test_culled_union_matches_brute_force[2]": 0.607,
+    "tests/frep/test_kernel.py::test_culled_union_matches_brute_force[3]": 0.473,
+    "tests/frep/test_kernel.py::test_culled_union_matches_brute_force[4]": 0.602,
+    "tests/frep/test_kernel.py::test_culled_union_matches_brute_force[5]": 0.552,
+    "tests/frep/test_kernel.py::test_culled_union_matches_brute_force[6]": 0.599,
+    "tests/frep/test_kernel.py::test_culled_union_matches_brute_force[7]": 0.655,
+    "tests/frep/test_kernel.py::test_culled_union_matches_brute_force[8]": 0.53,
+    "tests/frep/test_kernel.py::test_culled_union_matches_brute_force[9]": 0.576,
+    "tests/frep/test_kernel.py::test_meeting_is_the_gap[10]": 0.067,
+    "tests/frep/test_kernel.py::test_meeting_is_the_gap[13]": 0.051,
+    "tests/frep/test_kernel.py::test_meeting_is_the_gap[16]": 0.052,
+    "tests/frep/test_kernel.py::test_meeting_is_the_gap[22]": 0.053,
+    "tests/frep/test_kernel.py::test_meeting_is_the_gap[28]": 0.066,
+    "tests/frep/test_kernel.py::test_meeting_is_the_gap[33]": 0.07,
+    "tests/frep/test_kernel.py::test_meeting_is_the_gap[35]": 0.088,
+    "tests/frep/test_kernel.py::test_meeting_is_the_gap[45]": 0.05,
+    "tests/frep/test_kernel.py::test_meeting_is_the_gap[4]": 0.092,
+    "tests/frep/test_kernel.py::test_meeting_is_the_gap[56]": 0.071,
+    "tests/frep/test_kernel.py::test_meeting_is_the_gap[57]": 0.066,
+    "tests/frep/test_kernel.py::test_meeting_is_the_gap[6]": 0.052,
+    "tests/frep/test_kernel.py::test_meeting_is_the_gap[7]": 0.051,
+    "tests/frep/test_kicad_agreement.py::test_pad_spacing_matches_kicad_drc[0]": 0.447,
+    "tests/frep/test_kicad_agreement.py::test_pad_spacing_matches_kicad_drc[1]": 0.45,
+    "tests/frep/test_kicad_agreement.py::test_pad_spacing_matches_kicad_drc[2]": 0.45,
+    "tests/frep/test_shapes.py::test_comparison_methods_solve_an_easy_board[anneal]": 0.531,
+    "tests/frep/test_shapes.py::test_comparison_methods_solve_an_easy_board[boxes]": 0.352,
+    "tests/frep/test_shapes.py::test_courtyard_overlap_is_measured_on_the_outline": 0.155,
+    "tests/frep/test_shapes.py::test_failure_and_program_survive_pickling": 0.105,
+    "tests/frep/test_shapes.py::test_interlocking_parts_need_true_shapes": 0.54,
+    "tests/frep/test_shapes.py::test_pad_outside_its_courtyard_still_counts": 0.089,
+    "tests/frep/test_shapes.py::test_pad_polygons_reach_the_design[bottom]": 0.051,
+    "tests/frep/test_shapes.py::test_pad_polygons_reach_the_design[top]": 0.053,
+    "tests/frep/test_shapes.py::test_seed_argument_overrides_the_program": 1.217,
+    "tests/frep/test_solve.py::test_area_fits_but_shape_does_not": 1.155,
+    "tests/frep/test_solve.py::test_contradiction_names_the_constraint": 2.811,
+    "tests/frep/test_solve.py::test_energy_gradient_matches_finite_difference[1]": 0.052,
+    "tests/frep/test_solve.py::test_energy_gradient_matches_finite_difference[2]": 0.051,
+    "tests/frep/test_solve.py::test_every_constraint_is_met": 0.403,
+    "tests/frep/test_solve.py::test_l_shaped_board_with_cutout": 0.866,
+    "tests/frep/test_solve.py::test_nets_pull_parts_together": 0.237,
+    "tests/frep/test_solve.py::test_same_seed_same_board": 0.535,
+    "tests/frep/test_solve.py::test_solves_from_2_to_20_parts[0-10-21]": 0.437,
+    "tests/frep/test_solve.py::test_solves_from_2_to_20_parts[0-2-11]": 0.304,
+    "tests/frep/test_solve.py::test_solves_from_2_to_20_parts[0-20-29]": 0.6,
+    "tests/frep/test_solve.py::test_solves_from_2_to_20_parts[0-5-16]": 0.352,
+    "tests/frep/test_solve.py::test_solves_from_2_to_20_parts[1-10-21]": 0.41,
+    "tests/frep/test_solve.py::test_solves_from_2_to_20_parts[1-2-11]": 0.293,
+    "tests/frep/test_solve.py::test_solves_from_2_to_20_parts[1-20-29]": 0.582,
+    "tests/frep/test_solve.py::test_solves_from_2_to_20_parts[1-5-16]": 0.33,
+    "tests/frep/test_solve.py::test_solves_from_2_to_20_parts[2-10-21]": 0.415,
+    "tests/frep/test_solve.py::test_solves_from_2_to_20_parts[2-2-11]": 0.292,
+    "tests/frep/test_solve.py::test_solves_from_2_to_20_parts[2-20-29]": 0.593,
+    "tests/frep/test_solve.py::test_solves_from_2_to_20_parts[2-5-16]": 0.333,
+    "tests/frep/test_solve.py::test_too_much_for_the_board_is_impossible": 0.462,
+    "tests/ingest/test_board.py::test_pads_are_absolute_and_rotated": 0.052,
+    "tests/ingest/test_kicad.py::test_board_loads_with_a_warning_when_the_schematic_is_unreadable": 0.201,
+    "tests/ingest/test_kicad.py::test_native_findings": 2.255,
+    "tests/ingest/test_kicad.py::test_run_kicad_cli_writes_files_and_folders_and_spares_the_source": 1.121,
+    "tests/ingest/test_kicad.py::test_schematic_and_board_are_merged": 0.525,
+    "tests/ingest/test_kicad.py::test_source_folder_is_untouched": 1.109,
+    "tests/ingest/test_kicad.py::test_unreadable_design_is_reported_not_hidden": 0.383,
+    "tests/ingest/test_net_findings.py::test_a_mismatch_kicad_is_told_to_ignore_is_still_reported": 1.45,
+    "tests/ingest/test_net_findings.py::test_a_name_used_by_another_board_net_is_reported_once": 1.558,
+    "tests/ingest/test_net_findings.py::test_a_pin_missing_its_net_is_an_error": 1.389,
+    "tests/ingest/test_net_findings.py::test_a_real_mismatch_is_one_error_with_both_nets": 1.409,
+    "tests/ingest/test_net_findings.py::test_an_unreadable_schematic_leaves_kicads_findings_alone": 0.801,
+    "tests/ingest/test_net_findings.py::test_findings_use_the_names_the_design_uses": 1.374,
+    "tests/ingest/test_net_findings.py::test_kicads_suffix_on_unconnected_pads_is_not_an_old_name": 1.541,
+    "tests/ingest/test_net_findings.py::test_old_names_become_one_info_finding": 2.645,
+    "tests/ingest/test_net_findings.py::test_one_netlist_export_serves_both_calls[order0]": 1.525,
+    "tests/ingest/test_net_findings.py::test_one_netlist_export_serves_both_calls[order1]": 1.511,
+    "tests/ingest/test_net_findings.py::test_pads_and_pins_without_a_partner_stay_as_kicad_reports_them": 1.555,
+    "tests/ingest/test_net_findings.py::test_the_netlist_is_read_again_only_when_the_schematic_changes": 1.89,
+    "tests/ingest/test_net_findings.py::test_two_pads_of_one_pin_on_different_nets": 1.441,
+    "tests/ingest/test_reconcile.py::test_names_from_an_older_kicad_follow_the_netlist": 0.382,
+    "tests/ingest/test_symbols.py::test_load_fills_alternates_and_takes_the_selected_one_as_name": 0.32,
+    "tests/parts/test_against_kicad.py::test_board_and_library_readers_agree": 2.226,
+    "tests/parts/test_against_kicad.py::test_field_agrees_with_the_pad_outlines": 0.858,
+    "tests/parts/test_against_kicad.py::test_pads_match_kicads_own_geometry": 6.182,
+    "tests/parts/test_datasheet.py::test_a_sheet_without_a_land_pattern_is_refused": 0.453,
+    "tests/parts/test_datasheet.py::test_a_thermal_pad_that_was_not_read_is_refused": 0.235,
+    "tests/parts/test_datasheet.py::test_a_wrong_thermal_number_is_still_refused": 0.411,
+    "tests/parts/test_datasheet.py::test_body_size_may_be_a_printed_range": 0.459,
+    "tests/parts/test_datasheet.py::test_bottom_view_is_reported": 0.222,
+    "tests/parts/test_datasheet.py::test_conflicting_readings_are_refused": 0.231,
+    "tests/parts/test_datasheet.py::test_copper_read_from_the_package_is_refused": 0.223,
+    "tests/parts/test_datasheet.py::test_datasheet_text_is_passed_as_data": 0.219,
+    "tests/parts/test_datasheet.py::test_drawings_are_sent_as_a_small_pdf": 0.228,
+    "tests/parts/test_datasheet.py::test_footprint_with_evidence": 0.239,
+    "tests/parts/test_datasheet.py::test_missing_dimension_is_refused": 0.248,
+    "tests/parts/test_datasheet.py::test_no_library_footprint_with_another_thermal_pad_is_used": 0.218,
+    "tests/parts/test_datasheet.py::test_pad_sizes_may_not_be_a_range": 0.232,
+    "tests/parts/test_datasheet.py::test_pads_follow_the_land_pattern_and_not_the_leads": 0.656,
+    "tests/parts/test_datasheet.py::test_pin_count_must_agree": 0.69,
+    "tests/parts/test_datasheet.py::test_the_models_reason_for_a_gap_is_reported": 0.226,
+    "tests/parts/test_datasheet.py::test_thermal_pad_needs_its_size": 0.218,
+    "tests/parts/test_datasheet.py::test_thermal_pad_packages_use_kicads_footprint": 0.229,
+    "tests/parts/test_datasheet.py::test_true_quote_for_the_wrong_dimension_is_refused": 0.247,
+    "tests/parts/test_datasheet.py::test_unproven_dimension_is_refused[change0-quote is not on page]": 0.246,
+    "tests/parts/test_datasheet.py::test_unproven_dimension_is_refused[change1-quote is not on page]": 0.25,
+    "tests/parts/test_datasheet.py::test_unproven_dimension_is_refused[change2-does not contain]": 0.248,
+    "tests/parts/test_datasheet.py::test_unproven_dimension_is_refused[change3-never mentions the unit]": 0.246,
+    "tests/parts/test_datasheet.py::test_unproven_dimension_is_refused[change4-missing dimensions: pitch]": 0.245,
+    "tests/parts/test_datasheet.py::test_unproven_pin_name_is_dropped_with_a_warning": 0.227,
+    "tests/parts/test_datasheet.py::test_wrong_package_worker_failure_and_bad_file": 0.442,
+    "tests/parts/test_legacy.py::test_committed_data_matches_the_script": 0.234,
+    "tests/parts/test_legacy.py::test_every_legacy_part_is_there_and_has_copper": 0.139,
+    "tests/parts/test_search.py::test_best_match[0402 resistor-Resistor_SMD:R_0402_1005Metric]": 0.143,
+    "tests/parts/test_search.py::test_best_match[LQFP-48 7x7-Package_QFP:LQFP-48_7x7mm_P0.5mm]": 0.199,
+    "tests/parts/test_search.py::test_best_match[SOT-23-Package_TO_SOT_SMD:SOT-23]": 0.313,
+    "tests/parts/test_search.py::test_best_match[attiny412-legacy:ATtiny412]": 0.084,
+    "tests/parts/test_search.py::test_best_match[pin header 1x04 2.54-Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical]": 0.23,
+    "tests/parts/test_search.py::test_later_searches_are_fast": 0.382,
+    "tests/parts/test_search.py::test_limits": 0.079,
+    "tests/review/test_review_core.py::test_datasheets_are_files_and_quotes_are_checked": 0.213,
+    "tests/review/test_review_demand.py::test_a_package_the_part_number_contradicts_is_a_finding": 0.109,
+    "tests/review/test_review_demand.py::test_an_unsupported_package_conflict_is_no_finding[change0]": 0.108,
+    "tests/review/test_review_demand.py::test_an_unsupported_package_conflict_is_no_finding[change1]": 0.112,
+    "tests/review/test_review_demand.py::test_an_unsupported_package_conflict_is_no_finding[change2]": 0.115,
+    "tests/review/test_review_demand.py::test_an_unsupported_package_conflict_is_no_finding[change3]": 0.112,
+    "tests/review/test_review_demand.py::test_money_goes_to_the_most_useful_part_even_if_it_starts_late": 0.13,
+    "tests/review/test_review_demand.py::test_only_public_downloads_go_to_the_shared_folder": 0.228,
+    "tests/review/test_review_demand.py::test_parts_nobody_needs_are_not_read_and_are_named": 0.122,
+    "tests/review/test_review_demand.py::test_the_budget_stops_new_parts_but_not_cached_ones": 0.122,
+    "tests/review/test_review_demand.py::test_two_columns_keep_the_pins_on_which_they_agree": 0.109,
+    "tests/review/test_review_drawing.py::test_a_drawing_of_another_or_no_package_is_refused[32 MLF Top View]": 0.106,
+    "tests/review/test_review_drawing.py::test_a_drawing_of_another_or_no_package_is_refused[]": 0.107,
+    "tests/review/test_review_drawing.py::test_a_page_that_fails_is_an_error": 0.107,
+    "tests/review/test_review_drawing.py::test_a_pin_with_two_labels_on_its_line_is_left_out": 0.109,
+    "tests/review/test_review_drawing.py::test_a_second_unreadable_drawing_is_refused[20]": 0.112,
+    "tests/review/test_review_drawing.py::test_a_second_unreadable_drawing_is_refused[5]": 0.112,
+    "tests/review/test_review_drawing.py::test_clockwise_numbers_are_refused": 0.103,
+    "tests/review/test_review_drawing.py::test_drawing_replaces_a_missing_table_without_a_second_call": 0.221,
+    "tests/review/test_review_drawing.py::test_every_number_must_be_there": 0.107,
+    "tests/review/test_review_drawing.py::test_file_order_does_not_matter": 0.108,
+    "tests/review/test_review_drawing.py::test_names_are_read_by_position_on_all_four_sides": 0.108,
+    "tests/review/test_review_drawing.py::test_overlapping_labels_are_not_guessed": 0.108,
+    "tests/review/test_review_drawing.py::test_partly_verified_table_is_marked_and_lists_what_failed": 0.106,
+    "tests/review/test_review_drawing.py::test_the_drawing_of_the_fitted_package_is_used": 0.233,
+    "tests/review/test_review_drawing.py::test_two_drawings_that_agree_are_one_pinout": 0.113,
+    "tests/review/test_review_drawing.py::test_two_pinouts_for_one_package_are_refused": 0.115,
+    "tests/review/test_review_facts.py::test_a_demand_its_quote_does_not_support_is_removed": 0.128,
+    "tests/review/test_review_facts.py::test_a_fact_about_several_pins_is_given_to_each": 0.128,
+    "tests/review/test_review_facts.py::test_a_function_column_settles_completeness": 0.115,
+    "tests/review/test_review_facts.py::test_a_half_quote_grows_and_a_fragment_is_dropped": 0.129,
+    "tests/review/test_review_facts.py::test_a_mixed_up_column_is_not_a_shared_pin[3 NC x]": 0.11,
+    "tests/review/test_review_facts.py::test_a_mixed_up_column_is_not_a_shared_pin[3 VDD S]": 0.109,
+    "tests/review/test_review_facts.py::test_a_mixed_up_column_is_not_a_shared_pin[PA7 without a number]": 0.106,
+    "tests/review/test_review_facts.py::test_a_quote_of_the_wrong_line_is_replaced_by_the_printed_row": 0.114,
+    "tests/review/test_review_facts.py::test_alternates_are_all_or_nothing": 0.116,
+    "tests/review/test_review_facts.py::test_ambiguous_package_is_left_out_without_a_retry": 0.229,
+    "tests/review/test_review_facts.py::test_broken_pdf_is_an_error_not_a_crash": 0.107,
+    "tests/review/test_review_facts.py::test_cache_is_shared_between_designs": 0.133,
+    "tests/review/test_review_facts.py::test_direction_needs_the_row_to_state_it": 0.117,
+    "tests/review/test_review_facts.py::test_exposed_pad_ranges_and_wrapped_numbers": 0.119,
+    "tests/review/test_review_facts.py::test_exposed_pad_takes_the_number_the_symbol_uses": 0.113,
+    "tests/review/test_review_facts.py::test_facts_are_cited_and_cached": 0.124,
+    "tests/review/test_review_facts.py::test_failed_extraction_is_left_out_and_not_cached[pins0-sheet0]": 0.124,
+    "tests/review/test_review_facts.py::test_failed_extraction_is_left_out_and_not_cached[pins1-sheet1]": 0.123,
+    "tests/review/test_review_facts.py::test_failed_extraction_is_left_out_and_not_cached[pins2-sheet2]": 0.119,
+    "tests/review/test_review_facts.py::test_failed_extraction_is_left_out_and_not_cached[pins3-sheet3]": 0.233,
+    "tests/review/test_review_facts.py::test_failed_extraction_is_left_out_and_not_cached[pins4-sheet4]": 0.242,
+    "tests/review/test_review_facts.py::test_half_a_result_is_used_but_not_cached": 0.132,
+    "tests/review/test_review_facts.py::test_injected_text_stays_inside_the_data_tag": 0.115,
+    "tests/review/test_review_facts.py::test_invented_quote_wrong_page_and_wrong_number_are_dropped": 0.122,
+    "tests/review/test_review_facts.py::test_one_unnamed_pin_stays_a_gap": 0.111,
+    "tests/review/test_review_facts.py::test_pads_that_share_a_pin_keep_all_names": 0.11,
+    "tests/review/test_review_facts.py::test_page_choice_on_a_long_document": 0.107,
+    "tests/review/test_review_facts.py::test_same_part_is_read_once": 0.123,
+    "tests/review/test_review_facts.py::test_symbol_pin_names_are_not_shown_to_the_model": 0.128,
+    "tests/review/test_review_facts.py::test_untrusted_pin_table_is_retried_then_left_out[change0]": 0.488,
+    "tests/review/test_review_facts.py::test_untrusted_pin_table_is_retried_then_left_out[change1]": 0.477,
+    "tests/review/test_review_facts.py::test_untrusted_pin_table_is_retried_then_left_out[change2]": 0.491,
+    "tests/review/test_review_facts.py::test_untrusted_pin_table_is_retried_then_left_out[change3]": 0.456,
+    "tests/review/test_review_facts.py::test_untrusted_pin_table_is_retried_then_left_out[change4]": 0.452,
+    "tests/review/test_review_facts.py::test_untrusted_pin_table_is_retried_then_left_out[change5]": 0.426,
+    "tests/review/test_review_sources.py::test_a_report_about_the_part_is_not_its_datasheet": 0.109,
+    "tests/review/test_review_sources.py::test_folder_file_must_name_the_part": 0.112,
+    "tests/review/test_review_sources.py::test_folder_is_used_first[Vendor_XR3301_rev2.pdf]": 0.121,
+    "tests/review/test_review_sources.py::test_folder_is_used_first[XR3301.pdf]": 0.122,
+    "tests/review/test_review_sources.py::test_folder_is_used_first[xr3301-3.3.PDF]": 0.126,
+    "tests/review/test_review_sources.py::test_linked_pdf_for_another_part_is_refused": 0.113,
+    "tests/review/test_review_sources.py::test_product_page_leads_to_the_datasheet": 0.117,
+    "tests/review/test_review_topics.py::test_a_failed_second_look_is_not_cached": 0.119,
+    "tests/review/test_review_topics.py::test_the_second_look_is_checked_like_the_first": 0.115,
+    "tests/review/test_review_worker.py::test_a_reply_the_cli_could_not_parse_is_asked_for_again": 0.102,
+    "tests/review/test_review_worker.py::test_call_is_isolated_and_reports_usage": 0.057,
+    "tests/review/test_review_worker.py::test_cancel_kills_the_process_group": 0.052,
+    "tests/review/test_review_worker.py::test_cli_error_is_not_retried": 0.051,
+    "tests/review/test_review_worker.py::test_files_are_copied_and_only_reading_is_allowed": 0.056,
+    "tests/review/test_review_worker.py::test_invalid_output_is_retried_once_with_the_reason": 0.099,
+    "tests/review/test_review_worker.py::test_invalid_twice_fails_and_keeps_the_cost": 0.103,
+    "tests/review/test_review_worker.py::test_timeout_kills_the_process_group": 0.055,
+    "tests/route/test_route.py::test_crossing_nets_need_two_layers": 9.226,
+    "tests/route/test_route.py::test_each_fab_gets_a_board_it_can_make[jlcpcb-2layer]": 0.278,
+    "tests/route/test_route.py::test_each_fab_gets_a_board_it_can_make[oshpark-2layer]": 0.28,
+    "tests/route/test_route.py::test_each_fab_gets_a_board_it_can_make[pcbway-2layer]": 0.278,
+    "tests/route/test_route.py::test_forty_parts": 1.506,
+    "tests/route/test_route.py::test_generated_boards_route_completely[10]": 0.217,
+    "tests/route/test_route.py::test_generated_boards_route_completely[20]": 0.779,
+    "tests/route/test_route.py::test_generated_boards_route_completely[5]": 0.11,
+    "tests/route/test_route.py::test_same_seed_same_board": 0.415,
+    "tests/route/test_route.py::test_source_design_is_untouched": 0.105,
+    "tests/route/test_route.py::test_timeout_is_kept_and_partial_work_is_legal": 1.596,
+    "tests/route/test_route.py::test_verify_sees_damage_the_router_did_not_make": 0.132,
+    "tests/route/test_route.py::test_walled_in_pad_is_reported_not_forced": 0.362,
+    "tests/route/test_route_drawings.py::test_a_drawing_that_closes_the_way_leaves_the_net_open": 0.209,
+    "tests/route/test_route_kicad.py::test_kicad_accepts_a_complete_board[jlcpcb-2layer-10]": 0.544,
+    "tests/route/test_route_kicad.py::test_kicad_accepts_a_complete_board[mill-1-64-3]": 0.437,
+    "tests/route/test_route_kicad.py::test_kicad_accepts_a_complete_board[oshpark-2layer-16]": 0.711,
+    "tests/route/test_route_kicad.py::test_kicad_and_the_check_agree_on_a_short": 0.541,
+    "tests/route/test_route_nets.py::test_a_named_net_far_from_the_rest_uses_a_fine_grid": 0.331,
+    "tests/route/test_route_nets.py::test_a_ripped_net_is_put_back_and_nothing_else_moves[nets0]": 0.316,
+    "tests/route/test_route_nets.py::test_a_ripped_net_is_put_back_and_nothing_else_moves[nets1]": 0.316,
+    "tests/route/test_route_nets.py::test_failed_nets_are_named": 0.56,
+    "tests/route/test_route_nets.py::test_new_vias_keep_their_holes_off_other_nets[0.35]": 0.222,
+    "tests/route/test_route_nets.py::test_new_vias_keep_their_holes_off_other_nets[None]": 0.224,
+    "tests/route/test_route_work.py::test_a_quick_board_says_nothing_about_time": 0.113,
+    "tests/route/test_route_work.py::test_a_slow_machine_gives_the_same_board": 1.191,
+    "tests/route/test_route_work.py::test_the_time_limit_is_reported_when_it_stops_the_search": 0.089,
+    "tests/server/test_api.py::test_full_run_over_http": 0.052,
+    "tests/server/test_api.py::test_live_stream_on_a_real_server": 0.08,
+    "tests/server/test_api.py::test_rebinding_hosts_are_refused[evil.test]": 0.071,
+    "tests/server/test_api.py::test_resume": 0.052,
+    "tests/server/test_builds_api.py::test_build_over_http": 0.088,
+    "tests/server/test_builds_api.py::test_ctrl_c_stops_the_search_and_then_cancels[1-0-PASSED]": 0.333,
+    "tests/server/test_builds_api.py::test_ctrl_c_stops_the_search_and_then_cancels[2-2-CANCELLED]": 0.327,
+    "tests/server/test_cli.py::test_exit_codes": 0.12,
+    "tests/server/test_cli.py::test_runs_report_and_resume": 0.069,
+    "tests/server/test_files.py::test_a_project_may_bring_many_footprints": 1.049,
+    "tests/server/test_files.py::test_datasheet_comes_from_the_recorded_source[user]": 0.052,
+    "tests/server/test_files.py::test_datasheet_comes_from_the_recorded_source[workspace]": 0.056,
+    "tests/server/test_files.py::test_upload_is_stored_in_a_new_folder": 0.088
+   },
    "states": {
+    "bench/tests/test_cleanreview.py::test_every_fitted_active_part_needs_an_entry": "passed",
+    "bench/tests/test_cleanreview.py::test_pin_must_be_on_the_stated_net": "passed",
+    "bench/tests/test_cleanreview.py::test_quote_must_be_on_the_cited_page": "passed",
+    "bench/tests/test_corpus.py::test_a_label_is_found_along_the_wires_of_its_pin": "passed",
     "bench/tests/test_corpus.py::test_built_cases_hold_only_design_files": "passed",
     "bench/tests/test_corpus.py::test_diff_ignores_net_names": "passed",
     "bench/tests/test_corpus.py::test_edit_replaces_only_the_given_spans": "passed",
@@ -471,26 +924,46 @@
     "bench/tests/test_corpus.py::test_proof_must_hold": "passed",
     "bench/tests/test_corpus.py::test_removal_prunes_only_its_own_stub": "passed",
     "bench/tests/test_corpus.py::test_sanitise_removes_identity": "passed",
+    "bench/tests/test_guard.py::test_a_clone_is_recognised_by_its_remote": "passed",
+    "bench/tests/test_guard.py::test_a_listed_repository_and_its_forks_are_forbidden[git@github.com:own/secret-board.git]": "passed",
+    "bench/tests/test_guard.py::test_a_listed_repository_and_its_forks_are_forbidden[https://github.com/Own/Secret-Board.git]": "passed",
+    "bench/tests/test_guard.py::test_a_listed_repository_and_its_forks_are_forbidden[https://github.com/own/secret-board/tree/main/hw]": "passed",
+    "bench/tests/test_guard.py::test_a_listed_repository_and_its_forks_are_forbidden[https://github.com/own/secret-board]": "passed",
+    "bench/tests/test_guard.py::test_a_listed_repository_and_its_forks_are_forbidden[https://github.com/someone-else/secret-board]": "passed",
+    "bench/tests/test_guard.py::test_a_listed_repository_and_its_forks_are_forbidden[own/secret-board]": "passed",
+    "bench/tests/test_guard.py::test_a_renamed_copy_is_recognised_by_its_content": "passed",
+    "bench/tests/test_guard.py::test_nothing_to_judge_by_is_not_allowed": "passed",
+    "bench/tests/test_guard.py::test_other_repositories_are_allowed": "passed",
+    "bench/tests/test_guard.py::test_the_cache_and_secret_lists_are_forbidden": "passed",
     "bench/tests/test_isolation.py::test_agent_command_has_no_web_or_shell": "passed",
     "bench/tests/test_isolation.py::test_sandbox_blocks_the_benchmark_and_allows_the_case": "passed",
     "bench/tests/test_kicad.py::test_failures_become_kicad_errors": "passed",
     "bench/tests/test_kicad.py::test_kicad_goes_through_the_protected_runner": "passed",
     "bench/tests/test_kicad.py::test_nothing_in_bench_starts_kicad_itself": "passed",
+    "bench/tests/test_placement.py::test_awkward_outline_or_round_parts": "passed",
+    "bench/tests/test_placement.py::test_fiducials_are_not_parts": "passed",
+    "bench/tests/test_placement.py::test_strip_moves_all_but_connectors_and_drops_copper": "passed",
     "bench/tests/test_run.py::test_a_crash_in_an_arm_is_recorded": "passed",
     "bench/tests/test_run.py::test_agent_reply_becomes_findings": "passed",
     "bench/tests/test_run.py::test_config_id_changes_with_the_cap": "passed",
+    "bench/tests/test_run.py::test_dev_and_heldout_are_reported_apart": "passed",
+    "bench/tests/test_run.py::test_every_freppy_run_starts_with_an_empty_fact_cache": "passed",
     "bench/tests/test_run.py::test_failed_runs_are_retried_and_not_scored": "passed",
     "bench/tests/test_run.py::test_heldout_digest_is_enforced": "passed",
     "bench/tests/test_run.py::test_incomplete_runs_do_not_count_on_clean_designs": "passed",
+    "bench/tests/test_run.py::test_no_false_positive_figure_before_clean_designs_are_reviewed": "passed",
     "bench/tests/test_run.py::test_no_project_spans_both_splits": "passed",
     "bench/tests/test_run.py::test_paired_interval_uses_clusters": "passed",
     "bench/tests/test_run.py::test_partly_run_arm_reports_no_recall": "passed",
     "bench/tests/test_run.py::test_refuses_to_pass_the_budget": "passed",
+    "bench/tests/test_run.py::test_report_counts_value_refutations_and_empty_budgets": "passed",
     "bench/tests/test_run.py::test_report_fills_the_summary_and_hides_heldout": "passed",
     "bench/tests/test_run.py::test_resumes_without_repeating_work": "passed",
     "bench/tests/test_run.py::test_select": "passed",
+    "bench/tests/test_run.py::test_the_low_cost_arm_has_its_own_cap": "passed",
     "bench/tests/test_run.py::test_unknown_cost_counts_as_the_full_cap": "passed",
     "bench/tests/test_score.py::test_a_person_decides": "passed",
+    "bench/tests/test_score.py::test_a_refuted_true_fault_is_counted_unless_also_reported": "passed",
     "bench/tests/test_score.py::test_grouped_findings_count_once_and_share_a_hit": "passed",
     "bench/tests/test_score.py::test_key_does_not_depend_on_id_or_origin": "passed",
     "bench/tests/test_score.py::test_naming_everything_is_not_a_hit": "passed",
@@ -502,6 +975,18 @@
     "bench/tests/test_score.py::test_right_place_wrong_kind_needs_a_person": "passed",
     "bench/tests/test_score.py::test_score_sorts_findings": "passed",
     "bench/tests/test_score.py::test_title_supplies_a_kind_the_topic_lacks": "passed",
+    "perf/tests/test_perf_run.py::test_a_slower_machine_is_not_a_regression": "passed",
+    "perf/tests/test_perf_run.py::test_budget_uses_least_disturbed_run": "passed",
+    "perf/tests/test_perf_run.py::test_cpu_budget_allows_for_a_slow_machine_but_not_for_a_fast_one": "passed",
+    "perf/tests/test_perf_run.py::test_failed_or_newly_skipped_benchmark_is_a_problem": "passed",
+    "perf/tests/test_perf_run.py::test_lost_skipped_and_failing_tests_are_problems": "passed",
+    "perf/tests/test_perf_run.py::test_new_tests_do_not_count_as_a_slower_suite": "passed",
+    "perf/tests/test_perf_run.py::test_regression_needs_ratio_floor_and_no_overlap": "passed",
+    "perf/tests/test_perf_run.py::test_size_budget": "passed",
+    "perf/tests/test_perf_run.py::test_spread": "passed",
+    "perf/tests/test_perf_run.py::test_summary_takes_medians_and_groups_by_folder": "passed",
+    "perf/tests/test_perf_run.py::test_worker_results_are_merged": "passed",
+    "perf/tests/test_perf_run.py::test_worse_boards_are_a_problem_even_when_faster": "passed",
     "tests/author/test_author_build.py::test_a_broken_listener_does_not_break_the_build": "passed",
     "tests/author/test_author_build.py::test_a_broken_module_does_not_burn_the_whole_count": "passed",
     "tests/author/test_author_build.py::test_a_broken_on_candidate_does_not_break_the_build": "passed",
@@ -562,6 +1047,72 @@
     "tests/author/test_author_real.py::test_symbol_starts_match_the_pattern_they_replace": "passed",
     "tests/author/test_author_real.py::test_symbol_that_extends_another_keeps_its_own_footprint": "passed",
     "tests/author/test_author_real.py::test_symbols_give_pin_names_and_types": "passed",
+    "tests/author/test_author_rules.py::test_a_distance_wider_than_the_board_is_sent_back": "passed",
+    "tests/author/test_author_rules.py::test_a_label_without_room_is_hidden": "passed",
+    "tests/author/test_author_rules.py::test_a_limit_called_exact_is_sent_back_and_the_board_shrinks": "passed",
+    "tests/author/test_author_rules.py::test_a_pin_outside_its_datasheet_range_goes_back_and_then_stays_as_a_warning": "passed",
+    "tests/author/test_author_rules.py::test_a_sideways_connector_needs_an_edge": "passed",
+    "tests/author/test_author_rules.py::test_a_stated_spacing_must_belong_to_a_part": "passed",
+    "tests/author/test_author_rules.py::test_a_switching_converter_is_not_a_linear_regulator": "passed",
+    "tests/author/test_author_rules.py::test_a_wrong_footprint_is_sent_back": "passed",
+    "tests/author/test_author_rules.py::test_an_assumed_placement_does_not_condemn_the_board": "passed",
+    "tests/author/test_author_rules.py::test_an_exact_size_stays": "passed",
+    "tests/author/test_author_rules.py::test_an_unknown_direction_is_a_warning": "passed",
+    "tests/author/test_author_rules.py::test_facts_are_read_again_only_for_changed_parts": "passed",
+    "tests/author/test_author_rules.py::test_facts_reach_the_writer_the_reviewer_and_the_checks": "passed",
+    "tests/author/test_author_rules.py::test_footprint_must_agree_with_stated_sizes": "passed",
+    "tests/author/test_author_rules.py::test_functional_placement_becomes_rules_and_listed_assumptions": "passed",
+    "tests/author/test_author_rules.py::test_ground_areas_are_joined_by_vias_clear_of_other_copper": "passed",
+    "tests/author/test_author_rules.py::test_heat_in_a_linear_regulator_is_computed": "passed",
+    "tests/author/test_author_rules.py::test_heat_prefers_the_datasheet_and_admits_what_it_lacks": "passed",
+    "tests/author/test_author_rules.py::test_labels_keep_to_the_makers_smallest_text": "passed",
+    "tests/author/test_author_rules.py::test_labels_sit_in_free_spots": "passed",
+    "tests/author/test_author_rules.py::test_missing_facts_are_reported_as_gaps": "passed",
+    "tests/author/test_author_rules.py::test_mouths_of_common_connectors": "passed",
+    "tests/author/test_author_rules.py::test_no_area_on_a_layer_where_a_ground_pad_would_hang_on_one_spoke": "passed",
+    "tests/author/test_author_rules.py::test_ranges_inside_the_limits_or_without_facts_are_silent": "passed",
+    "tests/author/test_author_rules.py::test_the_budget_also_covers_datasheet_calls": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-bottom-bottom]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-bottom-left]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-bottom-right]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-bottom-top]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-left-bottom]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-left-left]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-left-right]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-left-top]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-right-bottom]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-right-left]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-right-right]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-right-top]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-top-bottom]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-top-left]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-top-right]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[False-top-top]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-bottom-bottom]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-bottom-left]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-bottom-right]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-bottom-top]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-left-bottom]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-left-left]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-left-right]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-left-top]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-right-bottom]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-right-left]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-right-right]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-right-top]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-top-bottom]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-top-left]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-top-right]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_ends_up_at_the_board_edge[True-top-top]": "passed",
+    "tests/author/test_author_rules.py::test_the_mouth_is_read_from_the_footprint": "passed",
+    "tests/author/test_author_rules.py::test_upper_limits_are_told_from_exact_sizes[40x35 mm max-True]": "passed",
+    "tests/author/test_author_rules.py::test_upper_limits_are_told_from_exact_sizes[40x35 mm or smaller-True]": "passed",
+    "tests/author/test_author_rules.py::test_upper_limits_are_told_from_exact_sizes[40x35 mm with a header-False]": "passed",
+    "tests/author/test_author_rules.py::test_upper_limits_are_told_from_exact_sizes[a 40x35 mm board-False]": "passed",
+    "tests/author/test_author_rules.py::test_upper_limits_are_told_from_exact_sizes[a board no larger than 40x35 mm-True]": "passed",
+    "tests/author/test_author_rules.py::test_upper_limits_are_told_from_exact_sizes[at most 40x35 mm-True]": "passed",
+    "tests/author/test_author_rules.py::test_upper_limits_are_told_from_exact_sizes[must fit in 40x35 mm-True]": "passed",
+    "tests/author/test_author_rules.py::test_upper_limits_are_told_from_exact_sizes[runs up to 5 V. Size 40x35 mm-False]": "passed",
     "tests/checks/test_checks_analog.py::test_clamp_diode_direction[+5V-GND-1]": "passed",
     "tests/checks/test_checks_analog.py::test_clamp_diode_direction[GND-+5V-0]": "passed",
     "tests/checks/test_checks_analog.py::test_crystal_faults": "passed",
@@ -610,6 +1161,55 @@
     "tests/checks/test_checks_capability.py::test_stray_space_in_a_function_name[TI M1_CH1]": "passed",
     "tests/checks/test_checks_capability.py::test_stray_space_in_a_function_name[TIM 1_CH1]": "passed",
     "tests/checks/test_checks_capability.py::test_stray_space_in_a_function_name[TIM1_CH1]": "passed",
+    "tests/checks/test_checks_defaults.py::test_active_low_standby_pin": "passed",
+    "tests/checks/test_checks_defaults.py::test_clamp_diodes_are_not_pull_ups": "passed",
+    "tests/checks/test_checks_defaults.py::test_datasheet_default_outranks_the_known_families": "passed",
+    "tests/checks/test_checks_defaults.py::test_datasheet_rule_takes_over_when_the_pin_is_known": "passed",
+    "tests/checks/test_checks_defaults.py::test_one_missing_pull_up_is_named": "passed",
+    "tests/checks/test_checks_defaults.py::test_only_the_channel_in_use_is_reported": "passed",
+    "tests/checks/test_checks_defaults.py::test_open_standby_pin_disables_known_transceivers[ISOW1044]": "passed",
+    "tests/checks/test_checks_defaults.py::test_open_standby_pin_disables_known_transceivers[MCP2562-E-SN]": "passed",
+    "tests/checks/test_checks_defaults.py::test_open_standby_pin_disables_known_transceivers[TCAN1042HGV]": "passed",
+    "tests/checks/test_checks_defaults.py::test_open_standby_pin_disables_known_transceivers[TCAN1044AV]": "passed",
+    "tests/checks/test_checks_defaults.py::test_open_standby_pin_disables_known_transceivers[TJA1042T-3]": "passed",
+    "tests/checks/test_checks_defaults.py::test_open_standby_pin_needs_a_known_default[TCAN334]": "passed",
+    "tests/checks/test_checks_defaults.py::test_open_standby_pin_needs_a_known_default[TJA1049T]": "passed",
+    "tests/checks/test_checks_defaults.py::test_open_standby_pin_needs_a_known_default[XYZ1042]": "passed",
+    "tests/checks/test_checks_defaults.py::test_parts_that_may_hold_the_pull_ups[RN1]": "passed",
+    "tests/checks/test_checks_defaults.py::test_parts_that_may_hold_the_pull_ups[U9]": "passed",
+    "tests/checks/test_checks_defaults.py::test_parts_that_may_hold_the_pull_ups[X1]": "passed",
+    "tests/checks/test_checks_defaults.py::test_processors_that_pull_up_by_themselves_are_left_alone": "passed",
+    "tests/checks/test_checks_defaults.py::test_pull_up_beyond_a_series_resistor": "passed",
+    "tests/checks/test_checks_defaults.py::test_sd_card_in_spi_mode_is_left_alone": "passed",
+    "tests/checks/test_checks_defaults.py::test_sd_card_with_pull_ups": "passed",
+    "tests/checks/test_checks_defaults.py::test_sd_card_without_pull_ups": "passed",
+    "tests/checks/test_checks_defaults.py::test_standby_pin_held_high_by_a_resistor[TCAN1042]": "passed",
+    "tests/checks/test_checks_defaults.py::test_standby_pin_held_high_by_a_resistor[TCAN334]": "passed",
+    "tests/checks/test_checks_defaults.py::test_standby_pin_held_high_by_a_resistor[XYZ]": "passed",
+    "tests/checks/test_checks_defaults.py::test_standby_pin_that_is_low_or_driven": "passed",
+    "tests/checks/test_checks_defaults.py::test_standby_pin_that_something_else_may_drive[J1]": "passed",
+    "tests/checks/test_checks_defaults.py::test_standby_pin_that_something_else_may_drive[JP1]": "passed",
+    "tests/checks/test_checks_defaults.py::test_standby_pin_that_something_else_may_drive[Q1]": "passed",
+    "tests/checks/test_checks_defaults.py::test_standby_pin_that_something_else_may_drive[SW1]": "passed",
+    "tests/checks/test_checks_defaults.py::test_standby_pin_wired_to_the_supply": "passed",
+    "tests/checks/test_checks_defaults.py::test_supplies_that_may_be_left_open[3V3]": "passed",
+    "tests/checks/test_checks_defaults.py::test_supplies_that_may_be_left_open[5V]": "passed",
+    "tests/checks/test_checks_defaults.py::test_supplies_that_may_be_left_open[GND]": "passed",
+    "tests/checks/test_checks_defaults.py::test_supplies_that_may_be_left_open[VBAT]": "passed",
+    "tests/checks/test_checks_defaults.py::test_supplies_that_may_be_left_open[VBUS]": "passed",
+    "tests/checks/test_checks_defaults.py::test_supplies_that_may_be_left_open[VIN]": "passed",
+    "tests/checks/test_checks_defaults.py::test_supplies_that_may_be_left_open[VPP]": "passed",
+    "tests/checks/test_checks_defaults.py::test_supplies_that_may_be_left_open[VREF]": "passed",
+    "tests/checks/test_checks_defaults.py::test_supply_outputs_modules_and_clamps_are_left_alone": "passed",
+    "tests/checks/test_checks_defaults.py::test_supply_pin_marked_no_connect[AVDD]": "passed",
+    "tests/checks/test_checks_defaults.py::test_supply_pin_marked_no_connect[VCC]": "passed",
+    "tests/checks/test_checks_defaults.py::test_supply_pin_marked_no_connect[VDDA]": "passed",
+    "tests/checks/test_checks_defaults.py::test_supply_pin_marked_no_connect[VDDIO]": "passed",
+    "tests/checks/test_checks_defaults.py::test_supply_pin_marked_no_connect[VDD_2]": "passed",
+    "tests/checks/test_checks_defaults.py::test_unfitted_pull_down_is_named": "passed",
+    "tests/checks/test_checks_defaults.py::test_unfitted_pull_ups_are_named": "passed",
+    "tests/checks/test_checks_defaults.py::test_unmarked_supply_pin_is_left_to_erc": "passed",
+    "tests/checks/test_checks_defaults.py::test_unused_bus_is_left_alone": "passed",
     "tests/checks/test_checks_direction.py::test_can_swapped_at_the_controller": "passed",
     "tests/checks/test_checks_direction.py::test_can_wired_straight_is_right": "passed",
     "tests/checks/test_checks_direction.py::test_input_net_without_a_driver": "passed",
@@ -668,6 +1268,63 @@
     "tests/checks/test_checks_no_connect.py::test_marked_supply_pin_that_is_wired_still_needs_a_capacitor": "passed",
     "tests/checks/test_checks_no_connect.py::test_open_marked_supply_pin_needs_no_capacitor": "passed",
     "tests/checks/test_checks_no_connect.py::test_track_ending_on_the_far_end_of_a_custom_pad": "passed",
+    "tests/checks/test_checks_no_facts.py::test_can_swapped_from_symbols_alone": "passed",
+    "tests/checks/test_checks_no_facts.py::test_can_wired_right_with_wrong_symbol_types": "passed",
+    "tests/checks/test_checks_no_facts.py::test_chip_outputs_that_are_safe_or_unclear": "passed",
+    "tests/checks/test_checks_no_facts.py::test_chosen_alternates_and_notes_in_pin_names": "passed",
+    "tests/checks/test_checks_no_facts.py::test_connector_with_both_supplies_or_usb_is_quiet": "passed",
+    "tests/checks/test_checks_no_facts.py::test_missing_function_from_symbols_is_a_warning": "passed",
+    "tests/checks/test_checks_no_facts.py::test_only_the_swapped_channel_is_named": "passed",
+    "tests/checks/test_checks_no_facts.py::test_output_of_a_chip_on_the_higher_supply": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_from_the_value_and_disagreeing_numbers": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[ADS124S08IPBSR-Package_QFP:LQFP-32_5x5mm_P0.5mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[ADS124S08IRHBR-Custom:MY_ADC]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[ADS124S08IRHBR-Package_DFN_QFN:VQFN-32-1EP_5x5mm_P0.5mm_EP3.1x3.1mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[ADXL345BCCZ-Package_LGA:LGA-14_3x5mm_P0.8mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[ATTINY85-20SU-Package_SO:SOIC-8W_5.3x5.3mm_P1.27mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[INA219AIDGKR-Package_SO:TSSOP-8_3x3mm_P0.65mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[IS25LP064A-JBLE-Package_SO:SOIC-8_5.23x5.23mm_P1.27mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[LM317MDT-Package_TO_SOT_SMD:TO-252-3_TabPin2]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[LM339BIPWR-Package_SO:TSSOP-14_4.4x5mm_P0.65mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[LM358-Package_DIP:DIP-8_W7.62mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[LM358D-Package_DIP:DIP-8_W7.62mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[MCP3422A1T-E/SN-Package_SO:SOIC-8_3.9x4.9mm_P1.27mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[None-Package_QFP:LQFP-32_5x5mm_P0.5mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[SN74LVC1G08DCKR-Package_TO_SOT_SMD:SOT-353_SC-70-5]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[SOIC-LOOKALIKE-SnapEDA:SOIC127P600X175-8N]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[ST490ABDR-Package_DIP:DIP-8_W7.62mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[STM32F042K6U6-Package_DFN_QFN:QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[STM32G0B1RCT6-Package_QFP:LQFP-64_10x10mm_P0.5mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[TCAN1046AVDYYRQ1-Custom:SOT23_DYY_TEX]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[TPA3116D2DADR-Package_SO:HTSSOP-32-1EP_6.1x11mm_P0.65mm_EP5.2x11mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[TPS16630PWPR-Package_SO:HTSSOP-20-1EP_4.4x6.5mm_P0.65mm_EP3.4x6.5mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[TPS54331DR-Package_SO:SOIC-8_3.9x4.9mm_P1.27mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[TPS65010RHDR-Package_DFN_QFN:VQFN-32-1EP_5x5mm_P0.5mm_EP3.1x3.1mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_package_that_fits_or_is_unknown[W25Q80DVSNIG-Package_SO:SOIC-8_3.9x4.9mm_P1.27mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_part_number_contradicts_the_footprint[AD8232ACPZ-R7-Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_part_number_contradicts_the_footprint[ADS124S08IRHBR-Package_QFP:LQFP-32_5x5mm_P0.5mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_part_number_contradicts_the_footprint[ATMEGA328P-MU-Package_QFP:TQFP-32_7x7mm_P0.8mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_part_number_contradicts_the_footprint[GD25Q64CSIG-Package_SO:SOIC-8_3.9x4.9mm_P1.27mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_part_number_contradicts_the_footprint[IS25LP064A-JBLE-Package_SO:SOIC-8_3.9x4.9mm_P1.27mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_part_number_contradicts_the_footprint[LM358DR-Package_DIP:DIP-8_W7.62mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_part_number_contradicts_the_footprint[MCP2515-I/ST-Package_SO:SOIC-18W_7.5x11.6mm_P1.27mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_part_number_contradicts_the_footprint[STM32F042K6Tx-Package_DFN_QFN:QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_part_number_contradicts_the_footprint[STM32F042K6U6-Package_QFP:LQFP-32_7x7mm_P0.8mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_part_number_contradicts_the_footprint[STM32G0B1RCT6-Package_QFP:LQFP-48_7x7mm_P0.5mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_part_number_contradicts_the_footprint[TPS54331DR-Package_SO:MSOP-8_3x3mm_P0.65mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_part_number_contradicts_the_footprint[W25Q32JVSSIQ-Package_SO:SOIC-8_3.9x4.9mm_P1.27mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_part_number_contradicts_the_footprint[W25Q80DVSNIG-Package_SO:SOIC-8_5.23x5.23mm_P1.27mm]": "passed",
+    "tests/checks/test_checks_no_facts.py::test_pin_count_comes_from_the_pads_when_the_name_has_none": "passed",
+    "tests/checks/test_checks_no_facts.py::test_potentiometer_across_the_higher_supply": "passed",
+    "tests/checks/test_checks_no_facts.py::test_sensor_on_a_higher_supply_reaches_an_adc_pin": "passed",
+    "tests/checks/test_checks_no_facts.py::test_sensor_signals_that_are_safe_or_unclear": "passed",
+    "tests/checks/test_checks_no_facts.py::test_several_sensors_into_one_chip_are_one_finding": "passed",
+    "tests/checks/test_checks_no_facts.py::test_sparse_alternates_prove_nothing": "passed",
+    "tests/checks/test_checks_no_facts.py::test_symbols_prove_no_swap": "passed",
+    "tests/checks/test_checks_no_facts.py::test_two_swapped_channels_are_one_finding": "passed",
+    "tests/checks/test_checks_no_facts.py::test_uart_swap_from_symbols_is_a_warning_without_a_fix": "passed",
+    "tests/checks/test_checks_no_facts.py::test_weak_divider_still_lets_the_signal_through": "passed",
+    "tests/checks/test_checks_no_facts.py::test_wrong_symbol_types_do_not_mislead_the_datasheet_path": "passed",
     "tests/checks/test_checks_pinout.py::test_a_stray_space_does_not_make_a_shared_word": "passed",
     "tests/checks/test_checks_pinout.py::test_alternate_function_name_agrees": "passed",
     "tests/checks/test_checks_pinout.py::test_extra_pad_findings_absorb_nothing": "passed",
@@ -903,6 +1560,25 @@
     "tests/contracts/test_models.py::test_rejects_unknown_fields_and_bad_confidence": "passed",
     "tests/contracts/test_models.py::test_round_trip": "passed",
     "tests/contracts/test_models.py::test_simple_pad_keeps_defaults": "passed",
+    "tests/engine/test_budget.py::test_a_pass_with_facts_cut_short_says_so_in_the_headline": "passed",
+    "tests/engine/test_budget.py::test_an_unverified_claim_does_not_hide_a_check_that_never_ran": "passed",
+    "tests/engine/test_budget.py::test_an_unverified_error_must_be_settled_by_a_person[no answer]": "passed",
+    "tests/engine/test_budget.py::test_an_unverified_error_must_be_settled_by_a_person[unverified]": "passed",
+    "tests/engine/test_budget.py::test_check_finding_that_facts_disprove_is_withdrawn": "passed",
+    "tests/engine/test_budget.py::test_claims_are_reported_when_the_verifier_crashes_or_the_run_is_cancelled": "passed",
+    "tests/engine/test_budget.py::test_claims_survive_when_nothing_is_left_to_verify_them": "passed",
+    "tests/engine/test_budget.py::test_facts_already_paid_for_are_used_when_the_budget_is_gone": "passed",
+    "tests/engine/test_budget.py::test_facts_still_run_after_a_failed_review": "passed",
+    "tests/engine/test_budget.py::test_facts_that_overspend_leave_review_and_verification_their_share": "passed",
+    "tests/engine/test_budget.py::test_more_budget_continues_the_facts_and_the_same_budget_reuses_them": "passed",
+    "tests/engine/test_budget.py::test_order_and_what_the_facts_stage_is_told": "passed",
+    "tests/engine/test_budget.py::test_review_cannot_take_the_share_of_verification": "passed",
+    "tests/engine/test_budget.py::test_review_is_given_the_native_findings_and_the_caches": "passed",
+    "tests/engine/test_budget.py::test_the_real_reviewer_names_the_parts_it_could_not_pay_for": "passed",
+    "tests/engine/test_budget.py::test_unverified_claim_is_never_repaired": "passed",
+    "tests/engine/test_builds.py::test_a_later_board_is_found_behind_equal_rejections": "passed",
+    "tests/engine/test_builds.py::test_a_stopped_build_is_still_ranked_and_checked": "passed",
+    "tests/engine/test_builds.py::test_a_stopped_build_without_a_legal_board_says_so": "passed",
     "tests/engine/test_builds.py::test_bad_requests_are_refused[ -config0]": "passed",
     "tests/engine/test_builds.py::test_bad_requests_are_refused[spec1-config1]": "passed",
     "tests/engine/test_builds.py::test_bad_requests_are_refused[x-config2]": "passed",
@@ -911,6 +1587,7 @@
     "tests/engine/test_builds.py::test_cancel_before_the_first_step[build]": "passed",
     "tests/engine/test_builds.py::test_cancel_before_the_first_step[run]": "passed",
     "tests/engine/test_builds.py::test_designs_are_stored_compressed_and_apart": "passed",
+    "tests/engine/test_builds.py::test_designs_can_be_read_while_the_build_runs": "passed",
     "tests/engine/test_builds.py::test_early_end_is_told_from_an_answer[author.budget-error]": "passed",
     "tests/engine/test_builds.py::test_early_end_is_told_from_an_answer[author.crash-error]": "passed",
     "tests/engine/test_builds.py::test_early_end_is_told_from_an_answer[author.impossible-failed]": "passed",
@@ -918,7 +1595,12 @@
     "tests/engine/test_builds.py::test_no_board_that_kicad_accepts_is_a_failure": "passed",
     "tests/engine/test_builds.py::test_no_pass_without_a_drc[install]": "passed",
     "tests/engine/test_builds.py::test_no_pass_without_a_drc[run]": "passed",
+    "tests/engine/test_builds.py::test_reasons_name_the_board_that_won": "passed",
     "tests/engine/test_builds.py::test_resume_does_not_pay_twice": "passed",
+    "tests/engine/test_builds.py::test_shared_cause_and_limit_are_reported": "passed",
+    "tests/engine/test_builds.py::test_shelf_keeps_leaders_and_the_best": "passed",
+    "tests/engine/test_builds.py::test_shelf_reports_a_full_disk": "passed",
+    "tests/engine/test_builds.py::test_shelf_serves_a_design_before_it_is_written": "passed",
     "tests/engine/test_builds.py::test_unrouted_board_never_passes": "passed",
     "tests/engine/test_demo.py::test_demo_repairs_every_fault_without_a_model": "passed",
     "tests/engine/test_demo.py::test_demo_runs_are_always_labelled_scripted": "passed",
@@ -945,6 +1627,7 @@
     "tests/engine/test_engine.py::test_dismiss_after_finish_changes_verdict_and_survives_rerun": "passed",
     "tests/engine/test_engine.py::test_dismissal_does_not_cover_a_different_claim": "passed",
     "tests/engine/test_engine.py::test_dismissing_an_incomplete_run_does_not_pass_it": "passed",
+    "tests/engine/test_engine.py::test_facts_get_the_cache_of_the_user_beside_that_of_the_workspace": "passed",
     "tests/engine/test_engine.py::test_failed_stage_is_retried_on_resume": "passed",
     "tests/engine/test_engine.py::test_finding_ids_are_unique_and_url_safe": "passed",
     "tests/engine/test_engine.py::test_link_swapped_after_creation_is_refused": "passed",
@@ -978,6 +1661,10 @@
     "tests/engine/test_engine.py::test_unknown_run_ids[]": "passed",
     "tests/engine/test_engine.py::test_unknown_run_ids[nope]": "passed",
     "tests/engine/test_engine.py::test_unproven_fix_value_is_not_reported_as_fixed": "passed",
+    "tests/engine/test_engine.py::test_user_cache_is_the_standard_one[darwin-variables0-Library/Caches/freppy]": "passed",
+    "tests/engine/test_engine.py::test_user_cache_is_the_standard_one[linux-variables1-.cache/freppy]": "passed",
+    "tests/engine/test_engine.py::test_user_cache_is_the_standard_one[linux-variables2-.cache/freppy]": "passed",
+    "tests/engine/test_engine.py::test_user_cache_is_the_standard_one[win32-variables3-AppData/Local/freppy/Cache]": "passed",
     "tests/engine/test_engine.py::test_verifier_reason_is_reported": "passed",
     "tests/engine/test_engine.py::test_zero_budget_calls_nothing": "passed",
     "tests/engine/test_faults.py::test_a_person_may_approve_a_removal": "passed",
@@ -1022,6 +1709,7 @@
     "tests/engine/test_layout.py::test_new_violation_keeps_the_repair_out_of_the_layout[warning]": "passed",
     "tests/engine/test_layout.py::test_no_layout_after_a_repair_that_stayed_in_the_circuit": "passed",
     "tests/engine/test_layout.py::test_old_violations_are_not_blamed_on_the_repair": "passed",
+    "tests/engine/test_layout.py::test_project_libraries_go_beside_the_board": "passed",
     "tests/engine/test_layout.py::test_repair_reaches_the_copper": "passed",
     "tests/engine/test_layout.py::test_unproven_layouts_are_labelled[options0-no legal route]": "passed",
     "tests/engine/test_layout.py::test_unproven_layouts_are_labelled[options1-copper of other nets]": "passed",
@@ -1029,6 +1717,7 @@
     "tests/engine/test_layout.py::test_unproven_layouts_are_labelled[options3-could not run]": "passed",
     "tests/engine/test_layout.py::test_value_change_needs_no_copper": "passed",
     "tests/engine/test_layout.py::test_zones_are_filled_and_project_rules_used": "passed",
+    "tests/engine/test_proof.py::test_custom_rules_of_the_project_shape_the_fill": "passed",
     "tests/engine/test_proof.py::test_drc_notices_a_circuit_fix_without_new_copper": "passed",
     "tests/engine/test_proof.py::test_the_board_hides_its_fault_from_kicad": "passed",
     "tests/engine/test_proof.py::test_wrong_pin_is_carried_through_to_checked_copper[False]": "passed",
@@ -1041,8 +1730,8 @@
     "tests/engine/test_repair.py::test_budget_ends_repair_without_losing_accepted_fix": "passed",
     "tests/engine/test_repair.py::test_cancel_keeps_accepted_repairs_in_the_report": "passed",
     "tests/engine/test_repair.py::test_check_fix_is_applied_and_rechecked": "passed",
-    "tests/engine/test_repair.py::test_claim_missing_from_the_reply_is_unverified[error]": "passed",
-    "tests/engine/test_repair.py::test_claim_missing_from_the_reply_is_unverified[warning]": "passed",
+    "tests/engine/test_repair.py::test_claim_missing_from_the_reply_is_unverified[error-failed]": "passed",
+    "tests/engine/test_repair.py::test_claim_missing_from_the_reply_is_unverified[warning-error]": "passed",
     "tests/engine/test_repair.py::test_dismiss_while_waiting": "passed",
     "tests/engine/test_repair.py::test_errors_are_repaired_before_warnings": "passed",
     "tests/engine/test_repair.py::test_failed_reverification_rolls_back": "passed",
@@ -1061,12 +1750,20 @@
     "tests/engine/test_repair.py::test_second_round_uses_new_proposal": "passed",
     "tests/engine/test_repair.py::test_silent_verifier_does_not_accept_a_repair": "passed",
     "tests/engine/test_repair.py::test_verifier_failure_does_not_count_as_fixed": "passed",
+    "tests/engine/test_stubs.py::test_new_copper_follows_the_rules_and_sizes_of_the_board": "passed",
+    "tests/engine/test_stubs.py::test_only_the_stub_of_the_moved_pin_is_cut[tracks0-vias0-pads0-left0]": "passed",
+    "tests/engine/test_stubs.py::test_only_the_stub_of_the_moved_pin_is_cut[tracks1-vias1-pads1-left1]": "passed",
+    "tests/engine/test_stubs.py::test_only_the_stub_of_the_moved_pin_is_cut[tracks2-vias2-pads2-left2]": "passed",
+    "tests/engine/test_stubs.py::test_only_the_stub_of_the_moved_pin_is_cut[tracks3-vias3-pads3-left3]": "passed",
+    "tests/engine/test_stubs.py::test_only_the_stub_of_the_moved_pin_is_cut[tracks4-vias4-pads4-left4]": "passed",
+    "tests/engine/test_stubs.py::test_only_the_stub_of_the_moved_pin_is_cut[tracks5-vias5-pads5-left5]": "passed",
     "tests/export/test_carry.py::test_a_net_that_is_gone_is_dropped_from_copper": "passed",
     "tests/export/test_carry.py::test_an_unreadable_source_is_reported": "passed",
     "tests/export/test_carry.py::test_ids_stay_unique_when_an_export_is_exported_again": "passed",
     "tests/export/test_carry.py::test_pads_naming_absent_layers_do_not_grow_the_stack": "passed",
     "tests/export/test_carry.py::test_template_boards_keep_their_items[API_Series-500]": "passed",
     "tests/export/test_carry.py::test_template_boards_keep_their_items[Arduino_Micro]": "passed",
+    "tests/export/test_carry.py::test_template_boards_keep_their_items[Arduino_Uno]": "passed",
     "tests/export/test_carry.py::test_template_boards_keep_their_items[Edgeberry_Cartridge]": "passed",
     "tests/export/test_carry.py::test_template_boards_keep_their_items[EuroCard160mmX100mm]": "passed",
     "tests/export/test_carry.py::test_unmodelled_items_are_carried": "passed",
@@ -1116,12 +1813,27 @@
     "tests/export/test_export.py::test_tscircuit_pads_get_mask_and_paste": "passed",
     "tests/export/test_export.py::test_unpublished_machine_limits_are_left_out": "passed",
     "tests/export/test_export.py::test_untrusted_text_cannot_break_out_of_a_string": "passed",
+    "tests/export/test_labels.py::test_copper_too_near_a_hole_is_reported": "passed",
+    "tests/export/test_labels.py::test_labels_land_where_the_board_wants_them[Nowhere:Unknown-bottom]": "passed",
+    "tests/export/test_labels.py::test_labels_land_where_the_board_wants_them[Nowhere:Unknown-top]": "passed",
+    "tests/export/test_labels.py::test_labels_land_where_the_board_wants_them[Resistor_SMD:R_0603_1608Metric-bottom]": "passed",
+    "tests/export/test_labels.py::test_labels_land_where_the_board_wants_them[Resistor_SMD:R_0603_1608Metric-top]": "passed",
+    "tests/export/test_labels.py::test_parts_without_a_label_keep_their_text": "passed",
+    "tests/export/test_labels.py::test_silkscreen_lines_are_where_kicad_draws_them": "passed",
+    "tests/export/test_zones.py::test_a_saved_fill_is_never_copied": "passed",
+    "tests/export/test_zones.py::test_an_unclear_match_gets_fixed_settings_and_a_note": "passed",
+    "tests/export/test_zones.py::test_overlapping_zones_refill_to_the_same_copper": "passed",
+    "tests/export/test_zones.py::test_settings_survive_a_new_net_name_and_a_new_outline": "passed",
+    "tests/frep/test_board.py::test_a_track_that_overlaps_a_pad_edge_is_connected": "passed",
+    "tests/frep/test_board.py::test_an_unfilled_zone_beside_a_filled_one_is_still_unproven": "passed",
     "tests/frep/test_board.py::test_bad_shapes_are_reported_not_hidden": "passed",
+    "tests/frep/test_board.py::test_copper_drawings_are_copper": "passed",
     "tests/frep/test_board.py::test_copper_outside_outline": "passed",
     "tests/frep/test_board.py::test_copper_over_a_cutout": "passed",
     "tests/frep/test_board.py::test_empty_designs": "passed",
     "tests/frep/test_board.py::test_fields_keep_tags_and_round_trip": "passed",
     "tests/frep/test_board.py::test_ids_are_stable_and_unique": "passed",
+    "tests/frep/test_board.py::test_islands_of_a_saved_fill_do_not_connect": "passed",
     "tests/frep/test_board.py::test_keepout_is_not_a_zone": "passed",
     "tests/frep/test_board.py::test_known_gap[0-0.05]": "passed",
     "tests/frep/test_board.py::test_known_gap[0-0.15]": "passed",
@@ -1143,6 +1855,7 @@
     "tests/frep/test_board.py::test_known_gap[90-0.199]": "passed",
     "tests/frep/test_board.py::test_known_gap[90-0.25]": "passed",
     "tests/frep/test_board.py::test_known_gap[90-0.2]": "passed",
+    "tests/frep/test_board.py::test_large_fill_matches_the_plain_sum_over_its_edges": "passed",
     "tests/frep/test_board.py::test_layers_keep_copper_apart": "passed",
     "tests/frep/test_board.py::test_missing_shape_lowers_confidence": "passed",
     "tests/frep/test_board.py::test_mounting_hole_has_no_copper": "passed",
@@ -1152,6 +1865,9 @@
     "tests/frep/test_board.py::test_pads_sharing_a_number_get_their_own_findings": "passed",
     "tests/frep/test_board.py::test_render_colours_by_net": "passed",
     "tests/frep/test_board.py::test_rotation_turns_the_kicad_way": "passed",
+    "tests/frep/test_board.py::test_routing_that_reaches_no_pad_is_flagged": "passed",
+    "tests/frep/test_board.py::test_saved_fill_connects_and_keeps_its_distance": "passed",
+    "tests/frep/test_board.py::test_saved_fill_over_a_foreign_pad_is_a_short": "passed",
     "tests/frep/test_board.py::test_shape_swallowed_by_a_polygon_pad_is_a_short": "passed",
     "tests/frep/test_board.py::test_through_via_touches_inner_layers_and_blind_via_does_not": "passed",
     "tests/frep/test_board.py::test_two_overlapping_1206_resistors_are_a_short": "passed",
@@ -1545,10 +2261,25 @@
     "tests/ingest/test_board.py::test_unplated_hole_has_no_copper_and_paste_only_pads_are_kept": "passed",
     "tests/ingest/test_board.py::test_wrong_or_malformed_files_raise[(kicad_pcb (zone (layer \"F.Cu\") (polygon (pts (xy 1)))))]": "passed",
     "tests/ingest/test_board.py::test_wrong_or_malformed_files_raise[(kicad_sch)]": "passed",
+    "tests/ingest/test_copper_drawings.py::test_a_board_drawing_is_copper_but_not_part_of_the_footprint": "passed",
+    "tests/ingest/test_copper_drawings.py::test_copper_text_keeps_its_warning": "passed",
+    "tests/ingest/test_copper_drawings.py::test_drawings_become_filled_polygons_on_the_board": "passed",
+    "tests/ingest/test_copper_drawings.py::test_drawings_that_bridge_pads_join_them[(fp_line (start -0.6 0) (end 0.6 0) (stroke (width 0.2) (type solid)) (layer \"F.Cu\"))]": "passed",
+    "tests/ingest/test_copper_drawings.py::test_drawings_that_bridge_pads_join_them[(fp_poly (pts (xy -0.6 -0.2) (xy 0.6 -0.2) (xy 0.6 0.2) (xy -0.6 0.2)) (layer \"F.Cu\"))]": "passed",
+    "tests/ingest/test_copper_drawings.py::test_drawings_that_bridge_pads_join_them[(fp_rect (start -3 -3) (end 3 3) (width 0) (fill solid) (layer \"F.Cu\"))]": "passed",
+    "tests/ingest/test_copper_drawings.py::test_drawings_that_bridge_pads_join_them[drawing2]": "passed",
+    "tests/ingest/test_copper_drawings.py::test_joined_survives_the_merge_with_the_schematic": "passed",
+    "tests/ingest/test_copper_drawings.py::test_other_copper_drawings_are_read_but_join_nothing[(fp_line (start -0.6 0) (end 0.2 0) (stroke (width 0.2) (type solid)) (layer \"F.Cu\"))]": "passed",
+    "tests/ingest/test_copper_drawings.py::test_other_copper_drawings_are_read_but_join_nothing[(fp_line (start -0.6 0) (end 0.6 0) (stroke (width 0.2) (type solid)) (layer \"B.Cu\"))]": "passed",
+    "tests/ingest/test_copper_drawings.py::test_other_copper_drawings_are_read_but_join_nothing[(fp_rect (start -3 -3) (end 3 3) (width 0.1) (fill none) (layer \"F.Cu\"))]": "passed",
+    "tests/ingest/test_copper_drawings.py::test_overlapping_pads_are_joined_only_when_declared_as_a_net_tie": "passed",
+    "tests/ingest/test_copper_drawings.py::test_silkscreen_and_hidden_text_are_no_copper": "passed",
+    "tests/ingest/test_copper_drawings.py::test_tscircuit_copper_text_is_reported": "passed",
     "tests/ingest/test_edits.py::test_a_value_change_keeps_fills": "passed",
     "tests/ingest/test_edits.py::test_add_and_remove_parts": "passed",
     "tests/ingest/test_edits.py::test_connect_moves_the_pin_and_leaves_the_input_alone": "passed",
     "tests/ingest/test_edits.py::test_disconnect": "passed",
+    "tests/ingest/test_edits.py::test_drawn_copper_follows_its_part_and_net": "passed",
     "tests/ingest/test_edits.py::test_edits_clear_the_fills_they_make_stale[edit0]": "passed",
     "tests/ingest/test_edits.py::test_edits_clear_the_fills_they_make_stale[edit1]": "passed",
     "tests/ingest/test_edits.py::test_edits_clear_the_fills_they_make_stale[edit2]": "passed",
@@ -1621,6 +2352,19 @@
     "tests/ingest/test_kicad.py::test_source_folder_is_untouched": "passed",
     "tests/ingest/test_kicad.py::test_unconnected_item_id_ignores_which_pair_kicad_names": "passed",
     "tests/ingest/test_kicad.py::test_unreadable_design_is_reported_not_hidden": "passed",
+    "tests/ingest/test_net_findings.py::test_a_mismatch_kicad_is_told_to_ignore_is_still_reported": "passed",
+    "tests/ingest/test_net_findings.py::test_a_name_used_by_another_board_net_is_reported_once": "passed",
+    "tests/ingest/test_net_findings.py::test_a_pin_missing_its_net_is_an_error": "passed",
+    "tests/ingest/test_net_findings.py::test_a_real_mismatch_is_one_error_with_both_nets": "passed",
+    "tests/ingest/test_net_findings.py::test_an_unreadable_schematic_leaves_kicads_findings_alone": "passed",
+    "tests/ingest/test_net_findings.py::test_findings_use_the_names_the_design_uses": "passed",
+    "tests/ingest/test_net_findings.py::test_kicads_suffix_on_unconnected_pads_is_not_an_old_name": "passed",
+    "tests/ingest/test_net_findings.py::test_old_names_become_one_info_finding": "passed",
+    "tests/ingest/test_net_findings.py::test_one_netlist_export_serves_both_calls[order0]": "passed",
+    "tests/ingest/test_net_findings.py::test_one_netlist_export_serves_both_calls[order1]": "passed",
+    "tests/ingest/test_net_findings.py::test_pads_and_pins_without_a_partner_stay_as_kicad_reports_them": "passed",
+    "tests/ingest/test_net_findings.py::test_the_netlist_is_read_again_only_when_the_schematic_changes": "passed",
+    "tests/ingest/test_net_findings.py::test_two_pads_of_one_pin_on_different_nets": "passed",
     "tests/ingest/test_pad_shapes.py::test_chamfer_and_trapezoid_become_polygons": "passed",
     "tests/ingest/test_pad_shapes.py::test_circuit_json_shapes": "passed",
     "tests/ingest/test_pad_shapes.py::test_corner_radius": "passed",
@@ -1628,6 +2372,12 @@
     "tests/ingest/test_pad_shapes.py::test_polygon_anchor_is_inside_an_l_shape": "passed",
     "tests/ingest/test_pad_shapes.py::test_rotated_pad_with_an_offset_hole": "passed",
     "tests/ingest/test_pad_shapes.py::test_surface_pad_has_no_drill_and_no_area_means_no_pad": "passed",
+    "tests/ingest/test_reconcile.py::test_a_board_with_old_names_can_be_exported": "passed",
+    "tests/ingest/test_reconcile.py::test_a_pin_on_another_net_is_kept_and_reported": "passed",
+    "tests/ingest/test_reconcile.py::test_a_pin_without_a_net_on_the_board_is_reported": "passed",
+    "tests/ingest/test_reconcile.py::test_a_rename_never_merges_two_board_nets": "passed",
+    "tests/ingest/test_reconcile.py::test_names_from_an_older_kicad_follow_the_netlist": "passed",
+    "tests/ingest/test_reconcile.py::test_swapped_names_are_put_right": "passed",
     "tests/ingest/test_sexpr.py::test_broken_files_raise[(a (b)]": "passed",
     "tests/ingest/test_sexpr.py::test_broken_files_raise[(a))]": "passed",
     "tests/ingest/test_sexpr.py::test_broken_files_raise[]": "passed",
@@ -1635,6 +2385,10 @@
     "tests/ingest/test_sexpr.py::test_bulky_blocks_are_dropped_and_fills_stay_text": "passed",
     "tests/ingest/test_sexpr.py::test_deep_nesting_does_not_recurse": "passed",
     "tests/ingest/test_sexpr.py::test_strings_keep_parentheses_quotes_and_newlines": "passed",
+    "tests/ingest/test_symbols.py::test_extended_and_locally_changed_symbols": "passed",
+    "tests/ingest/test_symbols.py::test_load_fills_alternates_and_takes_the_selected_one_as_name": "passed",
+    "tests/ingest/test_symbols.py::test_units_and_repeated_pins_are_joined_in_file_order": "passed",
+    "tests/ingest/test_symbols.py::test_units_drawn_with_different_copies_of_a_symbol_are_merged": "passed",
     "tests/ingest/test_tscircuit.py::test_board_flips_y_and_uses_kicad_layer_names": "passed",
     "tests/ingest/test_tscircuit.py::test_keepouts_and_no_connect_pins": "passed",
     "tests/ingest/test_tscircuit.py::test_nets": "passed",
@@ -1646,20 +2400,91 @@
     "tests/ingest/test_tscircuit.py::test_other_json_raises[{}]": "passed",
     "tests/ingest/test_tscircuit.py::test_parts": "passed",
     "tests/ingest/test_tscircuit.py::test_same_name_in_unconnected_subcircuits_stays_apart": "passed",
+    "tests/machine/test_machine_check.py::test_clean_board_passes": "passed",
+    "tests/machine/test_machine_check.py::test_cutout_counts_as_an_edge": "passed",
+    "tests/machine/test_machine_check.py::test_each_limit_is_found[design0-machine.track]": "passed",
+    "tests/machine/test_machine_check.py::test_each_limit_is_found[design1-machine.gap]": "passed",
+    "tests/machine/test_machine_check.py::test_each_limit_is_found[design2-machine.drill]": "passed",
+    "tests/machine/test_machine_check.py::test_each_limit_is_found[design3-machine.annular]": "passed",
+    "tests/machine/test_machine_check.py::test_each_limit_is_found[design4-machine.annular]": "passed",
+    "tests/machine/test_machine_check.py::test_each_limit_is_found[design5-machine.edge]": "passed",
+    "tests/machine/test_machine_check.py::test_each_limit_is_found[design6-machine.edge]": "passed",
+    "tests/machine/test_machine_check.py::test_each_limit_is_found[design7-machine.size]": "passed",
+    "tests/machine/test_machine_check.py::test_each_limit_is_found[design8-machine.layers]": "passed",
+    "tests/machine/test_machine_check.py::test_evidence_is_the_profile_source": "passed",
+    "tests/machine/test_machine_check.py::test_exact_distances": "passed",
+    "tests/machine/test_machine_check.py::test_fab_without_a_tool_never_reports_an_uncut_gap": "passed",
+    "tests/machine/test_machine_check.py::test_ids_are_stable_and_unique": "passed",
+    "tests/machine/test_machine_check.py::test_keepouts_and_pours_are_not_copper_conflicts": "passed",
+    "tests/machine/test_machine_check.py::test_layers_keep_copper_apart": "passed",
+    "tests/machine/test_machine_check.py::test_limits_themselves_are_allowed": "passed",
+    "tests/machine/test_machine_check.py::test_mill_holes_are_unplated": "passed",
+    "tests/machine/test_machine_check.py::test_mill_leaves_a_narrow_gap_uncut": "passed",
+    "tests/machine/test_machine_check.py::test_no_board_has_nothing_to_check": "passed",
+    "tests/machine/test_machine_check.py::test_overlapping_square_pads_are_one_piece_of_copper": "passed",
+    "tests/machine/test_machine_check.py::test_polygon_pad_with_a_notch": "passed",
+    "tests/machine/test_machine_check.py::test_repeated_faults_make_one_finding": "passed",
+    "tests/machine/test_machine_check.py::test_ring_uses_the_thinnest_side": "passed",
+    "tests/machine/test_machine_check.py::test_rotation_is_counter_clockwise_with_y_down": "passed",
+    "tests/machine/test_machine_check.py::test_single_sided_use_of_a_two_layer_file_is_one_layer": "passed",
+    "tests/machine/test_machine_check.py::test_unplated_hole_is_an_obstacle_on_every_layer": "passed",
+    "tests/machine/test_machine_check.py::test_unpublished_limits_are_not_checked": "passed",
+    "tests/machine/test_machine_check.py::test_vias_and_pads_have_their_own_ring_limit": "passed",
+    "tests/machine/test_machine_profiles.py::test_bad_profile_is_skipped_in_the_list_and_refused_by_path[text3]": "passed",
+    "tests/machine/test_machine_profiles.py::test_bad_profile_is_skipped_in_the_list_and_refused_by_path[text5]": "passed",
+    "tests/machine/test_machine_profiles.py::test_bad_profile_is_skipped_in_the_list_and_refused_by_path[text6]": "passed",
+    "tests/machine/test_machine_profiles.py::test_bad_profile_is_skipped_in_the_list_and_refused_by_path[text7]": "passed",
+    "tests/machine/test_machine_profiles.py::test_bad_profile_is_skipped_in_the_list_and_refused_by_path[{\"name\": \"mine\", \"kind\": \"fab\", \"max_layers\": 0, \"min_track\": 0.3, \"min_gap\": 0.3, \"min_drill\": 0.5}]": "passed",
+    "tests/machine/test_machine_profiles.py::test_bad_profile_is_skipped_in_the_list_and_refused_by_path[{\"name\": \"mine\", \"kind\": \"fab\", \"max_layers\": 2, \"min_track\": -1, \"min_gap\": 0.3, \"min_drill\": 0.5}]": "passed",
+    "tests/machine/test_machine_profiles.py::test_bad_profile_is_skipped_in_the_list_and_refused_by_path[{\"name\": \"mine\", \"kind\": \"fab\", \"max_layers\": 2, \"min_track\": 0.3, \"min_gap\": 0, \"min_drill\": 0.5}]": "passed",
+    "tests/machine/test_machine_profiles.py::test_bad_profile_is_skipped_in_the_list_and_refused_by_path[{]": "passed",
+    "tests/machine/test_machine_profiles.py::test_every_profile_cites_a_page_and_the_day_it_was_read": "passed",
+    "tests/machine/test_machine_profiles.py::test_generic_fab_is_at_least_as_strict_as_every_fab": "passed",
+    "tests/machine/test_machine_profiles.py::test_profile_from_a_path": "passed",
+    "tests/machine/test_machine_profiles.py::test_ships_the_named_profiles": "passed",
+    "tests/machine/test_machine_profiles.py::test_unknown_name_lists_what_exists": "passed",
+    "tests/machine/test_machine_profiles.py::test_user_profile_is_listed_and_can_replace_a_built_in": "passed",
     "tests/parts/test_against_kicad.py::test_board_and_library_readers_agree": "passed",
     "tests/parts/test_against_kicad.py::test_field_agrees_with_the_pad_outlines": "passed",
     "tests/parts/test_against_kicad.py::test_field_tags[SOT-223]": "passed",
     "tests/parts/test_against_kicad.py::test_field_tags[SOT-23]": "passed",
     "tests/parts/test_against_kicad.py::test_pads_match_kicads_own_geometry": "passed",
+    "tests/parts/test_datasheet.py::test_a_sheet_without_a_land_pattern_is_refused": "passed",
+    "tests/parts/test_datasheet.py::test_a_thermal_pad_that_was_not_read_is_refused": "passed",
+    "tests/parts/test_datasheet.py::test_a_wrong_thermal_number_is_still_refused": "passed",
     "tests/parts/test_datasheet.py::test_body_size_may_be_a_printed_range": "passed",
     "tests/parts/test_datasheet.py::test_bottom_view_is_reported": "passed",
     "tests/parts/test_datasheet.py::test_conflicting_readings_are_refused": "passed",
+    "tests/parts/test_datasheet.py::test_copper_read_from_the_package_is_refused": "passed",
     "tests/parts/test_datasheet.py::test_datasheet_text_is_passed_as_data": "passed",
+    "tests/parts/test_datasheet.py::test_drawings_are_sent_as_a_small_pdf": "passed",
     "tests/parts/test_datasheet.py::test_footprint_with_evidence": "passed",
     "tests/parts/test_datasheet.py::test_missing_dimension_is_refused": "passed",
+    "tests/parts/test_datasheet.py::test_no_library_footprint_with_another_thermal_pad_is_used": "passed",
     "tests/parts/test_datasheet.py::test_pad_sizes_may_not_be_a_range": "passed",
+    "tests/parts/test_datasheet.py::test_pads_follow_the_land_pattern_and_not_the_leads": "passed",
+    "tests/parts/test_datasheet.py::test_pages_of_the_wanted_package_come_first": "passed",
     "tests/parts/test_datasheet.py::test_pin_count_must_agree": "passed",
+    "tests/parts/test_datasheet.py::test_symbols_and_spaces_do_not_hide_a_number[(\\u23000.2) VIA-(\\uf0c60.2) VIA TYP]": "passed",
+    "tests/parts/test_datasheet.py::test_symbols_and_spaces_do_not_hide_a_number[(\\u25a12.7)-(3.825) (    2.7) 1 6]": "passed",
+    "tests/parts/test_datasheet.py::test_symbols_and_spaces_do_not_hide_a_number[2.7 \\xb1 0.1-2.7+/-0.1]": "passed",
+    "tests/parts/test_datasheet.py::test_symbols_and_spaces_do_not_hide_a_number[2.7\\xb10.1-2.7 \\xb1 0.1]": "passed",
+    "tests/parts/test_datasheet.py::test_symbols_and_spaces_do_not_hide_a_number[24X (0.58)-24\\xd7(0.58)]": "passed",
+    "tests/parts/test_datasheet.py::test_symbols_and_spaces_do_not_hide_a_number[4.1\\n3.9-2X 4.1 3.9PIN 1]": "passed",
+    "tests/parts/test_datasheet.py::test_symbols_and_spaces_do_not_hide_a_number[X1 1.35-X1\\xa01.35]": "passed",
+    "tests/parts/test_datasheet.py::test_symbols_and_spaces_do_not_hide_a_number[\\u25a12.7-(    2.7)]": "passed",
+    "tests/parts/test_datasheet.py::test_the_models_reason_for_a_gap_is_reported": "passed",
+    "tests/parts/test_datasheet.py::test_the_number_itself_must_match[(0.5)-20X (0.65)]": "passed",
+    "tests/parts/test_datasheet.py::test_the_number_itself_must_match[(\\u25a12.7)-(12.7)]": "passed",
+    "tests/parts/test_datasheet.py::test_the_number_itself_must_match[(\\u25a12.7)-(2 .7)]": "passed",
+    "tests/parts/test_datasheet.py::test_the_number_itself_must_match[(\\u25a12.7)-(2.70)]": "passed",
+    "tests/parts/test_datasheet.py::test_the_number_itself_must_match[(\\u25a12.7)-(2.75)]": "passed",
+    "tests/parts/test_datasheet.py::test_the_number_itself_must_match[2.7-2.7.1]": "passed",
+    "tests/parts/test_datasheet.py::test_the_number_itself_must_match[X1 1.35-X 1.35]": "passed",
+    "tests/parts/test_datasheet.py::test_the_number_itself_must_match[\\u25a1-\\u25a1 2.7]": "passed",
+    "tests/parts/test_datasheet.py::test_the_printed_land_pattern_is_shown_before_pages_that_only_mention_it": "passed",
     "tests/parts/test_datasheet.py::test_thermal_pad_needs_its_size": "passed",
+    "tests/parts/test_datasheet.py::test_thermal_pad_packages_use_kicads_footprint": "passed",
     "tests/parts/test_datasheet.py::test_true_quote_for_the_wrong_dimension_is_refused": "passed",
     "tests/parts/test_datasheet.py::test_unproven_dimension_is_refused[change0-quote is not on page]": "passed",
     "tests/parts/test_datasheet.py::test_unproven_dimension_is_refused[change1-quote is not on page]": "passed",
@@ -1668,6 +2493,14 @@
     "tests/parts/test_datasheet.py::test_unproven_dimension_is_refused[change4-missing dimensions: pitch]": "passed",
     "tests/parts/test_datasheet.py::test_unproven_pin_name_is_dropped_with_a_warning": "passed",
     "tests/parts/test_datasheet.py::test_wrong_package_worker_failure_and_bad_file": "passed",
+    "tests/parts/test_index_cache.py::test_a_changed_added_or_removed_file_is_noticed": "passed",
+    "tests/parts/test_index_cache.py::test_a_damaged_cache_is_rebuilt[[]]": "passed",
+    "tests/parts/test_index_cache.py::test_a_damaged_cache_is_rebuilt[]": "passed",
+    "tests/parts/test_index_cache.py::test_a_damaged_cache_is_rebuilt[digest]": "passed",
+    "tests/parts/test_index_cache.py::test_a_damaged_cache_is_rebuilt[short]": "passed",
+    "tests/parts/test_index_cache.py::test_a_damaged_cache_is_rebuilt[{\"digest\": 1}]": "passed",
+    "tests/parts/test_index_cache.py::test_a_second_process_reads_no_footprint": "passed",
+    "tests/parts/test_index_cache.py::test_an_unusable_cache_folder_is_no_error": "passed",
     "tests/parts/test_kicad.py::test_a_listed_corner_stays_square_without_a_chamfer": "passed",
     "tests/parts/test_kicad.py::test_bad_files_are_refused[(footprint \"X\" (pad \"1\" smd rect (at 0 0) (layers \"F.Cu\")))]": "passed",
     "tests/parts/test_kicad.py::test_bad_files_are_refused[(footprint \"X\" (pad \"1\" smd rect (at 0 0) (size nan 1) (layers \"F.Cu\")))]": "passed",
@@ -1762,8 +2595,11 @@
     "tests/parts/test_search.py::test_later_searches_are_fast": "passed",
     "tests/parts/test_search.py::test_legacy_parts_are_found_without_kicad": "passed",
     "tests/parts/test_search.py::test_limits": "passed",
+    "tests/review/test_review_core.py::test_a_doubtful_refutation_leaves_the_claim_open": "passed",
+    "tests/review/test_review_core.py::test_a_pin_given_by_name_is_found": "passed",
     "tests/review/test_review_core.py::test_an_old_verdict_is_dropped_before_the_next_check": "passed",
-    "tests/review/test_review_core.py::test_cancellation_reaches_every_group": "passed",
+    "tests/review/test_review_core.py::test_datasheets_are_files_and_quotes_are_checked": "passed",
+    "tests/review/test_review_core.py::test_design_evidence_is_read_from_the_design": "passed",
     "tests/review/test_review_core.py::test_duplicates_merge_but_distinct_pins_do_not": "passed",
     "tests/review/test_review_core.py::test_edit_rules[edits0-True]": "passed",
     "tests/review/test_review_core.py::test_edit_rules[edits1-False]": "passed",
@@ -1780,25 +2616,31 @@
     "tests/review/test_review_core.py::test_edit_rules[edits8-False]": "passed",
     "tests/review/test_review_core.py::test_edit_rules[edits9-True]": "passed",
     "tests/review/test_review_core.py::test_fix_is_typed_and_ignores_stray_fields": "passed",
-    "tests/review/test_review_core.py::test_grounded_finding_is_kept": "passed",
+    "tests/review/test_review_core.py::test_gaps_are_not_verified": "passed",
     "tests/review/test_review_core.py::test_impossible_fix_is_none": "passed",
     "tests/review/test_review_core.py::test_injected_design_text_is_delimited": "passed",
     "tests/review/test_review_core.py::test_invalid_fix_is_retried_once_then_dropped": "passed",
-    "tests/review/test_review_core.py::test_one_failed_group_is_visible_and_all_failed_raises": "passed",
+    "tests/review/test_review_core.py::test_native_results_are_shown_without_repeats": "passed",
+    "tests/review/test_review_core.py::test_neighbourhood_follows_passives": "passed",
+    "tests/review/test_review_core.py::test_places_that_do_not_exist_are_taken_out[place0]": "passed",
+    "tests/review/test_review_core.py::test_places_that_do_not_exist_are_taken_out[place1]": "passed",
+    "tests/review/test_review_core.py::test_places_that_do_not_exist_are_taken_out[place2]": "passed",
     "tests/review/test_review_core.py::test_render_names_parts_outside_the_slice": "passed",
-    "tests/review/test_review_core.py::test_split_covers_every_part_and_follows_passives": "passed",
+    "tests/review/test_review_core.py::test_the_whole_design_is_one_call_and_a_failure_raises": "passed",
     "tests/review/test_review_core.py::test_unconnected_pin_is_valid_evidence": "passed",
-    "tests/review/test_review_core.py::test_ungrounded_findings_are_dropped[change0]": "passed",
-    "tests/review/test_review_core.py::test_ungrounded_findings_are_dropped[change1]": "passed",
-    "tests/review/test_review_core.py::test_ungrounded_findings_are_dropped[change2]": "passed",
-    "tests/review/test_review_core.py::test_ungrounded_findings_are_dropped[change3]": "passed",
-    "tests/review/test_review_core.py::test_ungrounded_findings_are_dropped[change4]": "passed",
-    "tests/review/test_review_core.py::test_ungrounded_findings_are_dropped[change5]": "passed",
-    "tests/review/test_review_core.py::test_ungrounded_findings_are_dropped[change6]": "passed",
-    "tests/review/test_review_core.py::test_ungrounded_findings_are_dropped[change7]": "passed",
-    "tests/review/test_review_core.py::test_ungrounded_findings_are_dropped[change8]": "passed",
     "tests/review/test_review_core.py::test_verify_leaves_checks_alone_and_survives_failure": "passed",
     "tests/review/test_review_core.py::test_verify_outcomes": "passed",
+    "tests/review/test_review_demand.py::test_a_package_the_part_number_contradicts_is_a_finding": "passed",
+    "tests/review/test_review_demand.py::test_an_unsupported_package_conflict_is_no_finding[change0]": "passed",
+    "tests/review/test_review_demand.py::test_an_unsupported_package_conflict_is_no_finding[change1]": "passed",
+    "tests/review/test_review_demand.py::test_an_unsupported_package_conflict_is_no_finding[change2]": "passed",
+    "tests/review/test_review_demand.py::test_an_unsupported_package_conflict_is_no_finding[change3]": "passed",
+    "tests/review/test_review_demand.py::test_money_goes_to_the_most_useful_part_even_if_it_starts_late": "passed",
+    "tests/review/test_review_demand.py::test_only_public_downloads_go_to_the_shared_folder": "passed",
+    "tests/review/test_review_demand.py::test_parts_in_claims_come_first_then_regulators_and_buses": "passed",
+    "tests/review/test_review_demand.py::test_parts_nobody_needs_are_not_read_and_are_named": "passed",
+    "tests/review/test_review_demand.py::test_the_budget_stops_new_parts_but_not_cached_ones": "passed",
+    "tests/review/test_review_demand.py::test_two_columns_keep_the_pins_on_which_they_agree": "passed",
     "tests/review/test_review_drawing.py::test_a_drawing_of_another_or_no_package_is_refused[32 MLF Top View]": "passed",
     "tests/review/test_review_drawing.py::test_a_drawing_of_another_or_no_package_is_refused[]": "passed",
     "tests/review/test_review_drawing.py::test_a_page_that_fails_is_an_error": "passed",
@@ -1817,6 +2659,7 @@
     "tests/review/test_review_drawing.py::test_names_are_read_by_position_on_all_four_sides": "passed",
     "tests/review/test_review_drawing.py::test_overlapping_labels_are_not_guessed": "passed",
     "tests/review/test_review_drawing.py::test_partly_verified_table_is_marked_and_lists_what_failed": "passed",
+    "tests/review/test_review_drawing.py::test_pypdf_still_has_the_private_font_class": "passed",
     "tests/review/test_review_drawing.py::test_split_name[(ADC1)-None]": "passed",
     "tests/review/test_review_drawing.py::test_split_name[(PCINT19/OC2B/INT1) PD3-expected0]": "passed",
     "tests/review/test_review_drawing.py::test_split_name[PB1 (A) (B)-None]": "passed",
@@ -1828,6 +2671,7 @@
     "tests/review/test_review_drawing.py::test_the_drawing_of_the_fitted_package_is_used": "passed",
     "tests/review/test_review_drawing.py::test_two_drawings_that_agree_are_one_pinout": "passed",
     "tests/review/test_review_drawing.py::test_two_pinouts_for_one_package_are_refused": "passed",
+    "tests/review/test_review_facts.py::test_a_caption_is_not_a_demand": "passed",
     "tests/review/test_review_facts.py::test_a_demand_its_quote_does_not_support_is_removed": "passed",
     "tests/review/test_review_facts.py::test_a_fact_about_several_pins_is_given_to_each": "passed",
     "tests/review/test_review_facts.py::test_a_function_column_settles_completeness": "passed",
@@ -1835,6 +2679,7 @@
     "tests/review/test_review_facts.py::test_a_mixed_up_column_is_not_a_shared_pin[3 NC x]": "passed",
     "tests/review/test_review_facts.py::test_a_mixed_up_column_is_not_a_shared_pin[3 VDD S]": "passed",
     "tests/review/test_review_facts.py::test_a_mixed_up_column_is_not_a_shared_pin[PA7 without a number]": "passed",
+    "tests/review/test_review_facts.py::test_a_printed_part_value_stands_in_for_an_unsupported_demand": "passed",
     "tests/review/test_review_facts.py::test_a_quote_of_the_wrong_line_is_replaced_by_the_printed_row": "passed",
     "tests/review/test_review_facts.py::test_all_pages_of_a_long_port_table_are_sent": "passed",
     "tests/review/test_review_facts.py::test_alternates_are_all_or_nothing": "passed",
@@ -1858,12 +2703,15 @@
     "tests/review/test_review_facts.py::test_invented_quote_wrong_page_and_wrong_number_are_dropped": "passed",
     "tests/review/test_review_facts.py::test_lead_count_from_footprint[-None]": "passed",
     "tests/review/test_review_facts.py::test_lead_count_from_footprint[Custom:MyPart-None]": "passed",
+    "tests/review/test_review_facts.py::test_lead_count_from_footprint[Custom:SOT23_DYY_TEX-None]": "passed",
     "tests/review/test_review_facts.py::test_lead_count_from_footprint[Package_DFN_QFN:QFN-32-1EP_5x5mm_P0.5mm-32]": "passed",
     "tests/review/test_review_facts.py::test_lead_count_from_footprint[Package_SO:SOIC-8-1EP_3.9x4.9mm_P1.27mm-8]": "passed",
     "tests/review/test_review_facts.py::test_lead_count_from_footprint[Package_SON:X2SON-8_1.4x1mm_P0.35mm-8]": "passed",
     "tests/review/test_review_facts.py::test_lead_count_from_footprint[Package_TO_SOT_SMD:SOT-223-3_TabPin2-3]": "passed",
     "tests/review/test_review_facts.py::test_lead_count_from_footprint[Package_TO_SOT_SMD:SOT-23-3]": "passed",
     "tests/review/test_review_facts.py::test_lead_count_from_footprint[Package_TO_SOT_SMD:SOT-23-5_HandSoldering-5]": "passed",
+    "tests/review/test_review_facts.py::test_lead_count_from_footprint[Package_TO_SOT_SMD:SOT-23_Handsoldering-3]": "passed",
+    "tests/review/test_review_facts.py::test_lead_count_from_footprint[Package_TO_SOT_SMD:SOT-323_SC-70_Handsoldering-3]": "passed",
     "tests/review/test_review_facts.py::test_lead_count_from_footprint[Package_TO_SOT_SMD:SOT-353_SC-70-5-5]": "passed",
     "tests/review/test_review_facts.py::test_lead_count_from_footprint[Package_TO_SOT_SMD:TO-252-2-2]": "passed",
     "tests/review/test_review_facts.py::test_lead_count_from_footprint[Package_TO_SOT_SMD:TSOT-23-6-6]": "passed",
@@ -1945,19 +2793,22 @@
     "tests/review/test_review_sources.py::test_unlisted_pins_are_reported_as_not_checked": "passed",
     "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts0-8-expected0]": "passed",
     "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts1-1-expected1]": "passed",
+    "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts10-2-expected10]": "passed",
+    "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts11-9-expected11]": "passed",
     "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts2-6-expected2]": "passed",
-    "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts3-4-expected3]": "passed",
-    "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts4-5-expected4]": "passed",
-    "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts5-5 6-expected5]": "passed",
-    "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts6-4-expected6]": "passed",
-    "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts7-4-expected7]": "passed",
-    "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts8-2-expected8]": "passed",
-    "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts9-9-expected9]": "passed",
+    "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts3-2-expected3]": "passed",
+    "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts4-4-expected4]": "passed",
+    "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts5-2-expected5]": "passed",
+    "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts6-5-expected6]": "passed",
+    "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts7-5 6-expected7]": "passed",
+    "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts8-4-expected8]": "passed",
+    "tests/review/test_review_topics.py::test_a_demand_belongs_to_the_pin_it_names[texts9-4-expected9]": "passed",
     "tests/review/test_review_topics.py::test_a_failed_second_look_is_not_cached": "passed",
     "tests/review/test_review_topics.py::test_exposed_pad_needs_a_pin_marked_as_pad": "passed",
     "tests/review/test_review_topics.py::test_names_with_several_forms": "passed",
     "tests/review/test_review_topics.py::test_only_mentioned_and_uncovered_topics_are_missed": "passed",
     "tests/review/test_review_topics.py::test_the_second_look_is_checked_like_the_first": "passed",
+    "tests/review/test_review_worker.py::test_a_reply_the_cli_could_not_parse_is_asked_for_again": "passed",
     "tests/review/test_review_worker.py::test_ask_rejects_what_the_schema_check_misses": "passed",
     "tests/review/test_review_worker.py::test_call_is_isolated_and_reports_usage": "passed",
     "tests/review/test_review_worker.py::test_cancel_kills_the_process_group": "passed",
@@ -1969,6 +2820,72 @@
     "tests/review/test_review_worker.py::test_missing_executable": "passed",
     "tests/review/test_review_worker.py::test_schema_subset": "passed",
     "tests/review/test_review_worker.py::test_timeout_kills_the_process_group": "passed",
+    "tests/route/test_route.py::test_crossing_nets_need_two_layers": "passed",
+    "tests/route/test_route.py::test_each_fab_gets_a_board_it_can_make[jlcpcb-2layer]": "passed",
+    "tests/route/test_route.py::test_each_fab_gets_a_board_it_can_make[oshpark-2layer]": "passed",
+    "tests/route/test_route.py::test_each_fab_gets_a_board_it_can_make[pcbway-2layer]": "passed",
+    "tests/route/test_route.py::test_existing_copper_is_kept_and_used": "passed",
+    "tests/route/test_route.py::test_foreign_track_and_via_are_avoided": "passed",
+    "tests/route/test_route.py::test_forty_parts": "passed",
+    "tests/route/test_route.py::test_generated_boards_route_completely[10]": "passed",
+    "tests/route/test_route.py::test_generated_boards_route_completely[20]": "passed",
+    "tests/route/test_route.py::test_generated_boards_route_completely[2]": "passed",
+    "tests/route/test_route.py::test_generated_boards_route_completely[5]": "passed",
+    "tests/route/test_route.py::test_keepout_is_avoided_on_its_layers": "passed",
+    "tests/route/test_route.py::test_mill_uses_one_layer_no_vias_and_wide_tracks": "passed",
+    "tests/route/test_route.py::test_net_names_come_from_the_netlist_when_pads_have_none": "passed",
+    "tests/route/test_route.py::test_no_board": "passed",
+    "tests/route/test_route.py::test_no_outline_still_routes": "passed",
+    "tests/route/test_route.py::test_nothing_to_route_is_complete": "passed",
+    "tests/route/test_route.py::test_overlapping_parts_are_never_complete": "passed",
+    "tests/route/test_route.py::test_same_seed_same_board": "passed",
+    "tests/route/test_route.py::test_saved_fill_connects_until_the_board_changes": "passed",
+    "tests/route/test_route.py::test_source_design_is_untouched": "passed",
+    "tests/route/test_route.py::test_supply_is_widened_and_signals_are_not": "passed",
+    "tests/route/test_route.py::test_through_hole_board_on_one_layer_uses_the_back": "passed",
+    "tests/route/test_route.py::test_timeout_is_kept_and_partial_work_is_legal": "passed",
+    "tests/route/test_route.py::test_tracks_end_on_pad_centres": "passed",
+    "tests/route/test_route.py::test_tracks_run_straight_or_at_45_degrees": "passed",
+    "tests/route/test_route.py::test_unplated_hole_keeps_tracks_away": "passed",
+    "tests/route/test_route.py::test_verify_sees_damage_the_router_did_not_make": "passed",
+    "tests/route/test_route.py::test_walled_in_pad_is_reported_not_forced": "passed",
+    "tests/route/test_route.py::test_zero_timeout_routes_nothing": "passed",
+    "tests/route/test_route_drawings.py::test_a_drawing_that_closes_the_way_leaves_the_net_open": "passed",
+    "tests/route/test_route_drawings.py::test_a_net_tie_can_be_reached_from_both_sides_and_not_crossed": "passed",
+    "tests/route/test_route_drawings.py::test_drawn_copper_in_a_part_belongs_to_the_pad_it_touches": "passed",
+    "tests/route/test_route_drawings.py::test_drawn_copper_of_the_net_joins_its_pads": "passed",
+    "tests/route/test_route_drawings.py::test_tracks_keep_off_drawn_copper[None]": "passed",
+    "tests/route/test_route_drawings.py::test_tracks_keep_off_drawn_copper[X]": "passed",
+    "tests/route/test_route_kicad.py::test_kicad_accepts_a_complete_board[jlcpcb-2layer-10]": "passed",
+    "tests/route/test_route_kicad.py::test_kicad_accepts_a_complete_board[mill-1-64-3]": "passed",
+    "tests/route/test_route_kicad.py::test_kicad_accepts_a_complete_board[oshpark-2layer-16]": "passed",
+    "tests/route/test_route_kicad.py::test_kicad_and_the_check_agree_on_a_short": "passed",
+    "tests/route/test_route_nets.py::test_a_named_net_far_from_the_rest_uses_a_fine_grid": "passed",
+    "tests/route/test_route_nets.py::test_a_ripped_net_is_put_back_and_nothing_else_moves[nets0]": "passed",
+    "tests/route/test_route_nets.py::test_a_ripped_net_is_put_back_and_nothing_else_moves[nets1]": "passed",
+    "tests/route/test_route_nets.py::test_failed_nets_are_named": "passed",
+    "tests/route/test_route_nets.py::test_faults_already_on_the_board_do_not_fail_the_named_nets": "passed",
+    "tests/route/test_route_nets.py::test_hole_gap_is_judged_apart_from_the_router": "passed",
+    "tests/route/test_route_nets.py::test_nets_with_nothing_to_join": "passed",
+    "tests/route/test_route_nets.py::test_new_copper_in_a_pour_asks_for_a_refill": "passed",
+    "tests/route/test_route_nets.py::test_new_vias_keep_their_holes_off_other_nets[0.35]": "passed",
+    "tests/route/test_route_nets.py::test_new_vias_keep_their_holes_off_other_nets[None]": "passed",
+    "tests/route/test_route_nets.py::test_other_open_nets_are_left_open_and_do_not_count": "passed",
+    "tests/route/test_route_nets.py::test_tracks_keep_off_a_hole_with_a_thin_ring[0.4-0.4]": "passed",
+    "tests/route/test_route_nets.py::test_tracks_keep_off_a_hole_with_a_thin_ring[None-0.25]": "passed",
+    "tests/route/test_route_plane.py::test_a_plane_counts_as_a_connection": "passed",
+    "tests/route/test_route_plane.py::test_a_pour_on_a_routing_layer_can_be_reached_anywhere": "passed",
+    "tests/route/test_route_plane.py::test_a_straight_link_is_not_forced_through_other_copper": "passed",
+    "tests/route/test_route_plane.py::test_close_pads_are_joined_straight_from_the_pad_centre[0.0-None]": "passed",
+    "tests/route/test_route_plane.py::test_close_pads_are_joined_straight_from_the_pad_centre[0.0-nets1]": "passed",
+    "tests/route/test_route_plane.py::test_close_pads_are_joined_straight_from_the_pad_centre[0.03-None]": "passed",
+    "tests/route/test_route_plane.py::test_close_pads_are_joined_straight_from_the_pad_centre[0.03-nets1]": "passed",
+    "tests/route/test_route_plane.py::test_close_pads_are_joined_straight_from_the_pad_centre[0.057-None]": "passed",
+    "tests/route/test_route_plane.py::test_close_pads_are_joined_straight_from_the_pad_centre[0.057-nets1]": "passed",
+    "tests/route/test_route_plane.py::test_other_nets_still_make_a_pour_stale": "passed",
+    "tests/route/test_route_work.py::test_a_quick_board_says_nothing_about_time": "passed",
+    "tests/route/test_route_work.py::test_a_slow_machine_gives_the_same_board": "passed",
+    "tests/route/test_route_work.py::test_the_time_limit_is_reported_when_it_stops_the_search": "passed",
     "tests/server/test_api.py::test_bad_config_is_4xx": "passed",
     "tests/server/test_api.py::test_cancel": "passed",
     "tests/server/test_api.py::test_cross_site_posts_are_refused[headers0]": "passed",
@@ -2006,18 +2923,32 @@
     "tests/server/test_builds_api.py::test_build_over_http": "passed",
     "tests/server/test_builds_api.py::test_cli_builds[command0-1]": "passed",
     "tests/server/test_builds_api.py::test_cli_builds[command1-5]": "passed",
+    "tests/server/test_builds_api.py::test_ctrl_c_stops_the_search_and_then_cancels[1-0-PASSED]": "passed",
+    "tests/server/test_builds_api.py::test_ctrl_c_stops_the_search_and_then_cancels[2-2-CANCELLED]": "passed",
+    "tests/server/test_builds_api.py::test_stop_over_http": "passed",
     "tests/server/test_cli.py::test_design_outside_the_workspace": "passed",
     "tests/server/test_cli.py::test_exit_codes": "passed",
+    "tests/server/test_cli.py::test_headline_names_what_the_budget_left_unread": "passed",
     "tests/server/test_cli.py::test_json_output_is_only_json": "passed",
+    "tests/server/test_cli.py::test_missing_datasheets_are_in_the_summary": "passed",
     "tests/server/test_cli.py::test_prompted_approval": "passed",
     "tests/server/test_cli.py::test_repairs_need_consent": "passed",
     "tests/server/test_cli.py::test_runs_report_and_resume": "passed",
     "tests/server/test_files.py::test_a_path_cannot_be_a_file_and_a_folder": "passed",
-    "tests/server/test_files.py::test_datasheet_comes_from_the_recorded_source": "passed",
+    "tests/server/test_files.py::test_a_project_may_bring_many_footprints": "passed",
+    "tests/server/test_files.py::test_broken_tables_are_refused[(fp_lib_table]": "passed",
+    "tests/server/test_files.py::test_broken_tables_are_refused[(other)]": "passed",
+    "tests/server/test_files.py::test_broken_tables_are_refused[\\xff]": "passed",
+    "tests/server/test_files.py::test_broken_tables_are_refused[]": "passed",
+    "tests/server/test_files.py::test_broken_tables_are_refused[table4]": "passed",
+    "tests/server/test_files.py::test_datasheet_comes_from_the_recorded_source[user]": "passed",
+    "tests/server/test_files.py::test_datasheet_comes_from_the_recorded_source[workspace]": "passed",
     "tests/server/test_files.py::test_design_leaves_fills_out_by_default": "passed",
     "tests/server/test_files.py::test_forms_are_only_for_uploads": "passed",
+    "tests/server/test_files.py::test_library_tables_keep_only_libraries_of_the_upload": "passed",
     "tests/server/test_files.py::test_linked_uploads_folder_is_refused": "passed",
     "tests/server/test_files.py::test_refused_project_leaves_nothing_behind": "passed",
+    "tests/server/test_files.py::test_table_in_a_subfolder_may_reach_the_upload_root_only": "passed",
     "tests/server/test_files.py::test_unsafe_names_and_types_are_refused[-x.kicad_sch]": "passed",
     "tests/server/test_files.py::test_unsafe_names_and_types_are_refused[../x.kicad_sch]": "passed",
     "tests/server/test_files.py::test_unsafe_names_and_types_are_refused[.git/x.kicad_sch]": "passed",
@@ -2040,7 +2971,7 @@
     "tests/server/test_files.py::test_upload_keeps_subfolders": "passed",
     "tests/server/test_files.py::test_upload_limits": "passed"
    },
-   "pace": 0.05539
+   "pace": 0.03623
   }
  }
 }

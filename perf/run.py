@@ -26,6 +26,10 @@ THREADS = {k: "1" for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_M
 RATIO = 1.25
 FLOOR_SECONDS = 0.02
 SLOWEST = 20
+# Tests below this many CPU seconds are left out when the same tests are compared over time.
+NOTABLE = 0.05
+WORSE = 1.05
+HIGHER_IS_BETTER = {"legal", "complete", "score"}
 # The command from CLAUDE.md, so the suite budget is about what people wait for.
 PARALLEL = ["-n", "4", "--dist", "loadfile"]
 
@@ -34,8 +38,9 @@ STARTUP = {
     "import_models": ["-c", "import freppy.models"],
     "import_cli": ["-c", "import freppy.cli"],
     "cli_help": ["-c", "from freppy.cli import app; app()", "--help"],
-    "cold_symbols": ["-c", "from freppy.author.symbols import search_symbols as s; s('LED')"],
-    "cold_footprints": ["-c", "from freppy.parts import search_parts as s; s('LED')"],
+    "symbols": ["-c", "from freppy.author.symbols import search_symbols as s; s('LED')"],
+    "footprints_cold": ["-c", "from freppy.parts import search_parts as s; s('LED')"],
+    "footprints_warm": ["-c", "from freppy.parts import search_parts as s; s('LED')"],
 }
 
 
@@ -88,25 +93,33 @@ def failed(output: str) -> dict:
 
 
 def run_startup(name: str) -> dict:
-    repeats = 3 if name.startswith("cold_") else 9
+    repeats = 9 if name in ("import_freppy", "import_models", "import_cli", "cli_help") else 3
     samples = []
-    for i in range(repeats + 1):
-        sample, code, output = spawn([sys.executable, *STARTUP[name]])
-        if code:
-            return failed(output)
-        if i:
-            samples.append(sample)
+    with tempfile.TemporaryDirectory(prefix="freppy-perf-") as temp:
+        for i in range(repeats + 1):
+            # Never the user's own cache; a cold start gets a new folder every time.
+            cache = Path(temp) / (str(i) if name.endswith("_cold") else "kept")
+            sample, code, output = spawn(
+                [sys.executable, *STARTUP[name]], extra={"FREPPY_CACHE": str(cache)}
+            )
+            if code:
+                return failed(output)
+            if i:
+                samples.append(sample)
     return spread(samples)
 
 
 def run_case(name: str) -> dict:
-    _, code, output = spawn([sys.executable, "-m", "perf.cases", name])
+    with tempfile.TemporaryDirectory(prefix="freppy-perf-") as cache:
+        _, code, output = spawn(
+            [sys.executable, "-m", "perf.cases", name], extra={"FREPPY_CACHE": cache}
+        )
     if code:
         return failed(output)
     found = json.loads(output.strip().splitlines()[-1])
     if "samples" not in found:
         return found
-    return spread(found["samples"]) | {"output": found["output"]}
+    return spread(found["samples"]) | {"output": found["output"], "quality": found["quality"]}
 
 
 def folder_of(test: str) -> str:
@@ -158,6 +171,7 @@ def summarise(runs: list[dict]) -> dict:
         "folders": folders,
         "slowest": [[name, round(used[name], 3)] for name in slowest],
         "kicad": runs[-1]["kicad"],
+        "cpu_by_test": {n: round(v, 3) for n, v in sorted(used.items()) if v >= NOTABLE},
         "states": {name: test["state"] for name, test in sorted(last.items())},
     }
 
@@ -255,13 +269,11 @@ def problems(now: dict, base: dict | None, budgets: dict) -> list[str]:
             if "cpu" in old:
                 found.append(f"{name}: ran in the baseline but is skipped now")
             continue
-        for key, limit in budgets.get(name, {}).items():
-            # The fastest run is the one least disturbed by other work.
-            value = new[key]["min"] if isinstance(new[key], dict) else new[key]
-            if value > limit:
-                found.append(f"{name}: {key} {value:g} is over the budget of {limit:g}")
+        found += over_budget(name, new, budgets.get(name, {}), budgets.get("pace"))
+        found += worse_quality(name, new.get("quality", {}), old.get("quality", {}))
         if name == "tests":
             found += lost_tests(new["states"], old.get("states", {}))
+            found += slower_tests(new, old)
         elif "cpu" in old and slower(new["cpu"], old["cpu"], drift(new, old)):
             found.append(
                 f"{name}: cpu {old['cpu']['median']:.3f} s became {new['cpu']['median']:.3f} s "
@@ -270,9 +282,58 @@ def problems(now: dict, base: dict | None, budgets: dict) -> list[str]:
     return found
 
 
+def over_budget(name: str, new: dict, limits: dict, pace: float | None) -> list[str]:
+    found = []
+    for key, limit in limits.items():
+        # The fastest run is the one least disturbed by other work.
+        value = new[key]["min"] if isinstance(new[key], dict) else new[key]
+        if key == "cpu" and pace and new.get("pace"):
+            value /= max(1.0, new["pace"] / pace)
+        if value > limit:
+            found.append(f"{name}: {key} {value:g} is over the budget of {limit:g}")
+    return found
+
+
+def suspicious(now: dict, before: dict) -> list[str]:
+    """A large gain is often a benchmark that hits a new cache or does less work."""
+    found = []
+    for name, new in now["benchmarks"].items():
+        old = before["benchmarks"].get(name, {})
+        if "cpu" in new and "cpu" in old and new["cpu"]["median"] * 3 < old["cpu"]["median"]:
+            found.append(f"{name} is over 3 times faster: check that it still does the same work")
+    return found
+
+
+def worse_quality(name: str, new: dict, old: dict) -> list[str]:
+    """Speed must not be bought with worse boards."""
+    found = []
+    for key, was in old.items():
+        now = new.get(key)
+        if now is None:
+            found.append(f"{name}: no longer reports {key}")
+        elif (now < was / WORSE) if key in HIGHER_IS_BETTER else (now > was * WORSE):
+            found.append(f"{name}: {key} went from {was:g} to {now:g}")
+    return found
+
+
+def slower_tests(new: dict, old: dict) -> list[str]:
+    """Compare only tests in both results, because a growing suite is not a regression."""
+    both = new.get("cpu_by_test", {}).keys() & old.get("cpu_by_test", {}).keys()
+    was = sum(old["cpu_by_test"][n] for n in both)
+    now = sum(new["cpu_by_test"][n] for n in both) / drift(new, old)
+    if was and now > was * RATIO:
+        return [
+            f"tests: the same {len(both)} tests took {was:.0f} s of cpu and now take {now:.0f} s"
+        ]
+    return []
+
+
 def drift(new: dict, old: dict) -> float:
-    """How much longer fixed work takes now than it did for the old result."""
-    return new["pace"] / old["pace"] if new.get("pace") and old.get("pace") else 1.0
+    """How much longer fixed work takes now than it did for the old result.
+
+    Never below 1: `pace` varies more than the benchmarks, so it must not turn a gain into a loss.
+    """
+    return max(1.0, new["pace"] / old["pace"]) if new.get("pace") and old.get("pace") else 1.0
 
 
 def slower(new: dict, old: dict, drift: float = 1.0) -> bool:
@@ -317,6 +378,8 @@ def table(now: dict, before: dict | None) -> str:
         )
         if old.get("output") and new.get("output") != old["output"]:
             rows.append(f"{'':<15} output differs from the previous result")
+        if new.get("quality"):
+            rows.append(" " * 16 + ", ".join(f"{k} {v:g}" for k, v in new["quality"].items()))
         if "code_gzip_bytes" in new:
             rows.append(f"{'':<15} {new['code_gzip_bytes'] / 1024:.0f} KiB of code, gzipped")
         for folder, entry in new.get("folders", {}).items():
@@ -365,6 +428,12 @@ def main() -> int:
     found = problems(now, base, budgets)
     for line in found:
         print(f"PROBLEM {line}")
+    for line in suspicious(now, base or {"benchmarks": {}}):
+        print(f"note: {line}")
+    for name, goals in budgets.get("goals", {}).items():
+        if "cpu" in now["benchmarks"].get(name, {}):
+            for line in over_budget(name, now["benchmarks"][name], goals, None):
+                print(f"goal not met (does not fail --check): {line}")
     if args.save_baseline:
         merged = base or {"benchmarks": {}}
         merged = now | {"benchmarks": merged["benchmarks"] | now["benchmarks"]}
