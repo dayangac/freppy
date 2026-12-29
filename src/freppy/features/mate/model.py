@@ -81,6 +81,8 @@ class Pair(Item):
     pin: str
     net: str | None = None
     state: State
+    # What shows that this pin is right.
+    why: str = ""
 
 
 class Tried(Item):
@@ -96,6 +98,8 @@ class Tried(Item):
     read_on: str = ""
     compare: bool = False
     remark: str = ""
+    # Said under an answer without a fault.
+    not_compared: str = ""
 
 
 class Fit(Item):

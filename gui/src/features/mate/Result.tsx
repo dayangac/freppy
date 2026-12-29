@@ -1,6 +1,6 @@
 import { selectNet, selectPart } from '../../lib/selection'
 import { Notice, Table } from '../../ui/kit'
-import { ANSWER, isLink, TONE } from './lib'
+import { ANSWER, isLink, pinResult, TONE, underTitle } from './lib'
 import type { Fit, Tried } from './types'
 
 function Origin({ tried }: { tried: Tried }) {
@@ -35,9 +35,10 @@ function One({ tried, only, of }: { tried: Tried; only: boolean; of: Fit }) {
           { key: 'its', label: 'Its pin', cell: (p) => `${p.number} ${p.name}` },
           { key: 'pin', label: of.ref, cell: (p) => p.pin || '-' },
           { key: 'net', label: 'Net', cell: (p) => (p.net ? <button type="button" className="link" onClick={() => selectNet(p.net!)}>{p.net}</button> : <span className="dim">not connected</span>) },
-          { key: 'state', label: 'Result', cell: (p) => (p.state === 'yes' ? <span className="dim">ok</span> : <b className={p.state === 'no' ? 'problem' : undefined}>{p.state === 'no' ? 'wrong' : 'not known'}</b>) },
+          { key: 'state', label: 'Result', cell: (p) => (p.state === 'yes' ? <span className="mate-because">{pinResult(p)}</span> : <b className={p.state === 'no' ? 'problem' : undefined}>{pinResult(p)}</b>) },
         ]} />
       )}
+      {tried.not_compared && <p className="mate-left">{tried.not_compared}</p>}
       <Origin tried={tried} />
     </section>
   )
@@ -47,7 +48,7 @@ export function Result({ fit }: { fit: Fit }) {
   const only = fit.tried.length === 1
   return (
     <div className="mate-result">
-      <div role="status"><Notice kind={TONE[fit.state]} title={`${ANSWER[fit.state]}.`}>{fit.headline === 'It fits.' ? '' : fit.headline.replace(/^It fits, if/, 'If')}</Notice></div>
+      <div role="status"><Notice kind={TONE[fit.state]} title={`${ANSWER[fit.state]}.`}>{underTitle(fit.headline)}</Notice></div>
       {fit.ask && <p>Which one do you have? Look at the print next to its pins.</p>}
       {fit.tried.map((t) => <One key={t.variant} tried={t} only={only} of={fit} />)}
     </div>

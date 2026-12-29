@@ -64,7 +64,8 @@ def test_command(engine, monkeypatch):
     assert "J3" in run().output
     assert "qwiic" in run("J3").output
     good = run("J3", "qwiic", "--variant", "qwiic")
-    assert (good.exit_code, "fits" in good.output) == (0, True)
+    assert (good.exit_code, "no fault found" in good.output) == (0, True)
+    assert "Not compared: height" in good.output and "fits" not in good.output
     assert run("J3", "--pins", "VCC 3.3V, GND, SDA, SCL").exit_code == 1
     assert run("J9", "qwiic").exit_code == 2
     assert run("J3", "qwiic", "--side", "left").exit_code == 2
@@ -106,6 +107,7 @@ def test_chat_action():
     found = say(connector="J3", thing="qwiic")
     assert found.targets[0].tab == "x-mate"
     # 3.3 V is right for both kinds, so nobody has to be asked.
-    assert found.data["answer"] == "fits"
+    assert found.data["answer"] == "no fault found"
+    assert "Not compared" in found.summary and "fits" not in found.summary
     with pytest.raises(ActionError):
         say(connector="J9", thing="qwiic")

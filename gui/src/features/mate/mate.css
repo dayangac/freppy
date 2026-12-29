@@ -11,3 +11,5 @@
 .mate-typed { display: grid; gap: 8px; margin-bottom: 14px; }
 .mate-typed textarea { width: 100%; font: 14px var(--mono); resize: vertical; }
 .mate-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.mate-left { margin: 10px 0 0; font-weight: 600; }
+.mate-because { overflow-wrap: anywhere; }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isLink, plugLabel, question, startPlug, startThing, thingOptions } from '../src/features/mate/lib'
+import { ANSWER, isLink, pinResult, plugLabel, question, startPlug, startThing, thingOptions, underTitle } from '../src/features/mate/lib'
 import type { Overview, Plug, Thing } from '../src/features/mate/types'
 
 const plug = (more: Partial<Plug>): Plug => ({ ref: 'J1', value: '', pins: 4, nets: [], likely: [], ...more })
@@ -22,6 +22,15 @@ describe('does it fit', () => {
     expect(question(about, { ...none, thing: 'typed', pins: ' 1 GND, 2 VCC ', gives: true }, things)).toEqual({ source: about, ref: 'J1', pins: '1 GND, 2 VCC', gives: true })
     expect(question(about, { ...none, thing: 'qwiic', side: 'top' }, things)).toEqual({ source: about, ref: 'J1', thing: 'qwiic' })
     expect(question(about, { ...none, thing: 'pi', side: 'top', variant: 'pi' }, things)).toEqual({ source: about, ref: 'J1', thing: 'pi', variant: 'pi', side: 'top' })
+  })
+  it('promises no fit and gives the reason of each pin', () => {
+    expect(ANSWER.yes).toBe('No fault found')
+    expect(underTitle('No fault found.')).toBe('')
+    expect(underTitle('No fault found, if the print on yours reads VCC GND.')).toBe('If the print on yours reads VCC GND.')
+    const pin = { number: '1', name: 'GND', pin: '1', net: 'GND', why: 'ground of U1' }
+    expect(pinResult({ ...pin, state: 'yes' })).toBe('ground of U1')
+    expect(pinResult({ ...pin, state: 'no' })).toBe('wrong')
+    expect(pinResult({ ...pin, state: 'unknown' })).toBe('not known')
   })
   it('links only to https pages', () => {
     expect(isLink('https://a.example/x.pdf, page 9')).toBe('https://a.example/x.pdf')

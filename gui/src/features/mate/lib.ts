@@ -1,7 +1,7 @@
-import type { Overview, Plug, State, Thing } from './types'
+import type { Overview, Pair, Plug, State, Thing } from './types'
 
 export const TYPED = 'typed'
-export const ANSWER: Record<State, string> = { yes: 'Fits', no: 'Does not fit', unknown: 'Cannot be known' }
+export const ANSWER: Record<State, string> = { yes: 'No fault found', no: 'Does not fit', unknown: 'Cannot be known' }
 export const TONE = { yes: 'info', no: 'fault', unknown: 'warning' } as const
 
 export const plugLabel = (p: Plug) => `${p.ref}${p.value && p.value !== p.ref ? ` ${p.value.slice(0, 30)}` : ''} (${p.pins} pins)`
@@ -22,5 +22,10 @@ export function question(source: Record<string, string>, c: Choice, things: Thin
   if (!thing) return null
   return { source, ref: c.ref, thing: c.thing, ...(c.variant ? { variant: c.variant } : {}), ...(thing.sides && c.side ? { side: c.side } : {}) }
 }
+
+// What the notice says after its title.
+export const underTitle = (headline: string) => (headline === 'No fault found.' ? '' : headline.replace(/^No fault found, if/, 'If'))
+
+export const pinResult = (p: Pair) => (p.state === 'yes' ? p.why || 'ok' : p.state === 'no' ? 'wrong' : 'not known')
 
 export const isLink = (source: string) => /^https:\/\/[^\s,]+/.exec(source)?.[0] ?? null

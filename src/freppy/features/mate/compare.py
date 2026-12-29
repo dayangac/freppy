@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+import heapq
 import math
 import re
+from collections.abc import Iterator
+from dataclasses import dataclass, replace
 
-from ...checks import names
+from ...checks import names, values
 from ...models import Design, Part, PartFacts, Pin
 from ..bringup.signals import Role, is_controller, role_of, word
-from ..bringup.wiring import Wiring
+from ..bringup.wiring import Feed, Wiring
 from .model import Entry, Fit, Pair, Plug, Reason, Thing, Tried, Variant
 from .place import NEAR, Grid, grid_of, holes_of, moved, numbered
 from .things import BY_ID, PI_HOLES, UNO, UNO_AT, UNO_HOLES, UNO_NAMES
+from .words import CLEAR, NOT_COMPARED
 
 SAME = {"TMS": "SWDIO", "TCK": "SWCLK", "TDO": "SWO"}
 FAMILY = {
@@ -27,10 +31,40 @@ OTHER = {
     "SWDIO": "SWCLK",
     "SWCLK": "SWDIO",
 }
+OTHER_FLOW = {"CTS": "RTS", "RTS": "CTS"}
 # A supply within this share of the stated value counts as the same.
 MARGIN = 0.1
-_PULL = 200_000
-_TOLERANT = re.compile(r"5\s?V[- ]?tolerant|tolerates? 5\s?V", re.IGNORECASE)
+# The supply pins that set the level of the other pins, and those that only feed a regulator or a clock.
+_IO_SUPPLY = re.compile(r"(?:IOVDD|VDD_?IO|VCC_?IO|VIO|VCCB|VCCA)\d*")
+_NOT_LEVEL = re.compile(
+    r"VSYS|VIN|V?RAW|VBUS|V?USB|\+?VBAT\w*|BAT\w*|VBACKUP|VPP|VREF\w*|AREF|VCAP\w*|\w*CORE\w*"
+)
+_STATED = re.compile(r"\+?(\d)V(\d)?(?:_?OUT)?")
+_GUARD = re.compile(r"TVS|ESD|USBLC|PRTR|SRV05|Power_Protection", re.IGNORECASE)
+_POWER_PLUG = re.compile(r"USB|power|supply|barrel|\bDC\b|\bV?IN\b|input|mains", re.IGNORECASE)
+_NO_SOURCE = re.compile(
+    r"USB_?A(?!.*plug)|\bout(?:put)?\b|load|Connector_Card|Tag-Connect", re.IGNORECASE
+)
+_USB = re.compile(r"USB", re.IGNORECASE)
+# Boards with a USB plug and a regulator of their own.
+_MODULE = re.compile(
+    r"MCU_Module|RaspberryPi_Pico|\bPico\b|XIAO|Arduino|\bNano\b|DevKit|Feather|Teensy|QT_?Py|WeMos|D1_mini|NodeMCU|Blue_?Pill",
+    re.IGNORECASE,
+)
+_WAYS = {"": 0, "drop": 1, "hand": 2, "blocked": 3}
+_TOLERANT = re.compile(
+    r"(?<![\d.,])5(?:\.\d)?\s?V[- ]?tolerant|tolerates? 5(?:\.\d)?\s?V", re.IGNORECASE
+)
+_LIMITED = re.compile(
+    r"\b(?:not?|non|never|none|cannot|without|neither|nor|when|if|except\w*|excluding|only|unless|while|whilst|during|until|"
+    r"provided|where|but|however|others?|otherwise|depend\w*|some|disabled?|requires?|must)\b|n['\u2019]t\b",
+    re.IGNORECASE,
+)
+_PIN_NAME = re.compile(
+    r"\bP[A-K]\d{1,2}\b|\b(?:GPIO|IO|GP)_?\d{1,2}\b|\bpins?\s+(\w*\d+)\b", re.IGNORECASE
+)
+# What a signal net may hold without being led on to something that is not looked at.
+_PLAIN = {"U", "J", "R", "C", "L", "FB", "F", "D", "TP"}
 
 LIKELY = [
     ("qwiic", r"qwiic|stemma[ _-]?qt|JST_SH.*1x04"), ("stemma4", r"stemma(?![ _-]?qt)|JST_PH.*1x04"), ("grove", r"grove"), ("tc2030", r"TC2030"),
@@ -44,6 +78,22 @@ def volts(value: float) -> str:
     return f"{value:.3g} V"
 
 
+@dataclass(frozen=True)
+class Reach:
+    """A supply that reaches a net. `how` is the worst part on the way: a drop, a switch, or a block."""
+
+    net: str
+    level: float | None
+    how: str = ""
+    through: str = ""
+    source: str = ""
+    # The voltage was read from the part and not only from the name of the net.
+    read: bool = False
+    clash: str = ""
+    doubt: str = ""
+    note: str = ""
+
+
 class Bench:
     """One board, against which things are held."""
 
@@ -52,6 +102,7 @@ class Bench:
         self.w = Wiring(design, facts)
         self.c = self.w.c
         self._roles: dict[str, Role | None] = {}
+        self._busy: set[str] = set()
 
     def plugs(self) -> list[Plug]:
         found = []
@@ -84,56 +135,272 @@ class Bench:
         return self._roles[net]
 
     def chips(self, net: str) -> list[tuple[Part, Pin]]:
-        return [x for n in sorted(self.c.joined(net, 1000)) for x in self.c.chips(n)]
+        found = [x for n in sorted(self.c.joined(net, 1000)) for x in self.c.chips(n)]
+        return [x for x in found if not _GUARD.search(f"{x[0].lib_id} {x[0].value}")]
 
     def supply(self, net: str) -> tuple[str, float | None, str] | None:
-        """The supply that a net is, or reaches through a diode, fuse, jumper or switch."""
-        rail = self.w.rail(net)
-        if rail:
+        """The supply net that this net is, or is joined to in some way, also a blocked one."""
+        if rail := self.w.rail(net):
             return net, rail.volts, ""
-        seen, queue = {net}, [(net, "")]
-        while queue:
-            at, through = queue.pop(0)
-            for link in self.w.links:
-                far = link.b if link.a == at else link.a if link.b == at else None
-                if not far or far in seen or self.w.low(far):
-                    continue
-                seen.add(far)
-                says = through or f"{link.what} {link.ref}"
-                if found := self.w.rail(far):
-                    return far, found.volts, says
-                queue.append((far, says))
+        for at, _, through in self._walk(net):
+            if at != net and self.w.rail(at):
+                return at, self.w.level(at), through
         return None
 
-    def board_level(self, net: str) -> tuple[float, str] | None:
-        """The highest voltage that pull-ups on the board give a signal."""
-        best = None
-        for part, far in self.w.straps(net):
-            level = self.w.level(far)
-            if level and (best is None or level > best[0]):
-                best = level, f"{part.ref} pulls {net} up to {far}"
-        return best
+    def _walk(self, net: str, stop: set[str] | None = None) -> Iterator[tuple[str, int, str]]:
+        """Nets joined to this one, the best way first. Diodes count in the direction of the current.
 
-    def chip_level(self, part: Part) -> tuple[float, str] | None:
-        """The supply of a chip, if all its supplies with a known voltage are the same."""
-        found = {}
-        for pin in part.pins:
-            net = self.c.net(part, pin)
-            if (
-                net
-                and names.is_power_pin(self.c.pin_name(part, pin))
-                and (level := self.w.level(net))
+        From the nets in `stop` only closed links lead on.
+        """
+        queue: list[tuple[int, int, str, str]] = [(0, 0, net, "")]
+        seen: set[str] = set()
+        while queue:
+            rank, steps, at, through = heapq.heappop(queue)
+            if at in seen:
+                continue
+            seen.add(at)
+            yield at, rank, through
+            for link in self.w.links:
+                far = link.a if link.b == at else link.b if link.a == at else None
+                if not far or far in seen or self.w.low(far):
+                    continue
+                step = 2 if link.closed is None else 3 if link.closed is False else 0
+                if link.drop:
+                    step = 1 if link.b == at else 3
+                if step and stop and at in stop:
+                    continue
+                says = f"{link.what} {link.ref}" if step > rank or not through else through
+                heapq.heappush(queue, (max(rank, step), steps + 1, far, says))
+
+    def _makers(self, net: str, but: str) -> list[Reach]:
+        """Parts that bring a supply to this net. A chip that runs from the net is none."""
+        named = self.w.named_volts(net)
+        level = self.w.level(net)
+        found = []
+        rail = self.w.rail(net)
+        for feed in rail.feeds if rail else []:
+            if feed.ref in self._busy:
+                continue
+            own = level if feed.volts is None else feed.volts
+            made = Reach(net, own, source=f"{feed.ref} makes it", read=feed.volts is not None)
+            if feed.volts and named and not _same(feed.volts, named):
+                says = f"{feed.ref} makes {volts(feed.volts)}, but the name of {net} says {volts(named)}."
+                made = replace(made, clash=says)
+            found.append(self._input(made, feed))
+        have = {x.source.split()[0] for x in found} | self._busy
+        for part, pin in self.c.on(net):
+            if part.ref == but or part.ref in have:
+                continue
+            kind, text = self.c.kind(part), f"{part.value} {part.lib_id}"
+            name = self.c.pin_name(part, pin).upper().strip("~{}")
+            if kind == "BT":
+                found.append(Reach(net, level, source=f"{part.ref} brings it"))
+            elif kind == "J" and _POWER_PLUG.search(text) and not _NO_SOURCE.search(text):
+                if not _USB.search(text):
+                    found.append(Reach(net, level, source=f"{part.ref} brings it"))
+                elif (
+                    names.is_power_pin(name)
+                    or name.startswith("VBUS")
+                    or not re.search(r"[A-Z]", name.replace("PIN_", ""))
+                ):
+                    # A plug that asks for more than 5 V names its net after it.
+                    own = named if named and named > 5.5 else 5.0
+                    made = Reach(net, own, source=f"{part.ref} brings it", read=True)
+                    if named and named < 4.4:
+                        says = f"{part.ref} brings 5 V, but the name of {net} says {volts(named)}."
+                        made = replace(made, clash=says)
+                    found.append(made)
+            elif kind == "U" and _STATED.fullmatch(name) and _MODULE.search(text):
+                if name.startswith(("5V", "+5V")):
+                    continue
+                own = _stated(name)
+                made = Reach(net, own, source=f"{part.ref} makes it", read=True)
+                clash = named and not _same(own, named)
+                says = f"{part.ref} makes {volts(own)}, but the name of {net} says {volts(named or 0)}."
+                note = f"{part.ref} makes {volts(own)} only while it has power itself."
+                found.append(replace(made, note=note, clash=says if clash else ""))
+            elif (
+                kind == "U"
+                and pin.etype == "power_out"
+                and not re.search(r"REF|CAP|VCP|CORE", name)
             ):
-                found[level] = net
-        return next(iter(found.items())) if len(found) == 1 else None
+                found.append(Reach(net, level, source=f"{part.ref} makes it"))
+        return found
+
+    def _input(self, made: Reach, feed: Feed) -> Reach:
+        """The same supply, with what is known about the way into its regulator."""
+        if self.w.ac(feed.source):
+            return made
+        self._busy.add(feed.ref)
+        try:
+            into = self.sources(feed.source, "")
+        finally:
+            self._busy.discard(feed.ref)
+        live = [x for x in into if x.how != "blocked"]
+        if live:
+            best = live[0]
+            hand = best.how == "hand"
+            return replace(
+                made, how="hand" if hand else "", through=best.through if hand else "",
+                doubt=best.doubt, note=best.note,
+            )  # fmt: skip
+        if into:
+            return replace(made, how="blocked", through=into[0].through)
+        for at, rank, _ in self._walk(feed.source):
+            plug = next((p.ref for p, _ in self.c.on(at) if self.c.kind(p) == "J"), None)
+            if plug and rank < 3:
+                return replace(made, note=f"{feed.ref} works only if {plug} brings its supply.")
+        return replace(
+            made, doubt=f"Nothing on the board shows what feeds {feed.ref}, which makes {made.net}."
+        )
+
+    def sources(self, net: str, but: str) -> list[Reach]:
+        """Everything that feeds this net, the best way first, the blocked ones last."""
+        found: list[Reach] = []
+        stop: set[str] = set()
+        for at, rank, through in self._walk(net, stop):
+            made = self._makers(at, but)
+            if made:
+                stop.add(at)
+            how = next(k for k, v in _WAYS.items() if v == rank)
+            for x in made:
+                worse = _WAYS[x.how] > rank
+                found.append(x if worse else replace(x, how=how, through=through))
+        return sorted(found, key=lambda x: _WAYS[x.how])
+
+    def clash(self, net: str, found: list[Reach]) -> str:
+        """Where the voltage that reaches a net is not the one that its name says."""
+        named = self.w.named_volts(net)
+        first = None
+        for x in found:
+            if x.how == "blocked":
+                continue
+            if x.clash:
+                return x.clash
+            if x.level is None:
+                continue
+            drop = 1.2 if x.how == "drop" else 0.0
+            if (
+                named
+                and x.net != net
+                and not ((x.level - drop) * (1 - MARGIN) <= named <= x.level * (1 + MARGIN))
+            ):
+                way = f"{x.through} joins it" if x.through else "it is joined"
+                return f"The name of {net} says {volts(named)}, but {way} to {x.net} with {volts(x.level)}."
+            if x.how == "":
+                if first and not _same(first.level, x.level):
+                    return f"{net} is joined to {first.net} with {volts(first.level)} and to {x.net} with {volts(x.level)}."
+                first = first or x
+        return ""
+
+    def level(self, net: str) -> float | None:
+        """The voltage of a supply net, or None if its name and its source do not agree."""
+        found = self.sources(net, "")
+        if self.clash(net, found):
+            return None
+        own = self.w.level(net)
+        if own is None and found and found[0].how != "blocked":
+            own = found[0].level
+        if own is None and (way := self.supply(net)):
+            own = way[1]
+        return own
+
+    def pulls(self, net: str) -> list[tuple[float | None, str, bool]]:
+        """Supplies that reach a signal through resistors, diodes and coils: level, words, divided."""
+        found, seen, queue = [], {net}, [(net, "")]
+        while queue:
+            at, by = queue.pop(0)
+            divided = any(self.w.low(far) for _, far in self.c.neighbours(at, "R"))
+            for part, far in self.c.neighbours(at, "R", "L", "FB", "F", "D"):
+                if far in seen or self.w.low(far):
+                    continue
+                if self.c.kind(part) == "D" and (ends := self.w.diode(part)) and ends[0] == at:
+                    continue
+                seen.add(far)
+                name = f"{by} and {part.ref}" if by else part.ref
+                if self.w.rail(far):
+                    verb = "pull" if by else "pulls"
+                    found.append((self.level(far), f"{name} {verb} {net} up to {far}", divided))
+                else:
+                    queue.append((far, name))
+        return found
+
+    def chip_levels(self, part: Part) -> tuple[list[float], str]:
+        """What the signals of a chip may run at, and the net or pin that says so. Empty if unknown."""
+        rows = []
+        for pin in part.pins:
+            name = self.c.pin_name(part, pin).upper().strip("~{}")
+            stated = _STATED.fullmatch(name)
+            if not stated and not (pin.etype == "power_in" or names.is_power_pin(name)):
+                continue
+            net = self.c.net(part, pin)
+            if self.w.low(net) or names.is_ground_pin(name) or _NOT_LEVEL.fullmatch(name):
+                continue
+            level = self.level(net) if net else None
+            if level is None and stated and not (net and self.clash(net, self.sources(net, ""))):
+                level = _stated(name)
+            rows.append((name, net or f"its pin {name}", level, net is not None))
+        io = [x for x in rows if _IO_SUPPLY.fullmatch(x[0])]
+        digital = [x for x in rows if not re.fullmatch(r"AVCC|AVDD|VDDA|VCCA", x[0])]
+        used = io or digital or rows
+        used = [x for x in used if x[3]] or used
+        if not used or any(x[2] is None for x in used):
+            return [], ""
+        return sorted({x[2] for x in used if x[2] is not None}), used[0][1]
+
+    def grounds(self, net: str) -> set[str]:
+        """Grounds that are joined to this one: by a link, a closed jumper or a net tie."""
+        seen, queue = {net}, [net]
+        pairs = [(k.a, k.b) for k in self.w.links if k.closed and not k.drop]
+        for part in self.c.parts:
+            if re.search(r"net-?tie", f"{part.lib_id} {part.footprint}", re.IGNORECASE):
+                on = [n for p in part.pins if (n := self.c.net(part, p))]
+                pairs += [(on[0], x) for x in on[1:]]
+        while queue:
+            at = queue.pop()
+            for a, b in pairs:
+                for here, far in ((a, b), (b, a)):
+                    if here == at and far not in seen:
+                        seen.add(far)
+                        queue.append(far)
+        return seen
 
     def tolerant(self, part: Part, pin: Pin) -> bool:
+        """Only a plain sentence counts: no negation, no condition, and no other pin in it."""
         fact = self.c.pin_fact(part, pin)
-        return bool(fact and _TOLERANT.search(f"{fact.function} {fact.requirement}"))
+        text = f"{fact.function} {fact.requirement}" if fact else ""
+        if not fact or not _TOLERANT.search(text) or _LIMITED.search(text):
+            return False
+        own = {pin.number.upper(), *(x.upper() for x in self.c.pin_tokens(part, pin))}
+        own |= {x.upper() for x in re.split(r"[^A-Za-z0-9]+", f"{pin.name} {fact.name}")}
+        return all((m[1] or m[0]).upper().replace("_", "") in own for m in _PIN_NAME.finditer(text))
+
+    def unread(self, net: str) -> list[str]:
+        """Parts on a net that may carry a supply, but whose way through is not known."""
+        known = {k.ref for k in self.w.links}
+        plain = {"U", "J", "R", "C", "TP"}
+        parts = {p.ref: p for p, _ in self.c.on(net) if p.ref not in known}
+        return sorted(ref for ref, p in parts.items() if self.c.kind(p) not in plain)
+
+    def beyond(self, net: str) -> list[str]:
+        """Parts that may lead a signal on to nets that are not looked at."""
+        found = set()
+        for at in self.c.joined(net, 1000):
+            for part, _ in self.c.on(at):
+                if self.c.kind(part) not in _PLAIN:
+                    found.add(part.ref)
+            for part, far in self.c.neighbours(at, "R", "L", "F"):
+                if (
+                    far not in self.c.joined(net, 1000)
+                    and self.c.chips(far)
+                    and not (self.w.low(far) or self.w.rail(far))
+                ):
+                    found.add(part.ref)
+        return sorted(found)
 
     def offers(self, net: str, role: str) -> bool | None:
-        """Whether the chip pin on a net can do this job; False if it can only do the opposite one."""
-        can: set[str] = set()
+        """Whether the chips on a net can do this job; False if one can only do the opposite one."""
+        found = set()
         for part, pin in self.chips(net):
             fact = self.c.pin_fact(part, pin)
             every = [
@@ -141,10 +408,12 @@ class Bench:
                 *(fact.alternates if fact else []),
                 *self.c.pin_tokens(part, pin),
             ]
-            can |= {k for t in every if (k := word(re.split(r"[_/]", t.upper())[-1]) or word(t))}
-        if role in can and OTHER.get(role) not in can:
-            return True
-        return False if OTHER.get(role) in can and role not in can else None
+            can = {k for t in every if (k := word(re.split(r"[_/]", t.upper())[-1]) or word(t))}
+            if role in can and OTHER.get(role) not in can:
+                found.add(True)
+            elif OTHER.get(role) in can and role not in can:
+                found.add(False)
+        return False if False in found else True if True in found else None
 
 
 class Held:
@@ -163,22 +432,48 @@ class Held:
         self.pairs: list[Pair] = []
         self.level = variant.level
         self.fed: float | None = None
+        fed: set[float] = set()
         met = [(t, n, bench.c.net(part, p) if n and (p := part.pin(n)) else None) for t, n in pairs]
+        self.proof: dict[str, str] = {}
+        self.noted: set[str] = set()
         for thing, _, net in met:
-            if thing.role == "VCC" and net and not bench.w.low(net):
-                found = bench.supply(net)
-                self.fed = thing.gives or (found[1] if found else None) or self.fed
+            if thing.role not in {"VCC", "VREF"}:
+                continue
+            if net and not bench.w.low(net) and not thing.gives:
+                fed |= {bench.level(net)} - {None}  # type: ignore[arg-type]
+            elif thing.gives:
+                fed.add(thing.gives)
+        self.fed = max(fed, default=None)
+        self.least = min(fed, default=None)
+        # Nets that the thing itself feeds.
+        self.given = {n for t, _, on in met if t.gives and on for n in bench.grounds(on)}
+        self.met = met
         for thing, number, net in met:
-            before = len(self.reasons)
-            self.pin(thing, number or "?", net)
+            before, self.proof = len(self.reasons), {}
+            need = self.pin(thing, number or "?", net)
             states = {r.state for r in self.reasons[before:]}
+            lacks = [x for x in need if x not in self.proof]
+            if lacks and not states & {"bad", "open"}:
+                text = f"Nothing shows that the {' and the '.join(lacks)} of pin {thing.number} ({thing.name}) is right."
+                self.say("open", text, thing, number or "", net)
+                states.add("open")
             state = "no" if "bad" in states else "unknown" if "open" in states else "yes"
+            why = "; ".join(dict.fromkeys(self.proof.values())) if state == "yes" else ""
             self.pairs.append(
-                Pair(number=thing.number, name=thing.name, pin=number or "", net=net, state=state)
-            )
+                Pair(
+                    number=thing.number, name=thing.name, pin=number or "", net=net, state=state, why=why
+                )
+            )  # fmt: skip
         grounds = [net for t, _, net in met if t.role == "GND" and not t.needed]
         if grounds and not any(net and bench.w.low(net) for net in grounds) and not self.bad:
             self.say("bad", "No ground pin of it meets a ground of the board.")
+        if entry.id != "uno" and not any(t.role == "GND" for t, _, _ in met):
+            self.say("open", "Its order names no ground pin.")
+        roles = {t.role for t, _, net in met if net}
+        lines = [net for t, _, net in met if t.role in {"SDA", "SCL"} and net]
+        bus = {"SDA", "SCL"} <= roles and not entry.host and not self.bad
+        if bus and not all(bench.pulls(net) for net in lines):
+            self.say("note", "SDA or SCL has no pull-up on the board. The module has to have them.")
 
     @property
     def bad(self) -> int:
@@ -216,7 +511,16 @@ class Held:
             )
         )  # type: ignore[arg-type]
 
-    def pin(self, t: Thing, n: str, net: str | None) -> None:
+    def alone(self, net: str) -> bool:
+        return all(p.ref == self.part.ref or self.b.c.kind(p) == "TP" for p, _ in self.b.c.on(net))
+
+    def once(self, text: str, t: Thing, n: str, net: str | None) -> None:
+        if text not in self.noted:
+            self.noted.add(text)
+            self.say("note", text, t, n, net)
+
+    def pin(self, t: Thing, n: str, net: str | None) -> tuple[str, ...]:
+        """Judges one pin and says what has to be shown for it."""
         w, here = self.b.w, f"{self.part.ref} pin {n}"
         its = f"Its pin {t.number} ({t.name})"
 
@@ -224,236 +528,578 @@ class Held:
             self.say(state, text, t, n, net)
 
         if t.role == "NC":
-            return
+            self.proof["use"] = "not used"
+            return ("use",)
         if net is None:
             if t.needed:
                 say("bad", f"{its} meets {here}, which is not connected.")
             elif t.role == "VREF":
                 say("open", f"{its} senses the voltage of the board, but {here} is not connected.")
-            return
+            self.proof["use"] = "not needed"
+            return ("use",)
         ground = w.low(net)
         if t.role == "GND":
             if ground:
-                return
-            if t.name == "GNDDetect":
+                self.ground(t, net, here, its, say)
+            elif t.name == "GNDDetect":
                 say("note", f"{its} is tied to ground and meets {net}.")
+                self.proof["ground"] = "detects the plug"
             else:
                 kind = "supply" if self.b.supply(net) else "signal"
                 say("bad", f"{its} is ground, but {here} is the {kind} {net}.")
-            return
+            return ("ground",)
         if ground:
             if t.strap:
-                return
+                self.proof["use"] = "may be tied to ground"
+                return ("use",)
             what = "a supply" if t.role in {"VCC", "VIN", "VREF"} else "a signal"
             say("bad", f"{its} is {what}, but {here} is ground ({net}).")
-            return
-        found = self.b.supply(net)
+            return ()
         if t.role in {"VCC", "VIN", "VREF"}:
-            self.power(t, net, found, here, its, say)
-            return
-        # A net behind a switch or a diode may still be a signal.
-        rail = found is not None and not found[2]
-        if rail:
+            self.power(t, net, here, its, say)
+            return ("supply",)
+        if rail := w.rail(net):
             if not t.strap:
                 say("bad", f"{its} is a signal, but {here} is the supply {net}.")
-            return
+            elif rail.volts is None or self.fed is None:
+                say("open", f"{its} is tied to {net}. Whether it stands that voltage is not known.")
+            elif rail.volts > self.fed * (1 + MARGIN):
+                say("open", f"{its} is tied to {net} at {volts(rail.volts)}, above its own supply.")
+            else:
+                self.proof["use"] = "may be tied to its supply"
+            return ("use",)
+        if self.alone(net) and not t.needed:
+            self.proof["use"] = "goes nowhere else"
+            return ("use",)
         self.signal(t, net, here, its, say)
         self.levels(t, net, here, its, say)
+        return ("job", "level")
 
-    def power(self, t: Thing, net: str, found, here: str, its: str, say) -> None:
-        alone = all(p.ref == self.part.ref for p, _ in self.b.c.on(net))
-        if alone and (t.gives or t.role != "VCC") and (found is None or found[1] is None):
+    def ground(self, t: Thing, net: str, here: str, its: str, say) -> None:
+        """The chips and supplies that the thing meets must use this ground too."""
+        joined, c = self.b.grounds(net), self.b.c
+        chips = {}
+        for other, _, on in self.met:
+            if (
+                on
+                and other.role not in {"GND", "VCC", "VIN", "VREF", "NC"}
+                and not self.b.w.rail(on)
+            ):
+                chips |= {p.ref: p for p, _ in self.b.chips(on) if not self.b.w.low(on)}
+        for ref, part in sorted(chips.items()):
+            own = {n for p in part.pins if self.b.w.low(n := c.net(part, p))}
+            if not own:
+                say("open", f"The ground of {ref} is not known, so nothing shows that it is {net}.")
+                return
+            if not own & joined:
+                say(
+                    "open",
+                    f"{here} is {net}, but the ground of {ref} is {min(own)}. Nothing on the board joins the two.",
+                )
+                return
+        for other, _, on in self.met:
+            rail = self.b.w.rail(on) if other.role in {"VCC", "VREF"} else None
+            if rail and rail.ground and rail.ground not in joined:
+                say(
+                    "open",
+                    f"{here} is {net}, but {on} belongs to {rail.ground}. Nothing joins the two.",
+                )
+                return
+        every = [n for n in c.net_names if self.b.w.low(n) and c.on(n)]
+        if chips or all(n in joined for n in every):
+            self.proof["ground"] = (
+                f"ground of {', '.join(sorted(chips)[:2])}" if chips else "the one ground"
+            )
+        else:
+            say(
+                "open",
+                f"This board has several grounds. Nothing shows that {net} is the right one.",
+            )
+
+    def power(self, t: Thing, net: str, here: str, its: str, say) -> None:
+        alone = self.alone(net)
+        own = self.b.w.level(net)
+        if alone and own is None and (t.gives or t.role == "VIN"):
+            self.proof["supply"] = "goes nowhere else"
             return
-        if found is None:
-            what = "goes nowhere else on the board" if alone else f"is the signal {net}"
-            say("bad", f"{its} is a supply, but {here} {what}.")
-            return
-        far, level, through = found
-        via = f" through {through}" if through else ""
-        if t.role == "VREF":
+        if t.gives is not None:
+            self.gives(t, net, here, its, say)
             return
         if t.role == "VIN":
-            if self.b.w.rail(far).feeds or (level is not None and level <= 5.5):
-                say(
-                    "bad",
-                    f"{its} carries the voltage of the power jack, but {here} is {net}{f' at {volts(level)}' if level else ''}.",
-                )
+            found = self.b.supply(net)
+            if found is None:
+                say("bad", f"{its} is a supply, but {here} is the signal {net}.")
+            elif ((rail := self.b.w.rail(found[0])) and rail.feeds) or (
+                found[1] is not None and found[1] <= 5.5
+            ):
+                at = f" at {volts(found[1])}" if found[1] else ""
+                say("bad", f"{its} carries the voltage of the power jack, but {here} is {net}{at}.")
             else:
                 say(
                     "open",
                     f"{its} carries the voltage of the power jack. Whether {net} stands it is not known.",
                 )
             return
-        if t.gives is not None:
-            if level is None:
-                say("open", f"{its} gives {volts(t.gives)}. The voltage of {net} is not known.")
-                return
-            drop = 0.8 if through.startswith("diode") else 0.0
-            if t.gives > level * (1 + MARGIN) + drop or t.gives < level * (1 - MARGIN):
+        self.takes(t, net, here, its, say, alone)
+
+    def takes(self, t: Thing, net: str, here: str, its: str, say, alone: bool) -> None:
+        """A pin that needs a supply: something has to bring it, at the voltage that the name says."""
+        named = self.b.w.named_volts(net)
+        found = self.b.sources(net, self.part.ref)
+        live = [x for x in found if x.how != "blocked"]
+        if not live:
+            near = self.b.supply(net)
+            wrong = named if named is not None else self.b.w.level(net)
+            shut = [(x.through, x.net) for x in found]
+            if not shut and near and near[2]:
+                shut = [
+                    (near[2], at)
+                    for at, rank, _ in self.b._walk(net)
+                    if at == near[0] and rank == 3
+                ]
+            if wrong is not None and t.low and t.high and not _inside(t, wrong):
+                say("bad", f"{its} takes {_window(t)}, but {here} is {net} at {volts(wrong)}.")
+            elif shut:
+                through, far = shut[0]
+                open_ = through.startswith("jumper")
+                why = "is open as drawn" if open_ else "blocks in this direction"
+                say("bad", f"{its} gets no supply: {through} on the way from {far} to {net} {why}.")
+            elif near:
                 say(
-                    "bad",
-                    f"{its} gives {volts(t.gives)}, but {here} is {net}{via}, which is {volts(level)}.",
+                    "open",
+                    f"{its} needs a supply. Nothing on the board shows what feeds {near[0]}.",
+                )
+            elif through := [
+                p.ref for p, far in self.b.c.neighbours(net, "R") if self.b.w.rail(far)
+            ]:
+                say("open", f"{its} is a supply, but {here} gets it only through {through[0]}.")
+            elif away := self.b.unread(net):
+                say(
+                    "open",
+                    f"{its} needs a supply. {net} goes on through {away[0]}, which is not followed.",
+                )
+            else:
+                what = "goes nowhere else on the board" if alone else f"is the signal {net}"
+                say("bad", f"{its} is a supply, but {here} {what}.")
+            return
+        if clash := self.b.clash(net, found):
+            say("bad", f"{its} meets {net}. {clash}")
+            return
+        way = live[0]
+        level = way.level if way.level is not None else named
+        if level is None:
+            need = "reads the voltage of the board" if t.role == "VREF" else f"needs {_window(t)}"
+            say("open", f"{its} {need}. The voltage of {net} is not known.")
+            return
+        if t.role != "VREF":
+            if t.low is None or t.high is None:
+                say(
+                    "open",
+                    f"No voltage is stated for pin {t.number} ({t.name}). {here} gives {volts(level)}.",
                 )
                 return
-            makers = self.b.w.rail(far).feeds
-            if makers and not through:
-                who = makers[0].ref
-                if self.entry.id == "pi" and t.gives < 5:
-                    say(
-                        "bad",
-                        f"{its} is an output of the Raspberry Pi, and {who} feeds {net} too. No supply may be connected to it.",
-                    )
-                else:
-                    say(
-                        "note",
-                        f"Both {who} and pin {t.number} feed {net}. Use only one of them at a time.",
-                    )
+            if not _inside(t, level):
+                via = f" through {way.through}" if way.through else ""
+                say(
+                    "bad",
+                    f"{its} takes {_window(t)}, but {here} gives {volts(level)} ({way.net}{via}).",
+                )
+                return
+        for x in live[1:]:
+            if (
+                x.level is None
+                or (t.low and t.high and not _inside(t, x.level))
+                or (t.role == "VREF" and not _same(x.level, level))
+            ):
+                much = "an unknown voltage" if x.level is None else volts(x.level)
+                say(
+                    "open",
+                    f"{its} may also get {much} from {x.net}{f' through {x.through}' if x.through else ''}.",
+                )
+                return
+        if way.doubt:
+            say("open", f"{its} needs a supply. {way.doubt}")
             return
-        if level is None:
-            say("open", f"{its} needs {_window(t)}. The voltage of {net} is not known.")
-            return
-        if t.low is None or t.high is None:
+        if way.how == "drop":
+            say(
+                "note",
+                f"{net} comes through {way.through}, which takes some of the {volts(level)}.",
+            )
+        elif way.how == "hand":
+            say("note", f"{net} has a supply only while {way.through} is on.")
+        if way.note:
+            self.once(way.note, t, here.rsplit(" ", 1)[-1], net)
+        if not way.read:
+            who = way.source.split()[0]
+            self.once(
+                f"Only the name of the net {way.net} says that {who} gives {volts(level)}.",
+                t,
+                here.rsplit(" ", 1)[-1],
+                net,
+            )
+        verb = "reads " if t.role == "VREF" else ""
+        self.proof["supply"] = f"{verb}{volts(level)}, {way.source}"
+
+    def gives(self, t: Thing, net: str, here: str, its: str, say) -> None:
+        found = self.b.supply(net)
+        if found is None and (away := self.b.unread(net)):
             say(
                 "open",
-                f"No voltage is stated for pin {t.number} ({t.name}). {here} gives {volts(level)}.",
+                f"{its} is a supply. {net} goes on through {away[0]}, which is not followed.",
             )
-        elif level < t.low * (1 - MARGIN / 2) or level > t.high * (1 + MARGIN / 2):
-            say("bad", f"{its} takes {_window(t)}, but {here} gives {volts(level)} ({far}{via}).")
+            return
+        if found is None:
+            say("bad", f"{its} is a supply, but {here} is the signal {net}.")
+            return
+        far, level, through = found
+        link = next((k for k in self.b.w.links if through.endswith(f" {k.ref}")), None)
+        if link and (link.closed is False or (link.drop and net == link.b)):
+            say("note", f"{its} feeds nothing on the board: {through} is between it and {far}.")
+            self.proof["supply"] = "feeds nothing"
+            return
+        via = f" through {through}" if through else ""
+        if level is None:
+            say("open", f"{its} gives {volts(t.gives)}. The voltage of {net} is not known.")  # type: ignore[arg-type]
+            return
+        others = self.b.sources(net, self.part.ref)
+        if clash := self.b.clash(net, others):
+            say("bad", f"{its} meets {net}. {clash}")
+            return
+        drop = 0.8 if link and link.drop else 0.0
+        if t.gives > level * (1 + MARGIN) + drop or t.gives < level * (1 - MARGIN):  # type: ignore[operator]
+            say(
+                "bad",
+                f"{its} gives {volts(t.gives)}, but {here} is {net}{via}, which is {volts(level)}.",
+            )  # type: ignore[arg-type]
+            return
+        self.proof["supply"] = f"{volts(level)} on both sides"
+        # A diode towards the net keeps two supplies apart.
+        makers = [x for x in others if x.how in {"", "hand"}]
+        if not makers:
+            return
+        who = makers[0].source.split()[0]
+        if self.entry.id == "pi" and t.gives < 5:  # type: ignore[operator]
+            say(
+                "bad",
+                f"{its} is an output of the Raspberry Pi, and {who} feeds {net} too. No supply may be connected to it.",
+            )
+        else:
+            say(
+                "note", f"Both {who} and pin {t.number} feed {net}. Use only one of them at a time."
+            )
 
     def signal(self, t: Thing, net: str, here: str, its: str, say) -> None:
-        role = self.b.role(net)
-        chips = self.b.chips(net)
+        for link in self.b.w.links:
+            far = link.b if link.a == net else link.a if link.b == net else None
+            tied = far and (self.b.w.low(far) or self.b.w.rail(far))
+            if tied and link.closed and not link.drop and not t.strap:
+                say("bad", f"{its} is a signal, but {link.what} {link.ref} joins {net} to {far}.")
+                return
+        role, chips = self.b.role(net), self.b.chips(net)
         kind = SAME.get(role.kind, role.kind) if role else None
         mine = SAME.get(t.role, t.role)
         host = self.entry.host and self.entry.id in {"pi", "uno"}
         family = FAMILY.get(mine)
-        if not chips and not role:
+        where = _pin(chips)
+        if not chips:
             if t.needed:
                 say("open", f"{net} on {here} goes to no chip, so what it does is not known.")
-            return
-        if family is None:
-            if t.needed and kind in FAMILY and mine != kind:
-                say(
-                    "open",
-                    f"{its} meets {net}, which does the job of {kind}. Nothing says that it may do this one.",
+                return
+            if (
+                self.b.role(net)
+                and family
+                and kind != mine
+                and FAMILY.get(kind or "") == family
+                and family != "serial"
+            ):
+                say("bad", f"{its} is {t.name}, but {here} is {net}, the {kind} line ({role.why}).")  # type: ignore[union-attr]
+                return
+            plugs = sorted(
+                {
+                    p.ref
+                    for p, _ in self.b.c.on(net)
+                    if self.b.c.kind(p) == "J" and p.ref != self.part.ref
+                }
+            )
+            if away := self.b.beyond(net):
+                say("open", f"{net} on {here} goes on through {away[0]}, which is not followed.")
+                return
+            if plugs:
+                self.once(
+                    f"Some pins go only to {plugs[0]}. What plugs in there counts too.",
+                    t,
+                    n=here.rsplit(" ", 1)[-1],
+                    net=net,
                 )
-            elif t.needed and not chips:
-                say("open", f"{net} on {here} goes to no chip.")
-            elif host and kind in {"SDA", "SCL", "MOSI", "MISO", "SCK"}:
-                say("note", f"{net} is {kind} and meets {t.name}, which is not the {kind} pin.")
+            self.proof["job"] = "goes to no chip"
             return
-        if family == "serial":
+        if away := self.b.beyond(net):
+            self.once(
+                f"{net} also goes to {away[0]}, which is not looked at.",
+                t,
+                here.rsplit(" ", 1)[-1],
+                net,
+            )
+        controlled = any(is_controller(self.b.c, p) for p, _ in chips)
+        if family is None:
+            self.free(t, net, kind, chips, controlled, host, here, its, say)
+        elif family == "serial":
             self.serial(t, net, role, chips, here, its, say, host)
-            return
-        if kind is None:
-            controlled = any(is_controller(self.b.c, p) for p, _ in chips)
-            # Any free pin of a controller does these jobs.
+        elif kind is None:
+            # Any free pin of a controller does these jobs, and any free pin of a host.
             if mine in {"CS", "TRIG", "ECHO"} and controlled or (host and not controlled):
+                self.proof["job"] = where
+                if mine in {"TRIG", "ECHO"}:
+                    self.once(
+                        "The names do not say which pin is TRIG and which is ECHO. The firmware has to use them this way.",
+                        t,
+                        here.rsplit(" ", 1)[-1],
+                        net,
+                    )
                 return
             can = self.b.offers(net, mine)
-            if can is False:
-                say(
-                    "bad",
-                    f"{its} needs {mine}, but {_pin(chips)} on {net} can only be {OTHER[mine]}.",
-                )
-            elif can is None and (t.needed or host or mine in {"CS", "SWO", "MOSI", "MISO", "SCK"}):
+            if can:
+                self.proof["job"] = f"{where} can be {mine}"
+            elif can is False:
+                say("bad", f"{its} needs {mine}, but {where} on {net} can only be {OTHER[mine]}.")
+            else:
                 say("open", f"Nothing says that {net} on {here} is {mine}.")
-            return
-        if kind == mine:
-            return
-        if FAMILY.get(kind) == family:
+        elif kind == mine:
+            self.named(t, net, role, mine, controlled, here, its, say)
+        elif FAMILY.get(kind) == family:
             say("bad", f"{its} is {t.name}, but {here} is {net}, the {kind} line ({role.why}).")  # type: ignore[union-attr]
         elif kind in FAMILY and not host:
             say("bad", f"{its} is {mine}, but {here} is {net}, which is {kind}.")
         elif kind in FAMILY:
             say("open", f"{its} is also a free pin. {net} is {kind}: that works only in software.")
-        elif not host and t.needed:
+        elif host:
+            self.proof["job"] = where
+        else:
             say("open", f"Nothing says that {net} on {here} is {mine}.")
+
+    def named(
+        self,
+        t: Thing,
+        net: str,
+        role: Role | None,
+        mine: str,
+        controlled: bool,
+        here: str,
+        its: str,
+        say,
+    ) -> None:
+        """The right name on a net. The chip pin may still say something else."""
+        self.proof["job"] = f"{mine} by {role.why}"  # type: ignore[union-attr]
+        if role.sure or (mine in {"CS", "TRIG", "ECHO"} and controlled):  # type: ignore[union-attr]
+            return
+        can = self.b.offers(net, mine)
+        if can is False:
+            wrong = _pin(self.b.chips(net))
+            say(
+                "bad",
+                f"{its} needs {mine}. {net} has that name, but {wrong} can only be {OTHER[mine]}.",
+            )
+        elif can is None:
+            say("note", f"Only the name of the net {net} says that {here} is {mine}.")
+
+    def free(
+        self,
+        t: Thing,
+        net: str,
+        kind: str | None,
+        chips,
+        controlled: bool,
+        host: bool,
+        here: str,
+        its: str,
+        say,
+    ) -> None:
+        if t.role == "AREF":
+            say("open", f"{its} is a reference voltage and meets {net}.")
+        elif t.role == "RESET":
+            if kind == "RESET":
+                self.proof["job"] = f"reset of {chips[0][0].ref}"
+            elif controlled and t.way != "out":
+                self.proof["job"] = _pin(chips)
+            else:
+                say("open", f"Nothing says that {net} on {here} is a reset.")
+        elif t.needed and kind in FAMILY:
+            say(
+                "open",
+                f"{its} meets {net}, which does the job of {kind}. Nothing says that it may do this one.",
+            )
+        else:
+            if host and kind in {"SDA", "SCL", "MOSI", "MISO", "SCK"}:
+                say("note", f"{net} is {kind} and meets {t.name}, which is not the {kind} pin.")
+            if controlled or host:
+                self.proof["job"] = _pin(chips)
+            else:
+                say("open", f"Nothing says what {_pin(chips)} does with {net} on {here}.")
 
     def serial(
         self, t: Thing, net: str, role: Role | None, chips, here: str, its: str, say, host: bool
     ) -> None:
         kind = role.kind if role else None
         if t.role not in {"TX", "RX"}:
-            if t.role == "CTS" and kind == "CTS" or t.role == "RTS" and kind == "RTS":
+            if kind == t.role:
                 say("bad", f"{its} and {net} both have the name {t.role}. The two must cross.")
+            elif kind != OTHER_FLOW.get(t.role):
+                say("note", f"Nothing says that {net} on {here} is meant for {t.name}.")
+            self.proof["job"] = f"{_pin(chips)}, not needed for the data"
             return
         ask = "sends" if t.role == "TX" else "receives"
+        controlled = any(is_controller(self.b.c, p) for p, _ in chips)
         if kind not in {"TX", "RX"}:
             can = self.b.offers(net, OTHER[t.role])
-            if can is False:
+            if kind in FAMILY:
+                say("open", f"{its} {ask}, but {net} on {here} is {kind}.")
+            elif can is False:
                 say("bad", f"{its} {ask}, and {_pin(chips)} on {net} can only do the same.")
-            elif can is None and not (
-                host and not any(is_controller(self.b.c, p) for p, _ in chips)
-            ):
+            elif can or (host and not controlled):
+                self.proof["job"] = _pin(chips)
+            else:
                 say("open", f"Nothing says whether {net} on {here} sends or receives.")
             return
-        controlled = any(is_controller(self.b.c, p) for p, _ in chips)
-        if role.sure or controlled:  # type: ignore[union-attr]
-            if kind == t.role:
-                both = "send" if kind == "TX" else "receive"
-                say(
-                    "bad",
-                    f"{its} {ask}, and so does {net} on {here} ({role.why}). Both {both}: TX must meet RX.",
-                )  # type: ignore[union-attr]
-            return
-        if not (host and not chips):
+        if not role.sure and not controlled:  # type: ignore[union-attr]
             say("open", f"{its} {ask}. From which side {net} got its name is not known.")
+        elif kind == t.role:
+            both = "send" if kind == "TX" else "receive"
+            say(
+                "bad",
+                f"{its} {ask}, and so does {net} on {here} ({role.why}). Both {both}: TX must meet RX.",
+            )  # type: ignore[union-attr]
+        else:
+            self.proof["job"] = f"{t.role} meets {kind}"
+            if not role.sure:  # type: ignore[union-attr]
+                say("note", f"Only the name of the net {net} says that {here} is {kind}.")
 
     def levels(self, t: Thing, net: str, here: str, its: str, say) -> None:
-        board = self.b.board_level(net)
-        bears = self.v.bears
-        if bears is not None and board and board[0] > bears * (1 + MARGIN):
-            say("bad", f"{its} stands {volts(bears)}, but {board[1]}, which is {volts(board[0])}.")
-            return
-        direct = [x for n in sorted(self.b.c.joined(net, 100)) for x in self.b.c.chips(n)]
-        for part, pin in direct:
-            chip = self.b.chip_level(part)
-            if chip is None:
-                continue
-            level, rail = chip
-            way = self.b.c.direction(part, pin) or ""
-            if (
-                bears is not None
-                and level > bears * (1 + MARGIN)
-                and t.role not in {"SDA", "SCL"}
-                and "in" != way[:2]
-                and t.way != "out"
-            ):
-                state = "bad" if way in {"output", "bidirectional", "tri_state"} else "open"
+        """Both directions: what the thing gives to the chips, and what the board gives to the thing."""
+        gives = self.level or self.fed
+        hard = self.v.bears is not None
+        stands = self.v.bears if hard else self.level or self.least
+        two_way = t.role in {"SDA", "SCL"}
+        for level, said, divided in self.b.pulls(net):
+            if level is None:
+                say("open", f"{said}, whose voltage is not known.")
+                return
+            if stands is not None and level > stands * (1 + MARGIN):
+                own = "stands" if hard else "belongs to a thing at"
+                sure = hard and not divided
                 say(
-                    state,
-                    f"{its} stands {volts(bears)}. {part.ref} on {net} runs from {rail} at {volts(level)}.",
+                    "bad" if sure else "open",
+                    f"{its} {own} {volts(stands)}, but {said}, which is {volts(level)}.",
                 )
                 return
-            if t.way == "in" or self.b.tolerant(part, pin):
-                continue
-            stated = self.level
-            mine = stated or (self.fed if not self.entry.host else None)
-            if not mine or mine <= level * (1 + MARGIN):
-                continue
-            where = f"{part.ref} pin {pin.number} on {net}, which runs at {volts(level)}"
-            if self.entry.host and t.role == "GPIO" and way == "output":
-                continue
-            if stated and t.role not in {"SDA", "SCL"}:
-                say(
-                    "bad",
-                    f"{its} gives {volts(stated)} to {where}. Nothing says that this pin stands it.",
-                )
-                return
-            say(
-                "open",
-                f"{its} may be pulled up to {volts(mine)} and meets {where}. Look for a level shifter on the module.",
-            )
+        if gives is None:
+            say("open", f"{its} has a signal, and its voltage is not known.")
             return
+        for net_at in sorted(self.b.c.joined(net, 1000)):
+            share, between = self.share(net, net_at)
+            for part, pin in self.b.chips(net_at):
+                if self.b.c.net(part, pin) != net_at:
+                    continue
+                where = f"{part.ref} pin {pin.number} on {net_at}"
+                levels, rail = self.b.chip_levels(part)
+                way = self.b.c.direction(part, pin) or ""
+                if not levels:
+                    say(
+                        "open",
+                        f"{its} works at {volts(gives)} and meets {where}. At which voltage {part.ref} runs is not known.",
+                    )
+                    return
+                if (
+                    rail
+                    and rail not in self.given
+                    and self.b.c.on(rail)
+                    and not self.b.sources(rail, "")
+                ):
+                    self.once(
+                        f"Nothing on the board shows what feeds {part.ref}. Its {volts(levels[0])} is only the name of {rail}.",
+                        t,
+                        here.rsplit(" ", 1)[-1],
+                        net,
+                    )
+                drives = t.way != "in" and not (
+                    self.entry.host and t.role == "GPIO" and way == "output"
+                )
+                if (
+                    drives
+                    and not (gives <= 5.5 and self.b.tolerant(part, pin))
+                    and gives * share > levels[0] * (1 + MARGIN)
+                ):
+                    at = f"{volts(levels[0])}" + (
+                        f" or {volts(levels[-1])}" if len(levels) > 1 else ""
+                    )
+                    if (
+                        self.level
+                        and not two_way
+                        and not between
+                        and gives > levels[-1] * (1 + MARGIN)
+                    ):
+                        say(
+                            "bad",
+                            f"{its} gives {volts(gives)} to {where}, which runs at {at}. Nothing says that this pin stands it.",
+                        )
+                    else:
+                        say(
+                            "open",
+                            f"{its} may give {volts(gives)} to {where}{between}, which runs at {at}. Look for a level shifter on the module.",
+                        )
+                    return
+                takes = t.way != "out" and not two_way and way != "input"
+                if takes and levels[-1] > stands * (1 + MARGIN):  # type: ignore[operator]
+                    sure = hard and way in {"output", "bidirectional"} and len(levels) == 1
+                    say(
+                        "bad" if sure else "open",
+                        f"{its} works at {volts(stands)}. {part.ref} on {net} runs from {rail} at {volts(levels[-1])}.",
+                    )  # type: ignore[arg-type]
+                    return
+                if takes and levels[-1] < gives * 0.75:
+                    self.once(
+                        f"{part.ref} gives {volts(levels[-1])} to a thing at {volts(gives)}. Whether its inputs switch at that is not compared.",
+                        t,
+                        here.rsplit(" ", 1)[-1],
+                        net,
+                    )
+                if t.way != "in" and gives * share < levels[-1] * 0.75:
+                    self.once(
+                        f"The thing gives {volts(gives * share)} to {part.ref} at {volts(levels[-1])}. Whether that is enough for its inputs is not compared.",
+                        t,
+                        here.rsplit(" ", 1)[-1],
+                        net,
+                    )
+        self.proof["level"] = f"{volts(gives)} is allowed"
+
+    def share(self, net: str, far: str) -> tuple[float, str]:
+        """How much of a voltage arrives behind a series resistor, with a resistor to ground there."""
+        if far == net:
+            return 1.0, ""
+        across = [p for p, n in self.b.c.neighbours(net, "R") if n == far]
+        down = [p for p, n in self.b.c.neighbours(far, "R") if self.b.w.low(n)]
+        between = f" through {across[0].ref}" if across else ""
+        if len(across) == 1 and len(down) == 1:
+            top, low = (values.resistance(p[0].value) for p in (across, down))
+            if top and low:
+                return low / (top + low), between
+        return 1.0, between
 
 
-def _can(state: str) -> str:
-    return "It fits" if state == "yes" else "It could fit"
+def _same(a: float, b: float) -> bool:
+    return abs(a - b) <= MARGIN * max(a, b)
+
+
+def _stated(name: str) -> float:
+    found = _STATED.fullmatch(name)
+    return float(f"{found[1]}.{found[2] or 0}") if found else 0.0
 
 
 def _pin(chips: list[tuple[Part, Pin]]) -> str:
     return f"{chips[0][0].ref} pin {chips[0][1].number}" if chips else "the chip"
+
+
+def _inside(t: Thing, level: float) -> bool:
+    return t.low * (1 - MARGIN / 2) <= level <= t.high * (1 + MARGIN / 2)  # type: ignore[operator]
 
 
 def _window(t: Thing) -> str:
@@ -535,11 +1181,12 @@ def _tried(
             (r.text for r in reasons if r.state == {"no": "bad", "unknown": "open"}.get(state)), ""
         )
         order = " ".join(p.name for p in variant.pins)
-        fine = f"It fits, if the print on yours reads {order}." if variant.compare else "It fits."
+        fine = f"No fault found, if the print on yours reads {order}." if variant.compare else CLEAR
         headline = fine if state == "yes" else lead
     return Tried(
         variant=variant.id, title=variant.title, state=state, headline=headline, only=only, pairs=held.pairs, reasons=reasons,  # type: ignore[arg-type]
         source=variant.source, read_on=variant.read_on, compare=variant.compare, remark=variant.remark,
+        not_compared=NOT_COMPARED if state == "yes" else "",
     )  # fmt: skip
 
 
@@ -569,6 +1216,15 @@ def _one(
             )
         )
 
+    elif entry.id == "typed":
+        by = " The two rows were compared by pin number." if rows == 2 else ""
+        shape.append(
+            Reason(
+                state="note",
+                text=f"The pins of {part.ref} are {grid.pitch:.3g} mm apart. Measure yours.{by}",
+            )
+        )
+
     def hold(way: str) -> Held:
         return Held(bench, entry, variant, _pairs(variant, grid, rows, way), part)
 
@@ -589,8 +1245,8 @@ def _one(
         return _tried(variant, straight, shape)
     if rows == 2:
         return _stacked(bench, part, entry, variant, grid, side, shape, hold)
-    if straight.state == "no" and (turned := hold("turned").state) != "no":
-        said = f"{_can(turned)} only turned by 180 degrees: its pin 1 on pin {grid.number(0, 0, 'turned')} of {part.ref}."
+    if straight.state == "no" and hold("turned").state != "no":
+        said = f"It could fit only turned by 180 degrees: its pin 1 on pin {grid.number(0, 0, 'turned')} of {part.ref}."
         return _tried(variant, straight, shape, said, "turned", "no")
     return _tried(variant, straight, shape)
 
@@ -615,13 +1271,15 @@ def _stacked(
     if entry.id == "pi":
         shape += _pi_holes(bench, grid, want == plain)
     if held.state != "no":
+        if side is None:
+            shape.append(Reason(state="note", text=f"Compared for the {want} side of the board."))
         return _tried(variant, held, shape)
     if ways[back].state != "no":
         if side is None and grid.through:
-            said = f"{_can(ways[back].state)} only on the {back} side of the board. On the {want} side the two rows are swapped."
+            said = f"It could fit only on the {back} side of the board. On the {want} side the two rows are swapped."
             shape.append(Reason(state="open", text=said))
             return _tried(variant, ways[back], shape, said, back)
-        said = f"It would fit only on the {back} side of the board: on the {want} side the two rows are swapped."
+        said = f"It could fit only on the {back} side of the board: on the {want} side the two rows are swapped."
         return _tried(variant, held, shape, said, back, "no")
     if hold("turned" if want == plain else "both").state != "no":
         return _tried(
@@ -632,23 +1290,26 @@ def _stacked(
 
 def _holes(bench: Bench, want: list[tuple[float, float]], what: str) -> list[Reason]:
     have = holes_of(bench.design.board)
-    if not have:
-        return []
     found, off = 0, []
     for spot in want:
-        ref, at = min(have, key=lambda h: math.dist(h[1], spot))
-        far = math.dist(at, spot)
+        ref, far = min(
+            ((h[0], math.dist(h[1], spot)) for h in have), key=lambda x: x[1], default=("", 99)
+        )
         if far <= NEAR:
             found += 1
         elif far <= 5:
-            off.append(f"{ref} is {far:.1f} mm off")
+            off.append((ref, far))
+    if off:
+        text = ", ".join(f"{ref} is {far:.1f} mm off" for ref, far in off)
+        return [
+            Reason(
+                state="bad",
+                text=f"Mounting holes of the {what} are not in place: {text}.",
+                refs=[x[0] for x in off],
+            )
+        ]
     text = f"{found} of {len(want)} mounting holes of the {what} are in place."
-    return [
-        Reason(
-            state="good" if found == len(want) else "note",
-            text=text + (f" {', '.join(off)}." if off else ""),
-        )
-    ]
+    return [Reason(state="good" if found == len(want) else "note", text=text)]
 
 
 def _pi_holes(bench: Bench, grid: Grid, plain: bool) -> list[Reason]:
@@ -659,6 +1320,44 @@ def _pi_holes(bench: Bench, grid: Grid, plain: bool) -> list[Reason]:
         first = moved((0, 2.54 * grid.hand), grid.start, grid.along)
         flip = -flip
     return _holes(bench, [moved(p, first, grid.along, flip) for p in PI_HOLES], "Raspberry Pi")
+
+
+def _sockets(spot, own: str, others: dict[str, Grid]) -> tuple[list[Reason], int]:
+    """Whether the other sockets of an Uno lie where they have to."""
+    off: dict[str, dict[str, float]] = {}
+    for section, at in UNO_AT.items():
+        if section == own:
+            continue
+        ends = [spot(at), spot((at[0] + 2.54 * (len(UNO[section]) - 1), at[1]))]
+        off[section] = {}
+        for ref, g in others.items():
+            if g.columns != len(UNO[section]):
+                continue
+            last = (g.columns - 1) * g.pitch
+            far = (g.start[0] + last * g.along[0], g.start[1] + last * g.along[1])
+            off[section][ref] = min(
+                max(math.dist(a, b) for a, b in zip(ends, pair, strict=True))
+                for pair in ((g.start, far), (far, g.start))
+            )
+    placed = {s: ref for s, all_ in off.items() for ref, far in all_.items() if far <= NEAR}
+    near = []
+    for section, all_ in off.items():
+        name = UNO_NAMES[section]
+        free = {ref: far for ref, far in all_.items() if ref not in placed.values()}
+        if section in placed:
+            near.append(
+                Reason(state="good", text=f"{placed[section]} is where the {name} socket is.")
+            )
+        elif free:
+            ref = min(free, key=lambda x: free[x])
+            text = f"{ref} is {free[ref]:.1f} mm away from the {name} socket."
+            near.append(Reason(state="bad", text=text, refs=[ref]))
+        else:
+            text = (
+                f"No connector of this board is the {name} socket, so the place cannot be compared."
+            )
+            near.append(Reason(state="open", text=text))
+    return near, len(placed)
 
 
 def _uno(bench: Bench, part: Part, entry: Entry, chosen: str | None, grid: Grid | None) -> Fit:
@@ -682,7 +1381,10 @@ def _uno(bench: Bench, part: Part, entry: Entry, chosen: str | None, grid: Grid 
     others = {
         p.ref: g
         for p in bench.c.parts
-        if p.ref != part.ref and (g := grid_of(bench.design.board, p)) and g.rows == 1
+        if p.ref != part.ref
+        and (g := grid_of(bench.design.board, p))
+        and g.rows == 1
+        and abs(g.pitch - 2.54) <= 0.06
     }
     tried = []
     for variant in fits:
@@ -704,38 +1406,7 @@ def _uno(bench: Bench, part: Part, entry: Entry, chosen: str | None, grid: Grid 
             ) -> tuple[float, float]:
                 return moved((p[0] - zero[0], p[1] - zero[1]), start, along)
 
-            near, placed = [], 0
-            for section, at in UNO_AT.items():
-                if section == variant.id:
-                    continue
-                ends = [spot(at), spot((at[0] + 2.54 * (len(UNO[section]) - 1), at[1]))]
-                for ref, g in others.items():
-                    if g.columns != len(UNO[section]):
-                        continue
-                    far = (
-                        g.start[0] + (g.columns - 1) * g.pitch * g.along[0],
-                        g.start[1] + (g.columns - 1) * g.pitch * g.along[1],
-                    )
-                    off = min(
-                        max(math.dist(a, b) for a, b in zip(ends, pair, strict=True))
-                        for pair in ((g.start, far), (far, g.start))
-                    )
-                    if off <= NEAR:
-                        placed += 1
-                        near.append(
-                            Reason(
-                                state="good",
-                                text=f"{ref} is where the {UNO_NAMES[section]} socket is.",
-                            )
-                        )
-                    elif off <= 3:
-                        near.append(
-                            Reason(
-                                state="bad",
-                                text=f"{ref} is {off:.1f} mm away from the {UNO_NAMES[section]} socket.",
-                                refs=[ref],
-                            )
-                        )
+            near, placed = _sockets(spot, variant.id, others)
             held = Held(
                 bench,
                 entry,
@@ -744,7 +1415,11 @@ def _uno(bench: Bench, part: Part, entry: Entry, chosen: str | None, grid: Grid 
                 part,
             )
             holes = _holes(bench, [spot(h) for h in UNO_HOLES], "Uno")
-            tried.append((variant, turned, placed, held, [*near, *holes]))
+            rest = Reason(
+                state="note",
+                text=f"This compares only the pins of {part.ref}. Pick the other sockets too.",
+            )
+            tried.append((variant, turned, placed, held, [*near, *holes, rest]))
     most = max(t[2] for t in tried)
     if most:
         variant, _, _, held, near = min(
@@ -756,7 +1431,8 @@ def _uno(bench: Bench, part: Part, entry: Entry, chosen: str | None, grid: Grid 
         plain, turned = (
             next(t for t in tried if t[0] is variant and t[1] is k) for k in (False, True)
         )
-        if plain[3].state == "no" and turned[3].state != "no":
+        fine = turned[3].state != "no" and all(x.state != "bad" for x in turned[4])
+        if plain[3].state == "no" and fine:
             found.append(
                 _tried(
                     variant,
@@ -783,16 +1459,14 @@ def _fit(part: Part, entry: Entry, tried: list[Tried], best: bool = False) -> Fi
         return Fit(**base, state=tried[0].state, headline=tried[0].headline)
     if len(states) == 1:
         state = tried[0].state
-        same = {"yes": "It fits.", "no": "None of them fits.", "unknown": "That cannot be known."}[
-            state
-        ]
+        same = {"yes": CLEAR, "no": "None of them fits.", "unknown": "That cannot be known."}[state]
         said = {t.headline for t in tried}
         return Fit(
             **base, state=state, headline=said.pop() if len(said) == 1 else same, ask=state != "no"
         )
     good = [t.title for t in tried if t.state == "yes"]
     said = (
-        f"It depends on which one you have. Fits: {'; '.join(good)}."
+        f"It depends on which one you have. No fault found with: {'; '.join(good)}."
         if good
         else "It depends on which one you have."
     )

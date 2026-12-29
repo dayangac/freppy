@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from .model import Fit, Tried
 
-ANSWER = {"yes": "fits", "no": "does not fit", "unknown": "cannot be known"}
+CLEAR = "No fault found."
+NOT_COMPARED = "Not compared: height, outline, current. Try it with a current limit first."
+ANSWER = {"yes": "no fault found", "no": "does not fit", "unknown": "cannot be known"}
 
 
 def origin(tried: Tried) -> str:
@@ -12,18 +14,27 @@ def origin(tried: Tried) -> str:
     return f"Pin order: {tried.source}{read}.{more}"
 
 
+def said(fit: Fit) -> str:
+    about = f"{fit.ref} and {fit.title}"
+    if fit.state == "yes":
+        return f"{about}: {fit.headline[:1].lower()}{fit.headline[1:]}"
+    return f"{about}: {ANSWER[fit.state]}. {fit.headline}"
+
+
 def report(fit: Fit) -> str:
-    lines = [f"{fit.ref} and {fit.title}: {ANSWER[fit.state]}. {fit.headline}"]
+    lines = [said(fit)]
     for tried in fit.tried:
         lines += ["", f"{tried.title}: {ANSWER[tried.state]}"]
         if len(fit.tried) > 1 and tried.headline:
             lines.append(f"  {tried.headline}")
+        lines += [f"  - {r.text}" for r in tried.reasons if r.text != tried.headline]
         lines += [
             f"  {pair.number:>2} {pair.name:<12} {fit.ref}.{pair.pin or '-':<3} "
-            f"{pair.net or 'not connected':<24} {'' if pair.state == 'yes' else ANSWER[pair.state]}".rstrip()
+            f"{pair.net or 'not connected':<24} {pair.why if pair.state == 'yes' else ANSWER[pair.state]}".rstrip()
             for pair in tried.pairs
         ]
-        lines += [f"  - {r.text}" for r in tried.reasons if r.text != tried.headline]
+        if tried.not_compared:
+            lines.append(f"  {tried.not_compared}")
         lines.append(f"  {origin(tried)}")
         if tried.remark:
             lines.append(f"  {tried.remark}")

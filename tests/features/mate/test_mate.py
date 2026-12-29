@@ -58,7 +58,8 @@ def test_serial_lines_must_cross():
 
 
 def test_the_ground_side_of_a_servo_plug_is_asked_for():
-    found = held(board(["GND", "+5V", "PWM1"]), "servo")
+    made = board(["GND", "+5V", "PWM1"])
+    found = held(made, "servo")
     assert (found.state, found.ask) == ("unknown", True)
     assert [t.state for t in found.tried] == ["yes", "no"]
     middle = held(board(["+5V", "GND", "PWM1"]), "servo")

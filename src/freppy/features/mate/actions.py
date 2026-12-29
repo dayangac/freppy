@@ -50,7 +50,7 @@ def _target(agent: Agent, source: str | None) -> list[Target]:
 async def does_it_fit(agent: Agent, args: DoesItFit) -> Outcome:
     from .compare import Bench
     from .service import held
-    from .words import ANSWER, origin
+    from .words import ANSWER, origin, said
 
     design, run = await agent.board(args.source)
     bench = await asyncio.to_thread(Bench, design, agent.facts(run))
@@ -72,26 +72,29 @@ async def does_it_fit(agent: Agent, args: DoesItFit) -> Outcome:
     except ValueError as exc:
         raise ActionError(str(exc)) from None
     data = {
+        "say": "Never promise that it fits. Say 'no fault found', and what was not compared.",
         "answer": ANSWER[found.state],
         "ask_which_variant": found.ask,
         "variants": [
             {
                 "id": t.variant, "title": t.title, "answer": ANSWER[t.state], "headline": t.headline[:300],
-                "reasons": [r.text[:300] for r in t.reasons[:8]], "source": origin(t)[:300],
+                "reasons": [r.text[:300] for r in t.reasons[:12]], "more_reasons": max(0, len(t.reasons) - 12),
+                "pins": [f"{p.number} {p.name}: {p.why}"[:120] for p in t.pairs if p.why] if t.state == "yes" else [],
+                "not_compared": t.not_compared, "source": origin(t)[:300],
             }
             for t in found.tried
         ],
     }  # fmt: skip
-    said = f"{found.title} on {found.ref}: {ANSWER[found.state]}. {found.headline}"
-    return Outcome(said, data, where)
+    left = f" {found.tried[0].not_compared}" if found.state == "yes" else ""
+    return Outcome(f"{said(found)}{left}", data, where)
 
 
 def actions() -> dict[str, Action]:
     return {
         "does_it_fit": Action(
             DoesItFit,
-            "Whether a cable, sensor, module or computer fits a connector of the board: pin order, "
-            "direction, voltage, TX and RX. Use it for 'does a Qwiic sensor fit J3?'. Costs nothing.",
+            "Compares a cable, sensor, module or computer with a connector of the board: pin order, "
+            "direction, voltage, TX and RX. It finds faults and does not promise a fit. Use it for 'does a Qwiic sensor fit J3?'. Costs nothing.",
             does_it_fit,
             free=True,
         )

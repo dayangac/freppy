@@ -66,9 +66,25 @@ def rest(vcc="+3V3"):
     return [chip, *pulls]
 
 
+def power():
+    """USB brings 5 V and a regulator makes 3.3 V from it."""
+    usb = Part(
+        ref="J1", value="USB_C", lib_id="Connector:USB_C_Receptacle",
+        pins=[Pin(number="A4", name="VBUS", net="+5V"), Pin(number="A1", name="GND", net="GND")],
+    )  # fmt: skip
+    ldo = Part(
+        ref="U9", value="AMS1117-3.3", lib_id="Regulator_Linear:AMS1117-3.3",
+        pins=[
+            Pin(number="1", name="GND", net="GND", etype="power_in"), Pin(number="2", name="VO", net="+3V3", etype="power_out"),
+            Pin(number="3", name="VI", net="+5V", etype="power_in"),
+        ],
+    )  # fmt: skip
+    return [usb, ldo]
+
+
 def board(nets, vcc="+3V3", footprint=HEADER, side="top", **more):
     copper = pads("J3", nets, side=side, **more)
-    return design([connector("J3", nets, footprint, side), *rest(vcc)], copper)
+    return design([connector("J3", nets, footprint, side), *rest(vcc), *power()], copper)
 
 
 def qwiic(nets, **more):
