@@ -1,7 +1,9 @@
-import { useMemo } from 'react'
+import { useMemo, useState, type KeyboardEvent } from 'react'
 import type { Design } from '../api/types'
 import type { Focus } from '../lib/geometry'
-import { layoutConnections, ROW, type PartBox } from '../lib/connections'
+import type { Chosen } from '../lib/chosen'
+import { layoutConnections, ROW, type Layout, type PartBox } from '../lib/connections'
+import { selectNet, selectPart } from '../lib/selection'
 
 const W = 720
 const BOX = 200
@@ -17,11 +19,42 @@ function wire(x1: number, y1: number, x2: number, y2: number): string {
   return `M${x1} ${y1}H${start}L${start + dir * rise} ${y2}H${x2}`
 }
 
-export function Connections({ design, focus, net, onNet }: { design: Design; focus: Focus | null; net: string | null; onNet: (n: string | null) => void }) {
-  const show = focus !== null || design.parts.length <= 12
-  const l = useMemo(() => (show ? layoutConnections(design, focus) : null), [design, focus, show])
-  if (!l) return <div className="blank"><p>Select a finding to see its parts, pins and nets</p></div>
+const SMALL = 12
+const press = (act: () => void) => (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act() } }
+
+function pick(design: Design, focus: Focus | null, chosen: Chosen): Layout | null {
+  const l = focus || design.parts.length <= SMALL ? layoutConnections(design, focus) : null
+  const { part, net } = chosen
+  if (l && (part ? l.parts.some((p) => p.ref === part.ref) : net === null || l.nets.some((n) => n.name === net))) return l
+  if (chosen.focus) return layoutConnections(design, chosen.focus)
+  return net === null ? l : layoutConnections(design, { refs: new Set(), pins: new Set(), nets: new Set([net]), points: [] })
+}
+
+function Names({ design }: { design: Design }) {
+  const [text, setText] = useState('')
+  const has = (...v: (string | null)[]) => v.some((x) => x?.toLowerCase().includes(text.trim().toLowerCase()))
+  const parts = design.parts.filter((p) => has(p.ref, p.value, p.mpn))
+  const nets = design.nets.filter((n) => has(n.name))
+  return (
+    <div className="names">
+      <input type="search" aria-label="Filter parts and nets" placeholder="Part or net" value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="names-lists">
+        <section><h3>Parts</h3><ul>{parts.map((p) => <li key={p.ref}><button type="button" onClick={() => selectPart(p.ref)}><b>{p.ref}</b><span>{p.value}</span></button></li>)}</ul></section>
+        <section><h3>Nets</h3><ul>{nets.map((n) => <li key={n.name}><button type="button" onClick={() => selectNet(n.name)}><b>{n.name}</b><span>{n.nodes.length} {n.nodes.length === 1 ? 'pin' : 'pins'}</span></button></li>)}</ul></section>
+      </div>
+      {!parts.length && !nets.length && <p className="dim">Nothing matches</p>}
+    </div>
+  )
+}
+
+export function Connections({ design, focus, chosen }: { design: Design; focus: Focus | null; chosen: Chosen }) {
+  const l = useMemo(() => pick(design, focus, chosen), [design, focus, chosen])
+  if (!l) return <Names design={design} />
   if (!l.parts.length) return <div className="blank"><p>This finding names no part or net in the design</p></div>
+  const { net } = chosen
+  const ref = chosen.part?.ref
+  const onNet = (n: string) => selectNet(net === n ? null : n)
+  const onPart = (r: string) => selectPart(ref === r ? null : r)
   const left = (p: PartBox) => (p.side === 'left' ? 1 : W - BOX - 1)
   return (
     <div className="connections">
@@ -33,7 +66,7 @@ export function Connections({ design, focus, net, onNet }: { design: Design; foc
           />
         ))}
         {l.parts.map((p) => (
-          <g key={p.ref} className={`cpart ${p.marked ? 'marked' : ''}`}>
+          <g key={p.ref} className={`cpart ${p.marked || p.ref === ref ? 'marked' : ''}`} role="button" tabIndex={0} aria-pressed={p.ref === ref} aria-label={`${p.ref} ${p.value}`} onClick={() => onPart(p.ref)} onKeyDown={press(() => onPart(p.ref))}>
             <rect x={left(p)} y={p.y} width={BOX - 1} height={p.height} rx="3" />
             <text className="cref" x={left(p) + 12} y={p.y + 25}>{p.ref}</text>
             <text className="cval" x={left(p) + BOX - 13} y={p.y + 25} textAnchor="end">{clip(p.value, 19)}</text>
@@ -55,8 +88,7 @@ export function Connections({ design, focus, net, onNet }: { design: Design; foc
         {l.nets.map((n) => (
           <g
             key={n.name} className={`cnet ${n.marked ? 'marked' : ''} ${net === n.name ? 'lit' : ''}`} role="button" tabIndex={0} aria-pressed={net === n.name}
-            aria-label={`Net ${n.name}`} onClick={() => onNet(net === n.name ? null : n.name)}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onNet(net === n.name ? null : n.name) } }}
+            aria-label={`Net ${n.name}`} onClick={() => onNet(n.name)} onKeyDown={press(() => onNet(n.name))}
           >
             <rect x={MID - NET_W / 2} y={n.y - 12} width={NET_W} height="24" rx="12" />
             <text x={MID} y={n.y + 4} textAnchor="middle">{clip(n.name, 15)}</text>

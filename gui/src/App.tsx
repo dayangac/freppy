@@ -1,14 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from './api'
 import { DEFAULT_CHAT } from './api/chat-types'
-import type { Machine } from './api/types'
+import type { DesignEntry, Machine } from './api/types'
+import { attentionOf, titleOf, WAITS_ICON } from './lib/attention'
+import { useCommands } from './lib/commands'
+import { madeOf } from './lib/home'
+import { isTyping } from './lib/keys'
+import { keepFiles, useDrop } from './lib/drop'
 import { setPrefs, usePrefs } from './lib/prefs'
-import { useChats, useEarlier } from './lib/use-chats'
-import { featurePage } from './features/registry'
+import { ago, designName } from './lib/text'
+import { chatName, useChats, useEarlier } from './lib/use-chats'
+import { featurePage, featurePages } from './features/registry'
 import { BenchScreen } from './screens/BenchScreen'
 import { Settings } from './screens/Settings'
-import { AloneScreen, ChatScreen, NewChat, type SharedProps } from './screens/Workspace'
-import { Icon } from './ui/icons'
+import { NewChat, type SharedProps } from './screens/Start'
+import { AloneScreen, ChatScreen } from './screens/Workspace'
+import { Guard } from './ui/Guard'
+import { Loading } from './ui/kit'
+import { Palette, Shortcuts } from './ui/Palette'
+import { SideButton } from './ui/SideButton'
 import { Sidebar, type JobView } from './ui/Sidebar'
 
 function useHash() {
@@ -27,13 +37,15 @@ const decode = (s: string) => {
     return s
   }
 }
+const KitPage = import.meta.env.VITE_MOCK === '1' ? lazy(() => import('./mock/KitPage')) : null
 const SLIM = '(max-width: 1180px)'
 
 export function App() {
   const hash = useHash()
   const prefs = usePrefs()
   const { chats, jobs, error, refresh } = useChats()
-  const old = useEarlier(chats)
+  const past = useEarlier(chats)
+  const old = past.earlier
   const [machines, setMachines] = useState<Machine[]>([])
   const [job, setJob] = useState<JobView | null>(null)
   const [slim, setSlim] = useState(() => matchMedia(SLIM).matches)
@@ -60,14 +72,19 @@ export function App() {
     location.hash = '#/'
   }, [])
 
+  const [dialog, setDialog] = useState<'palette' | 'keys' | null>(null)
   const keys = useRef({ toggle, newChat })
   keys.current = { toggle, newChat }
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.key === 'Escape') return setPeek(false)
+      if (e.key === '?' && !e.metaKey && !e.ctrlKey && !isTyping(e.target)) {
+        e.preventDefault()
+        return setDialog('keys')
+      }
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return
       const k = e.key.toLowerCase()
-      const act = k === 'o' && e.shiftKey ? keys.current.newChat : k === 'b' && !e.shiftKey ? keys.current.toggle : k === 'j' && !e.shiftKey ? () => window.dispatchEvent(new Event('freppy-panel')) : null
+      const act = k === 'k' && !e.shiftKey ? () => setDialog((d) => (d === 'palette' ? null : 'palette')) : k === 'o' && e.shiftKey ? keys.current.newChat : k === 'b' && !e.shiftKey ? keys.current.toggle : k === 'j' && !e.shiftKey ? () => window.dispatchEvent(new Event('freppy-panel')) : null
       if (!act) return
       e.preventDefault()
       act()
@@ -76,8 +93,47 @@ export function App() {
     return () => window.removeEventListener('keydown', on)
   }, [])
 
-  const title = page === 'chat' ? chats?.find((c) => c.id === id)?.title : page === 'run' || page === 'build' ? old.find((e) => e.id === id)?.name : page === 'settings' ? 'Settings' : page === 'bench' ? 'Benchmark' : (extra?.label ?? '')
-  useEffect(() => { document.title = title ? `${title}, freppy` : 'freppy' }, [title])
+  const boxed = !(page === 'settings' || page === 'bench' || extra)
+  const over = useDrop(boxed ? null : (files) => { keepFiles(files); newChat() })
+
+  const title = page === 'chat' ? chats?.find((c) => c.id === id)?.title : page === 'run' || page === 'build' ? old.find((e) => e.id === id)?.name : page === 'design' ? designName(id) : page === 'settings' ? 'Settings' : page === 'bench' ? 'Benchmark' : (extra?.label ?? '')
+  const [ended, setEnded] = useState<ReadonlySet<string>>(new Set())
+  const busy = useRef(new Set<string>())
+  useEffect(() => {
+    if (!chats) return
+    const over = chats.filter((c) => c.status === 'idle' && busy.current.has(c.id)).map((c) => c.id)
+    busy.current = new Set(chats.filter((c) => c.status === 'working').map((c) => c.id))
+    if (over.length && document.hidden) setEnded((s) => new Set([...s, ...over]))
+  }, [chats])
+  useEffect(() => {
+    const seen = () => { if (!document.hidden) setEnded(new Set()) }
+    document.addEventListener('visibilitychange', seen)
+    return () => document.removeEventListener('visibilitychange', seen)
+  }, [])
+  const others = (chats ?? []).filter((c) => c.id !== current)
+  const attention = attentionOf(chats ?? [], ended)
+  const waitsHere = !!chats?.some((c) => c.id === current && c.status === 'waiting')
+  const tabTitle = titleOf(title ?? '', attention, waitsHere)
+  useEffect(() => { document.title = tabTitle }, [tabTitle])
+  useEffect(() => { document.querySelector('link[rel=icon]')?.setAttribute('href', attention.kind === 'waits' ? WAITS_ICON : '/favicon.svg') }, [attention.kind])
+  const mark = others.some((c) => c.status === 'waiting') ? 'waits' as const : others.some((c) => c.status === 'working') ? 'runs' as const : null
+
+  const go = (hash: string) => () => { setPeek(false); location.hash = hash }
+  const enc = encodeURIComponent
+  const [designs, setDesigns] = useState<DesignEntry[]>([])
+  useEffect(() => { if (dialog === 'palette') void api.designs().then(setDesigns, () => {}) }, [dialog])
+  useCommands('Actions', () => [
+    { id: 'new', label: 'New chat', keys: 'shift+mod+o', run: newChat },
+    ...featurePages.map((f) => ({ id: `x-${f.id}`, label: `Open ${f.label}`, run: go(`#/x/${f.id}`) })),
+    { id: 'settings', label: 'Settings', run: go('#/settings') },
+    { id: 'keys', label: 'Keys', keys: '?', run: () => setDialog('keys') },
+    { id: 'theme', label: prefs.theme === 'dark' ? 'Light theme' : 'Dark theme', run: () => setPrefs({ theme: prefs.theme === 'dark' ? 'light' : 'dark' }) },
+    { id: 'sidebar', label: sidebar ? 'Hide sidebar' : 'Show sidebar', keys: 'mod+b', run: toggle },
+    { id: 'bench', label: 'Benchmark results', run: go('#/bench') },
+  ], `${prefs.theme} ${sidebar}`, 20)
+  useCommands('Chats', () => (chats ?? []).map((c) => ({ id: c.id, label: chatName(c), hint: ago(c.updated), run: go(`#/chat/${enc(c.id)}`) })), JSON.stringify(chats?.map((c) => [c.id, c.title, c.updated])), 30)
+  useCommands('Boards', () => designs.map((d) => ({ id: d.path, label: d.name, hint: d.path, run: go(`#/design/${enc(d.path)}`) })), JSON.stringify(designs.map((d) => d.path)), 40)
+  useCommands('Built', () => madeOf(past.builds).map((m) => ({ id: m.build.id, label: m.name, hint: ago(m.build.created), run: go(`#/build/${enc(m.build.id)}`) })), JSON.stringify(past.builds.map((b) => [b.id, b.best])), 50)
 
   const models = useMemo(() => [...new Set([DEFAULT_CHAT.model, ...(chats ?? []).map((c) => c.config.model)])], [chats])
   const attempt = async (fn: () => Promise<unknown>) => {
@@ -89,11 +145,12 @@ export function App() {
     }
     await refresh()
   }
-  const shared: SharedProps = { machines, models, sidebar, onSidebar: toggle, onChanged: () => void refresh(), onJob: setJob }
+  const shared: SharedProps = { machines, models, past, chats, sidebar, mark, onSidebar: toggle, onChanged: () => void refresh(), onJob: setJob }
   return (
     <div className={`app ${sidebar ? 'with-side' : ''} ${slim ? 'slim' : ''}`}>
       {sidebar && (
         <Sidebar
+          onFind={() => { setPeek(false); setDialog('palette') }}
           chats={chats} earlier={old} jobs={jobs} current={page === 'settings' ? 'settings' : extra ? `x-${extra.id}` : current} liveJob={job} error={problem ?? error} onNew={newChat} onHide={toggle} onPick={() => setPeek(false)}
           onStop={(c) => void attempt(() => api.stopChat(c))}
           onDelete={(c) => attempt(async () => { if (chats?.find((x) => x.id === c)?.status !== 'idle') await api.stopChat(c); await api.deleteChat(c); if (c === current) location.hash = '#/' })}
@@ -101,10 +158,12 @@ export function App() {
       )}
       {slim && peek && <button type="button" className="shade" aria-label="Hide sidebar" onClick={() => setPeek(false)} />}
       {page === 'chat' ? <ChatScreen key={id} id={id} {...shared} />
-        : page === 'run' || page === 'build' ? <AloneScreen key={hash} kind={page} id={id} {...shared} />
-        : page === 'settings' || page === 'bench' || extra ? (
-          <main className="middle"><header className="bar">{!sidebar && <button type="button" className="icon-btn" aria-label="Show sidebar" onClick={toggle}><Icon name="side" /></button>}</header><div className="page-scroll">{extra?.Page ? <extra.Page key={extra.id} machines={machines} /> : page === 'settings' ? <Settings /> : <BenchScreen />}</div></main>
+        : page === 'run' || page === 'build' || page === 'design' ? <AloneScreen key={hash} kind={page} id={id} {...shared} />
+        : page === 'settings' || page === 'bench' || extra || (KitPage && page === 'kit') ? (
+          <main className="middle"><header className="bar"><SideButton shown={sidebar} mark={mark} onClick={toggle} /></header><div className="page-scroll">{KitPage && page === 'kit' ? <Suspense><KitPage /></Suspense> : extra?.Page ? <Guard at={extra.id} what={extra.label}><Suspense fallback={<Loading>Opening</Loading>}><extra.Page key={extra.id} machines={machines} /></Suspense></Guard> : page === 'settings' ? <Settings /> : <BenchScreen />}</div>{over && <div className="drop-here">Drop to attach to a new chat</div>}</main>
         ) : <NewChat key={fresh} {...shared} />}
+      {dialog === 'palette' && <Palette onClose={() => setDialog(null)} />}
+      {dialog === 'keys' && <Shortcuts onClose={() => setDialog(null)} />}
     </div>
   )
 }

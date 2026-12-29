@@ -25,7 +25,7 @@ export async function mockPicture(design: Design, r: PictureRequest): Promise<Fi
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, c.width, c.height)
   ctx.setTransform(scale, 0, 0, scale, -box[0] * scale, -box[1] * scale)
-  paintFigure(ctx, build(design, EVERYTHING), outlinePath(design.board!), r.layers, scale)
+  paintFigure(ctx, build(design, EVERYTHING), outlinePath(design.board!), r.layers ?? design.board!.layers, scale)
   return { image: await c.convertToBlob(), box }
 }
 

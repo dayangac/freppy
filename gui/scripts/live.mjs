@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright'
+import { openTab } from './tab.mjs'
 
 const base = process.argv[2] ?? 'http://127.0.0.1:8000/'
 const out = process.env.SHOTS_DIR ? `${process.env.SHOTS_DIR}/` : new URL('../shots/', import.meta.url).pathname
@@ -37,7 +38,7 @@ try {
   await page.locator('.verdict').waitFor()
   await shot('2-done')
   console.log(`${n} approved; ${await page.locator('.verdict').first().textContent()}`)
-  await page.getByRole('tab', { name: 'Report' }).click()
+  await openTab(page, 'Report')
   await page.getByRole('button', { name: 'Download report' }).waitFor()
   await shot('3-report')
   await say('u1')

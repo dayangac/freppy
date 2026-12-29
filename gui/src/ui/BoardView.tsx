@@ -5,6 +5,8 @@ import { useViewport, type ViewMemory } from '../lib/use-viewport'
 import { edgeBounds, ringOf } from '../lib/edge'
 import { boardColors, build, EVERYTHING, layerVar, outlinePath, paintGeo, paintMask, type Geo } from '../lib/board-paint'
 import { boardBounds, boundsOf, fit, focusBounds, frameView, hitTest, lighting, onLayer, padCorners, pinKey, toScreen, toWorld, union, type Bounds, type Focus, type Hit, type Light, type View } from '../lib/geometry'
+import { seekBox, type Chosen } from '../lib/chosen'
+import { clearSelection, selectNet, selectPart } from '../lib/selection'
 import { EdgeLayer, type EdgeTool } from './EdgeLayer'
 
 const pathOf = (ring: Point[]) => {
@@ -16,10 +18,11 @@ const pathOf = (ring: Point[]) => {
 
 const withEdge = (b: Bounds | null, tool: EdgeTool | null) => (tool ? union(b, edgeBounds(tool.edge)) : b)
 
-interface Props { id: string; memory: ViewMemory; design: Design; focus: Focus | null; focusId: string | null; net: string | null; onNet: (net: string | null) => void; theme: string; fills?: Fills; faults?: Focus | null; mono: boolean; onMono: (mono: boolean) => void; tool?: EdgeTool | null }
+interface Props { id: string; memory: ViewMemory; design: Design; focus: Focus | null; focusId: string | null; chosen: Chosen; theme: string; fills?: Fills; faults?: Focus | null; mono: boolean; onMono: (mono: boolean) => void; tool?: EdgeTool | null }
 
-export function BoardView({ id, memory, design, focus, focusId, net, onNet, theme, fills, faults, mono, onMono, tool = null }: Props) {
+export function BoardView({ id, memory, design, focus, focusId, chosen, theme, fills, faults, mono, onMono, tool = null }: Props) {
   const board = design.board!
+  const { net } = chosen
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
   const [hover, setHover] = useState<{ hit: Hit | null; x: number; y: number } | null>(null)
 
@@ -157,10 +160,13 @@ export function BoardView({ id, memory, design, focus, focusId, net, onNet, them
     onPick: (x, y) => {
       if (tool) return
       const hit = probe(x, y)
+      if (hit?.kind === 'pad' && hit.pad.ref && hit.pad.ref !== chosen.part?.ref) return selectPart(hit.pad.ref)
+      // A second click on a part asks for the net of that pin.
       const next = hit ? (hit.kind === 'net' ? hit.net : hit.pad.net) : null
-      onNet(next === net ? null : next)
+      selectNet(next === net ? null : next)
     },
-    onEscape: () => onNet(null),
+    onEscape: clearSelection,
+    seek: () => seekBox(design, chosen),
   })
   useEffect(invalidate, [draw, invalidate])
 

@@ -28,6 +28,13 @@ export function designName(path: string): string {
   return name === 'index' && parts.length > 1 ? parts.at(-2)! : name
 }
 
+// The first sentence of a description, short enough for one line.
+export function shortName(text: string, max = 60): string {
+  const line = text.trim().split(/\n/)[0]!
+  const first = /^.{8,}?[.!?](?=\s|$)/.exec(line)?.[0].replace(/[.!?]$/, '') ?? line
+  return first.length <= max ? first : `${first.slice(0, max).replace(/\s+\S*$/, '')}\u2026`
+}
+
 export function money(v: number): string {
   if (v === 0) return '$0'
   return v < 0.01 ? '<$0.01' : `$${v.toFixed(2)}`

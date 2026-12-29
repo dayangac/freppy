@@ -1,15 +1,18 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from '../api'
 import type { OwnTab, Tab } from '../api/chat-types'
 import type { Build } from '../api/build-types'
 import type { Design, Machine } from '../api/types'
 import { BUILD_TABS, DESIGN_TABS, RUN_TABS, type PanelView, type Subject } from '../lib/chat-state'
 import { METRICS, rankCandidates, unroutedFocus } from '../lib/build-state'
+import { useCommands } from '../lib/commands'
+import { choiceOf, chosenIn, type Chosen } from '../lib/chosen'
 import { focusOf, withPins, type Focus } from '../lib/geometry'
 import { groupFindings, tally, type Row } from '../lib/groups'
 import { useLive, type BuildLive, type RunLive } from '../lib/live'
 import { setPrefs, usePrefs } from '../lib/prefs'
 import { isTerminal, pendingIds } from '../lib/run-state'
+import { clearSelection, selectNet, selectPart, useSelection } from '../lib/selection'
 import { buildSteps, runSteps } from '../lib/steps'
 import { baseName, designName } from '../lib/text'
 import { outlineOf, push, tightAt, type Edge } from '../lib/edge'
@@ -27,27 +30,44 @@ import { FindingList } from './FindingList'
 import { EdgeEditor, startEdit, type EdgeEdit } from './EdgeEditor'
 import { FrepView } from './FrepView'
 import { GroupDetail } from './GroupDetail'
+import { Guard } from './Guard'
 import { Icon } from './icons'
+import { Loading } from './kit'
 import { Markdown } from './Markdown'
 import { SearchPlot } from './SearchPlot'
 import { SeverityMark } from './marks'
 import { Steps } from './Steps'
+import { TabRow } from './TabRow'
 import { boardFileName, Take } from './Take'
 import { Versions } from './Versions'
 
 const TAB_LABEL: Record<OwnTab, string> = { board: 'Board', frep: 'FRep', circuit: 'Circuit', findings: 'Findings', layouts: 'Layouts', report: 'Report', steps: 'Steps' }
 const labelOf = (t: Tab) => featureOf(t)?.label ?? TAB_LABEL[t as OwnTab] ?? t
 const Blank = ({ children }: { children: ReactNode }) => <div className="blank"><p>{children}</p></div>
+// Parts and nets come up only when they are searched for.
+function useNames(design: Design | null | undefined, go: Go) {
+  const show = (fn: () => void) => () => { fn(); go({ tab: 'circuit' }) }
+  useCommands('Parts and nets', () => [
+    ...(design?.parts ?? []).map((p) => ({ id: `part ${p.ref}`, label: p.ref, hint: p.value, run: show(() => selectPart(p.ref)) })),
+    ...(design?.nets ?? []).map((n) => ({ id: `net ${n.name}`, label: n.name, hint: 'net', run: show(() => selectNet(n.name)) })),
+  ], `${design?.source} ${design?.parts.length} ${design?.nets.length}`, 95)
+}
+
+function Choice({ of }: { of: Chosen }) {
+  const { part, net, pins } = of
+  return <><span className="cap-text"><b>{part?.ref ?? net}</b> {part?.value && `${part.value}, `}{pins} {pins === 1 ? 'pin' : 'pins'}</span><button type="button" className="quiet" onClick={clearSelection}>Clear</button></>
+}
 type Go = (patch: Partial<PanelView>) => void
 interface BodyProps { view: PanelView; go: Go; memory: ViewMemory; machine: string }
 
-const plainFocus = (v: PanelView): Focus | null => (v.refs.length || v.nets.length ? { refs: new Set(v.refs), nets: new Set(v.nets), pins: new Set(), points: [] } : null)
+// A single name is the choice itself.
+const plainFocus = (v: PanelView): Focus | null => (v.refs.length + v.nets.length > 1 ? { refs: new Set(v.refs), nets: new Set(v.nets), pins: new Set(), points: [] } : null)
 
 function RunBody({ id, live, view, go, memory, machine }: BodyProps & { id: string; live: RunLive }) {
   const { state, original, repaired, facts, refresh, dispatch } = live
   const run = state.run!
   const prefs = usePrefs()
-  const [net, setNet] = useState<string | null>(null)
+  const selection = useSelection()
   const [version, setVersion] = useState<'original' | 'repaired'>('original')
   const last = useRef<string | null>(null)
   const done = isTerminal(run.status)
@@ -60,11 +80,14 @@ function RunBody({ id, live, view, go, memory, machine }: BodyProps & { id: stri
   const group = view.whole && row?.kind === 'rule' ? row : undefined
   const finding = group ? undefined : row?.members.find((f) => f.id === view.finding)
   const refsKey = [...view.refs, '|', ...view.nets].join()
-  const focus = useMemo(() => (group ? focusOf(...group.members) : finding ? focusOf(finding) : plainFocus(view)), [group, finding, refsKey])
+  const named = useMemo(() => (group ? focusOf(...group.members) : finding ? focusOf(finding) : plainFocus(view)), [group, finding, refsKey])
   const faults = useMemo(() => focusOf(...state.findings.filter((f) => f.severity === 'error' && !f.is_gap && (f.status === 'open' || f.status === 'fix_failed'))), [state.findings])
-  useEffect(() => setNet(null), [view.finding, refsKey])
 
   const shown = version === 'repaired' && repaired ? repaired : original
+  const chosen = useMemo(() => chosenIn(shown, selection), [shown, selection])
+  useNames(shown, go)
+  const { net } = chosen
+  const focus = chosen.focus ?? named
   const [drawn, fills] = useFills(shown === repaired ? `repaired ${run.repairs.length}` : 'original', shown, () => api.design(id, shown === repaired ? 'repaired' : 'original', true))
   const open = (fid: string) => go({ finding: fid, whole: false })
   const sheet = (source: string) => {
@@ -82,7 +105,7 @@ function RunBody({ id, live, view, go, memory, machine }: BodyProps & { id: stri
   )
   const caption = (
     <div className="caption" aria-live="polite">
-      {net ? <><span className="cap-text"><b>{net}</b> {shown?.nets.find((n) => n.name === net)?.nodes.length ?? 0} pins</span><button type="button" className="quiet" onClick={() => setNet(null)}>Clear</button></>
+      {net || chosen.part ? <Choice of={chosen} />
         : name ? <><span className="cap-text">{lead && <SeverityMark severity={lead.severity} />}{name}</span>{lead && <button type="button" className="quiet" onClick={() => go({ tab: 'findings' })}>Details</button>}<button type="button" className="quiet" onClick={() => go({ finding: null, refs: [], nets: [] })}>Show all</button></>
         : <span className="cap-text dim">{shown?.name}</span>}
       {versions}
@@ -100,17 +123,17 @@ function RunBody({ id, live, view, go, memory, machine }: BodyProps & { id: stri
         {caption}
         {version === 'repaired' && unrouted.size > 0 && <p className="note"><b>This layout is out of date.</b> {unrouted.size === 1 ? 'One repair' : `${unrouted.size} repairs`} changed the circuit but not the copper drawn here.</p>}
         {!shown ? <Blank>{waiting}</Blank> : !shown.board ? <Blank>This design has no layout yet</Blank>
-          : <BoardView design={drawn ?? shown} fills={fills} faults={faults} focus={focus} focusId={focusKey} id={viewId} memory={memory} net={net} onNet={setNet} theme={`${prefs.theme} ${prefs.copper}`} mono={prefs.copper === 'mono'} onMono={(m) => setPrefs({ copper: m ? 'mono' : 'kicad' })} />}
+          : <BoardView design={drawn ?? shown} fills={fills} faults={faults} focus={focus} focusId={focusKey} id={viewId} memory={memory} chosen={chosen} theme={`${prefs.theme} ${prefs.copper}`} mono={prefs.copper === 'mono'} onMono={(m) => setPrefs({ copper: m ? 'mono' : 'kicad' })} />}
       </>
     )
     case 'frep': return (
       <>
         {caption}
         {!shown ? <Blank>{waiting}</Blank> : !shown.board ? <Blank>This design has no layout yet</Blank>
-          : <FrepView key={`${version} ${run.repairs.length}`} source={{ kind: 'run', id, version: shown === repaired ? 'repaired' : 'original' }} id={viewId} memory={memory} design={shown} focus={focus} focusId={focusKey} machine={machine} theme={prefs.theme} />}
+          : <FrepView key={`${version} ${run.repairs.length}`} source={{ kind: 'run', id, version: shown === repaired ? 'repaired' : 'original' }} id={viewId} memory={memory} design={shown} focus={focus} chosen={chosen} focusId={focusKey} machine={machine} theme={prefs.theme} />}
       </>
     )
-    case 'circuit': return <>{caption}{shown ? <Connections design={shown} focus={withPins(shown, focus)} net={net} onNet={setNet} /> : <Blank>{waiting}</Blank>}</>
+    case 'circuit': return <>{caption}{shown ? <Connections design={shown} focus={withPins(shown, named)} chosen={chosen} /> : <Blank>{waiting}</Blank>}</>
     case 'findings': return group || finding ? (
       <div className="scroll">
         <button type="button" className="quiet back" onClick={() => go({ finding: null, whole: false })}><Icon name="back" size={13} />All findings</button>
@@ -119,7 +142,7 @@ function RunBody({ id, live, view, go, memory, machine }: BodyProps & { id: stri
             key={finding!.id} finding={finding!} approval={state.approvals[finding!.id]} original={original} current={repaired} facts={facts}
             attempts={run.repairs.filter((a) => a.finding_id === finding!.id)} others={row?.kind === 'fault' ? row.members.filter((m) => m !== finding) : []}
             back={row?.kind === 'rule' ? { count: row.members.length, go: () => go({ finding: row.lead.id, whole: true }) } : null}
-            onOpen={open} onBoard={original?.board ? () => go({ tab: 'board' }) : null} sheet={sheet} running={!done} net={net} onNet={setNet}
+            onOpen={open} onBoard={original?.board ? () => go({ tab: 'board' }) : null} sheet={sheet} running={!done} net={net} onNet={selectNet}
             onDecide={async (ok) => { await api.approve(id, finding!.id, ok); await refresh() }}
             onDismiss={async (reason) => { dispatch({ type: 'finding', finding: await api.dismiss(id, finding!.id, reason) }); await refresh() }}
           />
@@ -164,7 +187,7 @@ function BuildBody({ id, live, view, go, memory, machines, edit, onEdit }: BodyP
   const { candidates, designs } = state
   const prefs = usePrefs()
   const look = `${prefs.theme} ${prefs.copper}`
-  const [net, setNet] = useState<string | null>(null)
+  const selection = useSelection()
   const [every, setEvery] = useState(false)
   const [taking, setTaking] = useState(false)
   const ranked = useMemo(() => rankCandidates(candidates), [candidates])
@@ -176,12 +199,16 @@ function BuildBody({ id, live, view, go, memory, machines, edit, onEdit }: BodyP
   }, [ranked, selected])
   const ideas = useMemo(() => [...new Set(candidates.map((c) => c.idea))], [candidates])
   const named = useMemo(() => plainFocus(view), [view.refs, view.nets])
-  const focus = useMemo(() => (selected?.unrouted.length ? unroutedFocus(selected) : named), [selected, named])
   const wanted = (view.tab === 'layouts' ? columns : selected ? [selected] : []).filter((c) => !designs[c.id]).map((c) => c.id).join()
   useEffect(() => { if (wanted) wanted.split(',').forEach(want) }, [wanted, want])
   const design = selected && designs[selected.id]
+  const chosen = useMemo(() => chosenIn(design, selection), [design, selection])
+  useNames(design, go)
+  const { net } = chosen
+  const open = useMemo(() => (selected?.unrouted.length ? unroutedFocus(selected) : named), [selected, named])
+  const focus = chosen.focus ?? open
   const [drawn, fills] = useFills(selected?.id ?? '', design, () => api.candidateDesign(id, selected!.id, true))
-  const pick = (cid: string) => { setNet(null); go({ candidate: cid }) }
+  const pick = (cid: string) => go({ candidate: cid })
   const versions = useFamily(id, `${done} ${edit?.child ?? ''}`)
   const maker = machines.find((m) => m.name === build.config.machine)
   const clearance = maker?.edge_clearance ?? 0
@@ -220,9 +247,9 @@ function BuildBody({ id, live, view, go, memory, machines, edit, onEdit }: BodyP
   const none = <><Blank>{done ? whyNot(build) || 'No layouts were tried' : 'No layouts yet'}</Blank>{strip}</>
   const caption = selected && (
     <div className="caption">
-      {net ? <><span className="cap-text"><b>{net}</b></span><button type="button" className="quiet" onClick={() => setNet(null)}>Clear</button></>
+      {net || chosen.part ? <Choice of={chosen} />
         : <span className="cap-text"><b>{selected.id}</b> {selected.score !== null ? `score ${selected.score.toFixed(1)}` : 'fails'}{selected.id === best ? done ? ', best' : ', best so far' : ''}</span>}
-      {done && design?.board && !edit && !taking && <button type="button" onClick={() => { setNet(null); onEdit(() => startEdit(build, design)) }}>Edit edge</button>}
+      {done && design?.board && !edit && !taking && <button type="button" onClick={() => { clearSelection(); onEdit(() => startEdit(build, design)) }}>Edit edge</button>}
       {isBest && view.tab === 'board' && !edit && <button type="button" aria-expanded={taking} title={boardFileName(state.title)} onClick={() => setTaking(!taking)}><Icon name={taking ? 'close' : 'save'} size={14} />{taking ? 'Close' : 'Use this board'}</button>}
     </div>
   )
@@ -233,7 +260,7 @@ function BuildBody({ id, live, view, go, memory, machines, edit, onEdit }: BodyP
       <>
         {caption}
         {taking && isBest ? <div className="scroll"><Take state={state} /></div>
-          : design?.board ? around(<BoardView tool={tool} key={selected.id} design={drawn ?? design} fills={fills} focus={focus} focusId={focus ? selected.id : null} id={`build ${id} ${selected.id}`} memory={memory} net={net} onNet={setNet} theme={look} mono={prefs.copper === 'mono'} onMono={(m) => setPrefs({ copper: m ? 'mono' : 'kicad' })} />)
+          : design?.board ? around(<BoardView tool={tool} key={selected.id} design={drawn ?? design} fills={fills} focus={focus} focusId={open ? selected.id : null} id={`build ${id} ${selected.id}`} memory={memory} chosen={chosen} theme={look} mono={prefs.copper === 'mono'} onMono={(m) => setPrefs({ copper: m ? 'mono' : 'kicad' })} />)
           : <Blank>{missing.has(selected.id) ? 'The drawing of this layout was not kept' : 'Loading the drawing'}</Blank>}
         {!taking && strip}
       </>
@@ -242,12 +269,12 @@ function BuildBody({ id, live, view, go, memory, machines, edit, onEdit }: BodyP
       <>
         {caption}
         {columns.length > 1 && <div className="switch picks" role="group" aria-label="Layout">{columns.map((c) => <button key={c.id} type="button" aria-pressed={c === selected} onClick={() => pick(c.id)}>{c.id}</button>)}</div>}
-        {design?.board ? around(<FrepView tool={tool} key={selected.id} source={{ kind: 'build', id, candidate: selected.id }} id={`build ${id} ${selected.id}`} memory={memory} design={design} focus={focus} focusId={focus ? selected.id : null} machine={build.config.machine} theme={prefs.theme} />)
+        {design?.board ? around(<FrepView tool={tool} key={selected.id} source={{ kind: 'build', id, candidate: selected.id }} id={`build ${id} ${selected.id}`} memory={memory} design={design} focus={focus} chosen={chosen} focusId={open ? selected.id : null} machine={build.config.machine} theme={prefs.theme} />)
           : <Blank>{missing.has(selected.id) ? 'The drawing of this layout was not kept' : 'Loading the drawing'}</Blank>}
         {strip}
       </>
     )
-    case 'circuit': return <div className="scroll">{design && <Connections design={design} focus={withPins(design, named)} net={net} onNet={setNet} />}<Brief state={state} part="circuit" /></div>
+    case 'circuit': return <div className="scroll">{design && <Connections design={design} focus={withPins(design, named)} chosen={chosen} />}<Brief state={state} part="circuit" /></div>
     case 'findings': return <div className="scroll"><Brief state={state} part="findings" />{selected && <CandidateDetail state={state} candidate={selected} best={best} onSelect={pick} />}</div>
     case 'layouts': return !candidates.length ? none : (
       <div className="scroll">
@@ -277,18 +304,22 @@ function BuildBody({ id, live, view, go, memory, machines, edit, onEdit }: BodyP
   }
 }
 
-function DesignBody({ path, view, memory, machine }: { path: string; view: PanelView; memory: ViewMemory; machine: string }) {
+function DesignBody({ path, view, go, memory, machine }: { path: string; view: PanelView; go: Go; memory: ViewMemory; machine: string }) {
   const prefs = usePrefs()
   const [design, setDesign] = useState<Design | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [net, setNet] = useState<string | null>(null)
+  const selection = useSelection()
   useEffect(() => {
     let live = true
     api.looseDesign(path).then((d) => live && setDesign(d), (e: Error) => live && setError(e.message))
     return () => { live = false }
   }, [path])
-  const focus = useMemo(() => plainFocus(view), [view.refs, view.nets])
-  const focusKey = focus && [...view.refs, '|', ...view.nets].join()
+  const named = useMemo(() => plainFocus(view), [view.refs, view.nets])
+  const focusKey = named && [...view.refs, '|', ...view.nets].join()
+  const chosen = useMemo(() => chosenIn(design, selection), [design, selection])
+  useNames(design, go)
+  const { net } = chosen
+  const focus = chosen.focus ?? named
   const [drawn, fills] = useFills(path, design, () => api.looseDesign(path, true))
   if (!design) return <Blank>{error ?? 'Reading the design'}</Blank>
   const Extra = featureOf(view.tab)?.Tab
@@ -296,13 +327,13 @@ function DesignBody({ path, view, memory, machine }: { path: string; view: Panel
   return (
     <>
       <div className="caption">
-        {net ? <><span className="cap-text"><b>{net}</b></span><button type="button" className="quiet" onClick={() => setNet(null)}>Clear</button></> : <span className="cap-text"><b>{design.name}</b> not checked yet</span>}
+        {net || chosen.part ? <Choice of={chosen} /> : <span className="cap-text"><b>{design.name}</b> {design.parts.length} parts, {design.nets.length} nets</span>}
       </div>
       {design.warnings.length > 0 && <p className="note"><b>Could not be read fully.</b> {design.warnings.join(' ')}</p>}
-      {view.tab === 'circuit' ? <Connections design={design} focus={withPins(design, focus)} net={net} onNet={setNet} />
+      {view.tab === 'circuit' ? <Connections design={design} focus={withPins(design, named)} chosen={chosen} />
         : !design.board ? <Blank>This design has no layout yet</Blank>
-        : view.tab === 'frep' ? <FrepView key={path} source={{ kind: 'design', path }} id={`design ${path}`} memory={memory} design={design} focus={focus} focusId={focusKey} machine={machine} theme={prefs.theme} />
-        : <BoardView design={drawn ?? design} fills={fills} focus={focus} focusId={focusKey} id={`design ${path}`} memory={memory} net={net} onNet={setNet} theme={`${prefs.theme} ${prefs.copper}`} mono={prefs.copper === 'mono'} onMono={(m) => setPrefs({ copper: m ? 'mono' : 'kicad' })} />}
+        : view.tab === 'frep' ? <FrepView key={path} source={{ kind: 'design', path }} id={`design ${path}`} memory={memory} design={design} focus={focus} chosen={chosen} focusId={focusKey} machine={machine} theme={prefs.theme} />
+        : <BoardView design={drawn ?? design} fills={fills} focus={focus} focusId={focusKey} id={`design ${path}`} memory={memory} chosen={chosen} theme={`${prefs.theme} ${prefs.copper}`} mono={prefs.copper === 'mono'} onMono={(m) => setPrefs({ copper: m ? 'mono' : 'kicad' })} />}
     </>
   )
 }
@@ -317,13 +348,20 @@ export interface PanelProps {
   onView: Go
   onPin: () => void
   onClose: () => void
+  foot?: ReactNode
 }
 
-export function Panel({ view: asked, subjects: listed, pinned, full, machine, machines, onView, onPin, onClose }: PanelProps) {
+export function Panel({ view: asked, subjects: listed, pinned, full, machine, machines, onView, onPin, onClose, foot }: PanelProps) {
   const live = useLive()
   const memory: ViewMemory = useRef(null)
   const [edits, setEdits] = useState<Readonly<Record<string, EdgeEdit | null>>>({})
   const { subject } = asked
+  const says = JSON.stringify([asked.finding, asked.refs, asked.nets])
+  useEffect(() => {
+    const c = choiceOf(asked)
+    if (c?.ref) selectPart(c.ref)
+    else if (c) selectNet(c.net)
+  }, [says])
   // A layout made in this panel is not part of the chat.
   const subjects = subject && !listed.some((s) => s.kind === subject.kind && s.id === subject.id) ? [...listed, subject] : listed
   const loose = subject?.kind === 'design'
@@ -336,22 +374,18 @@ export function Panel({ view: asked, subjects: listed, pinned, full, machine, ma
   const names = subjects.map(nameOf)
   const label = (i: number) => (names.indexOf(names[i]!) === names.lastIndexOf(names[i]!) ? names[i]! : `${names[i]}, no. ${names.slice(0, i + 1).filter((n) => n === names[i]).length}`)
   const tab = (t: Tab) => onView(t === 'layouts' && subject?.kind !== 'build' && latestBuild ? { tab: t, subject: latestBuild, candidate: null, finding: null, refs: [], nets: [] } : { tab: t })
-  const onKey = (e: KeyboardEvent) => {
-    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-    if (!d) return
-    e.preventDefault()
-    const next = tabs[(tabs.indexOf(view.tab) + d + tabs.length) % tabs.length]!
-    tab(next)
-    document.getElementById(`tab-${next}`)?.focus()
-  }
+  const boardFile = build?.done && build.state.build?.best ? api.boardFile(subject!.id) : null
+  useCommands('This board', () => [
+    ...tabs.map((t) => ({ id: t, label: labelOf(t), hint: t === view.tab ? 'open now' : 'tab', run: () => tab(t) })),
+    ...(boardFile ? [{ id: 'file', label: 'Download the KiCad board', run: () => { location.assign(boardFile) } }] : []),
+    ...(pinned ? [{ id: 'pin', label: 'Follow new results again', run: onPin }] : [{ id: 'pin', label: 'Keep this view', run: onPin }]),
+  ], JSON.stringify([tabs, view.tab, boardFile, pinned, subject]), 10)
   const failed = run?.error && !run.state.run ? run.error : build?.error && !build.state.build ? build.error : null
   return (
     <aside className="side-panel" aria-label="Board and details">
       <header className="panel-head">
         {full && <button type="button" className="icon-btn wide" onClick={onClose}><Icon name="back" />Chat</button>}
-        <div className="tabs" role="tablist" aria-label="Panel" onKeyDown={onKey}>
-          {tabs.map((t) => <button key={t} id={`tab-${t}`} type="button" role="tab" className={t === 'frep' ? 'as-is' : undefined} aria-selected={view.tab === t} aria-controls="panel-body" tabIndex={view.tab === t ? 0 : -1} onClick={() => tab(t)}>{labelOf(t)}</button>)}
-        </div>
+        <TabRow tabs={tabs} open={view.tab} labelOf={labelOf} onOpen={tab} />
         <button type="button" className="icon-btn" aria-pressed={pinned} aria-label="Keep this view" title={pinned ? 'Pinned: new results do not move this panel' : 'Pin: stop following new results'} onClick={onPin}><Icon name="pin" /></button>
         {!full && <button type="button" className="icon-btn" aria-label="Hide panel" title="Hide panel" onClick={onClose}><Icon name="close" /></button>}
       </header>
@@ -365,12 +399,15 @@ export function Panel({ view: asked, subjects: listed, pinned, full, machine, ma
         </label>
       )}
       <div id="panel-body" className="panel-body" role="tabpanel" aria-labelledby={`tab-${view.tab}`}>
+        <Guard at={`${view.tab} ${subject?.id}`} what={labelOf(view.tab)}><Suspense fallback={<Loading>Opening</Loading>}>
         {failed ? <Blank>{failed}</Blank>
-          : loose ? <DesignBody key={subject.id} path={subject.id} view={view} memory={memory} machine={machine} />
+          : loose ? <DesignBody key={subject.id} path={subject.id} view={view} go={onView} memory={memory} machine={machine} />
           : run?.state.run ? <RunBody key={subject!.id} id={subject!.id} live={run} view={view} go={onView} memory={memory} machine={machine} />
           : build?.state.build ? <BuildBody key={subject!.id} id={subject!.id} live={build} view={view} go={onView} memory={memory} machine={machine} machines={machines} edit={edits[subject!.id] ?? null} onEdit={(f) => setEdits((all) => ({ ...all, [subject!.id]: f(all[subject!.id] ?? null) }))} />
           : <Blank>{subject ? 'Opening' : 'Nothing to show yet'}</Blank>}
+        </Suspense></Guard>
       </div>
+      {foot && <div className="panel-foot">{foot}</div>}
     </aside>
   )
 }

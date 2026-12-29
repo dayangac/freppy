@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright'
+import { openTab } from './tab.mjs'
 import { preview } from 'vite'
 
 const out = process.env.SHOTS_DIR ? `${process.env.SHOTS_DIR}/` : new URL('../shots/', import.meta.url).pathname
@@ -33,7 +34,7 @@ for (const theme of (process.env.SHOTS_THEMES ?? 'dark,light').split(','))
       const show = page.getByRole('button', { name: 'Show panel' })
       if (await show.isVisible()) await show.click()
     }
-    const tab = async (name) => { await panel(); await page.getByRole('tab', { name, exact: true }).click() }
+    const tab = async (name) => { await panel(); await openTab(page, name) }
 
     await open('')
     await shot('01-new')

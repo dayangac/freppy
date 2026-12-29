@@ -7,7 +7,7 @@ import { groupFindings, tally } from '../lib/groups'
 import type { BuildLive, RunLive } from '../lib/live'
 import { isTerminal, pendingIds, spent } from '../lib/run-state'
 import { buildSteps, currentStep, runSteps } from '../lib/steps'
-import { DOUBT, designName, duration, elapsed, isUnverified, money, onlyModel, refsOf } from '../lib/text'
+import { DOUBT, designName, duration, elapsed, isUnverified, money, onlyModel, refsOf, shortName } from '../lib/text'
 import { useNow } from '../lib/use-now'
 import { canDeepen, countsText, headline } from '../lib/verdict'
 import { BoardThumb } from './BoardThumb'
@@ -177,7 +177,7 @@ export function BuildCard({ id, live, theme, busyChat, show, fallback }: { id: s
     : build.status === 'cancelled' ? 'Cancelled, no board' : build.status === 'error' ? 'Did not finish' : 'Not ready'
   return (
     <div className="card">
-      <Line mark={<StepMark state={build.status === 'queued' ? 'idle' : build.status === 'passed' ? 'stale' : build.status} />} label="Build" name={state.title ?? build.spec} open={open} onToggle={() => setOpened(!open)} live={!done} seconds={Math.max(0, (build.finished ?? now) - build.created)} cost={totalUsage(state).cost_usd}>{text}</Line>
+      <Line mark={<StepMark state={build.status === 'queued' ? 'idle' : build.status === 'passed' ? 'stale' : build.status} />} label="Build" name={state.title ?? shortName(build.spec)} open={open} onToggle={() => setOpened(!open)} live={!done} seconds={Math.max(0, (build.finished ?? now) - build.created)} cost={totalUsage(state).cost_usd}>{text}</Line>
       {build.error && <p className="problem">{build.error}</p>}
       {build.status === 'failed' && <p className="problem">{!winner && `No layout passed our checks for ${build.config.machine}. `}{build.reasons.map((r) => (/[.!?]$/.test(r) ? r : `${r}.`)).join(' ')}</p>}
       {open && <div className="card-body"><Steps steps={steps} /></div>}

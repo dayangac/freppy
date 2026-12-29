@@ -10,10 +10,12 @@ import { partRows, programRows, rowAt, tracePath, type Row } from '../lib/shapes
 import { useViewport, type ViewMemory } from '../lib/use-viewport'
 import { edgeBounds, edgeCode, ringOf } from '../lib/edge'
 import { CodeList } from './CodeList'
+import { seekBox, type Chosen } from '../lib/chosen'
+import { clearSelection, selectNet, selectPart } from '../lib/selection'
 import { EdgeLayer, type EdgeTool } from './EdgeLayer'
 import { Icon } from './icons'
 
-interface Props { source: FieldSource; id: string; design: Design; focus: Focus | null; focusId: string | null; memory: ViewMemory; machine: string | null; theme: string; tool?: EdgeTool | null }
+interface Props { source: FieldSource; id: string; design: Design; focus: Focus | null; focusId: string | null; chosen: Chosen; memory: ViewMemory; machine: string | null; theme: string; tool?: EdgeTool | null }
 interface Shot { image: ImageBitmap; box: Box; key: string }
 
 const PX = 1600
@@ -36,7 +38,7 @@ function overlay(field: Field, v: View, w: number, h: number, gap: number): HTML
   return c
 }
 
-export function FrepView({ source, id, design, focus, focusId, memory, machine, theme, tool = null }: Props) {
+export function FrepView({ source, id, design, focus, focusId, chosen, memory, machine, theme, tool = null }: Props) {
   const board = design.board!
   const src = JSON.stringify(source)
   const bounds = useMemo(() => boardBounds(board), [board])
@@ -53,11 +55,7 @@ export function FrepView({ source, id, design, focus, focusId, memory, machine, 
   const [saving, setSaving] = useState(false)
   const [hover, setHover] = useState<{ text: string; x: number; y: number } | null>(null)
 
-  const only = focus?.refs.size === 1 ? [...focus.refs][0]! : null
-  const named = only && refs.has(only) ? only : null
-  const [part, setPart] = useState<string | null>(named)
-  useEffect(() => setPart(named), [named, focusId])
-  useEffect(() => { if (tool) setPart(null) }, [!tool])
+  const part = !tool && chosen.part && refs.has(chosen.part.ref) ? chosen.part.ref : null
   const [formula, setFormula] = useState<PartField | null>(null)
   const [program, setProgram] = useState<Row[] | null>(null)
   const [lit, setLit] = useState<{ row: number; from: 'list' | 'picture' } | null>(null)
@@ -162,6 +160,24 @@ export function FrepView({ source, id, design, focus, focusId, memory, machine, 
         ctx.stroke()
       }
     }
+    if (chosen.net !== null) {
+      ctx.strokeStyle = ctx.fillStyle = FIGURE.lit
+      ctx.lineCap = 'round'
+      for (const t of board.tracks) {
+        if (t.net !== chosen.net || !visible.has(t.layer)) continue
+        ctx.lineWidth = t.width
+        ctx.beginPath()
+        ctx.moveTo(t.x1, t.y1)
+        ctx.lineTo(t.x2, t.y2)
+        ctx.stroke()
+      }
+      ctx.lineWidth = 2 / v.scale
+      for (const p of board.pads) {
+        if (p.net !== chosen.net) continue
+        tracePath(ctx, { kind: 'polygon', points: padCorners(p) })
+        ctx.stroke()
+      }
+    }
     const row = lit && rows?.[lit.row]
     if (row) {
       ctx.fillStyle = FIGURE.lit
@@ -256,11 +272,13 @@ export function FrepView({ source, id, design, focus, focusId, memory, machine, 
       if (tool) return
       const v = view.current!
       const hit = hitTest(board, visible, ...toWorld(v, px, py), 3 / v.scale)
-      setPart(hit?.kind === 'pad' && hit.pad.ref ? hit.pad.ref : null)
+      if (hit?.kind === 'pad' && hit.pad.ref) selectPart(hit.pad.ref)
+      else selectNet(hit?.kind === 'net' && hit.net !== chosen.net ? hit.net : null)
     },
-    onEscape: () => setPart(null),
+    onEscape: clearSelection,
+    seek: () => seekBox(design, chosen),
   })
-  useEffect(invalidate, [invalidate, wanted, lit, rows, field, gap, names, part, shownPart, focus, theme, tool?.edge])
+  useEffect(invalidate, [invalidate, wanted, lit, rows, field, gap, names, part, shownPart, focus, chosen, theme, tool?.edge])
   const light = useCallback((row: number | null) => setLit(row === null ? null : { row, from: 'list' }), [])
 
   const save = async () => {
@@ -320,7 +338,7 @@ export function FrepView({ source, id, design, focus, focusId, memory, machine, 
           <header>
             <h3>{part ?? 'Board'}</h3>
             {part && <span className="dim">{design.parts.find((p) => p.ref === part)?.value}</span>}
-            <button type="button" className="icon-btn" aria-label={part ? 'Back to the board' : 'Hide code'} onClick={() => (part ? setPart(null) : setCode(false))}><Icon name="close" size={14} /></button>
+            <button type="button" className="icon-btn" aria-label={part ? 'Back to the board' : 'Hide code'} onClick={() => (part ? clearSelection() : setCode(false))}><Icon name="close" size={14} /></button>
           </header>
           {rows ? <CodeList rows={rows} lit={lit?.row ?? null} follow={lit?.from === 'picture'} onLight={light} /> : !error && <p className="dim">Reading</p>}
         </section>
@@ -335,7 +353,7 @@ export function FrepView({ source, id, design, focus, focusId, memory, machine, 
         ))}
         {board.zones.some((z) => !z.keepout) && <label><input type="checkbox" checked={fills} onChange={() => setFills(!fills)} />Filled copper</label>}
         <span className="tools">
-          <label><input type="checkbox" checked={code} onChange={() => { setCode(!code); setPart(null) }} />Code</label>
+          <label><input type="checkbox" checked={code} onChange={() => { setCode(!code); clearSelection() }} />Code</label>
           <label><input type="checkbox" checked={distance} onChange={() => setDistance(!distance)} />Distance</label>
           <button type="button" disabled={saving || !layers.length} onClick={() => void save()}>Save PNG</button>
         </span>

@@ -77,7 +77,7 @@ describe('chat', () => {
 
 describe('small things', () => {
   it('starts dark and survives broken settings', () => {
-    expect(readPrefs(null)).toEqual({ theme: 'dark', copper: 'mono', sidebar: true, panel: 0.5 })
+    expect(readPrefs(null)).toEqual({ theme: 'dark', copper: 'mono', sidebar: true, panel: 0.5, tab: null })
     expect(readPrefs('{oops')).toMatchObject({ theme: 'dark' })
     expect(readPrefs('null')).toMatchObject({ theme: 'dark' })
     expect(readPrefs('{"theme":"light","panel":7}')).toMatchObject({ theme: 'light', panel: 0.5 })

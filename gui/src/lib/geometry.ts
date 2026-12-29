@@ -203,6 +203,12 @@ export function lighting(d: Design, focus: Focus | null, picked: string | null):
   }
 }
 
+// Whether any of the box is on the screen, seen from its middle.
+export function boundsSeen(v: View, b: Bounds, w: number, h: number): boolean {
+  const [x, y] = toScreen(v, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2)
+  return x >= 0 && y >= 0 && x <= w && y <= h
+}
+
 export function focusBounds(d: Design, f: Focus): Bounds | null {
   const b = d.board
   if (!b) return null

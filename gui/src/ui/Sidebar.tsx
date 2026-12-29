@@ -4,6 +4,7 @@ import { ago, elapsed, money } from '../lib/text'
 import { STAGES } from '../api/types'
 import { STAGE_LABEL } from '../lib/steps'
 import { chatName, statusLine, type Earlier, type Job } from '../lib/use-chats'
+import { keyText } from '../lib/keys'
 import { useNow } from '../lib/use-now'
 import { featurePages } from '../features/registry'
 import { Icon } from './icons'
@@ -19,6 +20,7 @@ interface Props {
   liveJob: JobView | null
   error: string | null
   onNew: () => void
+  onFind: () => void
   onHide: () => void
   onStop: (id: string) => void
   onDelete: (id: string) => Promise<void>
@@ -32,7 +34,7 @@ function jobView(chat: Chat, job: Job | undefined): JobView {
   return { title: chatName(chat), stage, since: active?.created ?? chat.updated, cost: active?.usage.cost_usd ?? 0 }
 }
 
-export function Sidebar({ chats, earlier, jobs, current, liveJob, error, onNew, onHide, onStop, onDelete, onPick }: Props) {
+export function Sidebar({ chats, earlier, jobs, current, liveJob, error, onNew, onFind, onHide, onStop, onDelete, onPick }: Props) {
   const [q, setQ] = useState('')
   const [all, setAll] = useState(false)
   const [asking, setAsking] = useState<string | null>(null)
@@ -45,11 +47,12 @@ export function Sidebar({ chats, earlier, jobs, current, liveJob, error, onNew, 
     <nav className="sidebar" aria-label="Chats">
       <header>
         <a href="#/" className="word" onClick={onPick}>freppy</a>
+        <button type="button" className="icon-btn find" aria-label="Go to or do" title={`Go to or do (${keyText('mod+k')})`} onClick={onFind}><Icon name="search" /></button>
         <button type="button" className="icon-btn" aria-label="Hide sidebar" title="Hide sidebar" onClick={onHide}><Icon name="side" /></button>
       </header>
       <button type="button" className="new" onClick={onNew}><Icon name="plus" size={14} />New chat</button>
       {featurePages.map((f) => <a key={f.id} href={`#/x/${f.id}`} className="feature-link" aria-current={current === `x-${f.id}` ? 'page' : undefined} onClick={onPick}>{f.icon}{f.label}</a>)}
-      <label className="search"><Icon name="search" size={13} /><input type="search" placeholder="Search" aria-label="Search chats" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+      <label className="search"><Icon name="search" size={13} /><input type="search" placeholder="Filter" aria-label="Search chats" value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <div className="lists">
       <ul className="chats">
         {shown?.map((c) => {

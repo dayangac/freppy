@@ -1,0 +1,46 @@
+.kit-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 9px 24px; font-size: 13px; min-height: 50px; }
+.kit-bar button { font-size: 13px; }
+.scroll > .kit-bar { padding: 0; min-height: 0; }
+.kit-end { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.field { display: inline-flex; gap: 7px; align-items: center; font-size: 13px; color: var(--soft); max-width: 100%; }
+.field input, .field select { width: 66px; min-width: 0; height: 28px; padding: 0 7px; border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--ink); font: 13px var(--mono); }
+.field select { width: auto; max-width: 100%; text-overflow: ellipsis; }
+.field option { color: var(--ink); background: var(--raised); }
+.field input[aria-invalid] { border-color: var(--err); }
+.field :disabled { opacity: 0.45; }
+.kit-check { display: inline-flex; gap: 7px; align-items: center; font-size: 13px; color: var(--soft); cursor: pointer; }
+.kit-check input { margin: 0; width: 14px; height: 14px; flex: none; }
+.kit-drop { display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center; text-align: center; min-height: 96px; padding: 18px; border: 1px dashed var(--line-strong); border-radius: 12px; cursor: pointer; font-size: 14px; }
+.kit-drop b { font-weight: 500; }
+.kit-drop:hover, .kit-drop.over { background: var(--panel); border-color: var(--accent); }
+.kit-drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kit-drop[aria-busy='true'] { cursor: default; color: var(--dim); }
+.kit-table td { font: 12.5px/1.6 var(--mono); }
+.kit-table th { white-space: nowrap; }
+.kit-table .right { text-align: right; }
+.kit-table thead button { border: 0; padding: 0; gap: 4px; font: inherit; color: inherit; }
+.kit-table thead button:hover { background: none; color: var(--ink); }
+.kit-table tbody th { font: 12.5px/1.6 var(--mono); max-width: 34ch; overflow: hidden; text-overflow: ellipsis; }
+.kit-table .chosen th { color: var(--ink); font-weight: 700; box-shadow: inset 2px 0 var(--pick); padding-left: 8px; }
+.kit-load { display: inline-flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.kit-load button { font-size: 13px; }
+.kit-load progress { width: 64px; height: 4px; appearance: none; border: 0; background: var(--hover); border-radius: 2px; overflow: hidden; }
+.kit-load progress::-webkit-progress-bar { background: var(--hover); }
+.kit-load progress::-webkit-progress-value { background: var(--accent); }
+.kit-load progress::-moz-progress-bar { background: var(--accent); }
+.kit-note { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 13.5px; line-height: 1.5; color: var(--soft); }
+.kit-note > div { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.kit-note b { color: var(--ink); font-weight: 600; }
+.kit-note button { font-size: 13px; }
+.kit-note.warning { border-color: color-mix(in srgb, var(--pick) 55%, var(--line)); }
+.kit-note.warning .mark { stroke: var(--pick); }
+.kit-note.fault { border-color: color-mix(in srgb, var(--err) 55%, var(--line)); }
+.kit-note.fault .mark { stroke: none; fill: var(--err); }
+.kit-wait { animation: appear 0s 0.25s both; }
+@keyframes appear { from { visibility: hidden; } }
+@media (max-width: 620px) {
+  .kit-bar { padding: 9px 16px; }
+}
+@container (max-width: 480px) {
+  .kit-bar { padding: 9px 16px; }
+}

@@ -95,7 +95,7 @@ export const httpApi: Api = {
   looseDesign: (path, fills = false) => get(`/designs/design?path=${enc(path)}${fills ? '&fills=true' : ''}`),
   fieldMap: (of, o) => get(fieldPath('', of, { layer: o.layer, px: String(o.px), ...(o.machine && { machine: o.machine }) })),
   fieldPicture: async (of, o) => {
-    const res = await send(fieldPath('/picture', of, { px: String(o.px), layers: o.layers.join(), fills: String(o.fills), ...(o.box && { box: o.box.join() }) }))
+    const res = await send(fieldPath('/picture', of, { px: String(o.px), fills: String(o.fills), ...(o.layers && { layers: o.layers.join() }), ...(o.box && { box: o.box.join() }) }))
     const box = (res.headers.get('x-box') ?? '').split(',').map(Number)
     if (box.length !== 4 || !box.every(Number.isFinite)) throw new ApiError('The server did not say which part of the board the picture shows.', res.status)
     return { image: await res.blob(), box: box as unknown as FieldPicture['box'] }

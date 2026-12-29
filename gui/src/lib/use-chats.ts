@@ -5,7 +5,7 @@ import type { Chat } from '../api/chat-types'
 import type { Run, RunStatus } from '../api/types'
 import { familyOf } from './family'
 import { isTerminal } from './run-state'
-import { designName } from './text'
+import { designName, shortName } from './text'
 
 export interface Job { chat: Chat; run: Run | null; build: Build | null }
 
@@ -39,7 +39,7 @@ export function useChats() {
   const active = !!chats?.some((c) => c.status === 'working')
   useEffect(() => {
     void refresh()
-    const look = () => { if (!document.hidden) void refresh() }
+    const look = () => { if (active || !document.hidden) void refresh() }
     const t = setInterval(look, active ? 3000 : 20_000)
     document.addEventListener('visibilitychange', look)
     return () => {
@@ -64,13 +64,14 @@ export function earlier(chats: Chat[] | null, runs: Run[], builds: Build[]): Ear
   return [
     ...runs.map((r): Earlier => ({ kind: 'run', id: r.id, name: designName(r.design_path), line: lineOf('Check', r.status), created: r.created })),
     // The versions of one board are one entry; its page leads to all of them.
-    ...builds.filter((b) => !(b.parent && known.has(b.parent)) && !own(b)).map((b): Earlier => ({ kind: 'build', id: b.id, name: b.spec, line: lineOf('Build', b.status), created: b.created })),
+    ...builds.filter((b) => !(b.parent && known.has(b.parent)) && !own(b)).map((b): Earlier => ({ kind: 'build', id: b.id, name: shortName(b.spec), line: lineOf('Build', b.status), created: b.created })),
   ].filter((e) => !mine.has(e.id)).sort((a, b) => b.created - a.created)
 }
 
 // These lists are long, so they are read again only when the chats own something new, or a job may have moved on.
-export function useEarlier(chats: Chat[] | null): Earlier[] {
-  const [got, setGot] = useState<{ runs: Run[]; builds: Build[] }>({ runs: [], builds: [] })
+export interface Past { earlier: Earlier[]; runs: Run[]; builds: Build[]; known: boolean; failed: boolean }
+export function useEarlier(chats: Chat[] | null): Past {
+  const [got, setGot] = useState<{ runs: Run[]; builds: Build[]; known: boolean; failed: boolean }>({ runs: [], builds: [], known: false, failed: false })
   const known = chats?.map((c) => [...c.run_ids, ...c.build_ids].join()).sort().join('|')
   const ready = chats !== null
   const moving = [...got.runs, ...got.builds].some((x) => !isTerminal(x.status))
@@ -79,7 +80,7 @@ export function useEarlier(chats: Chat[] | null): Earlier[] {
     let live = true
     const look = () => {
       if (document.hidden) return
-      void Promise.all([api.runs(), api.builds()]).then(([runs, builds]) => live && setGot({ runs, builds }), () => {})
+      void Promise.all([api.runs(), api.builds()]).then(([runs, builds]) => live && setGot({ runs, builds, known: true, failed: false }), () => live && setGot((g) => ({ ...g, failed: true })))
     }
     look()
     const t = setInterval(look, moving ? 10_000 : 60_000)
@@ -90,7 +91,7 @@ export function useEarlier(chats: Chat[] | null): Earlier[] {
       document.removeEventListener('visibilitychange', look)
     }
   }, [ready, known, moving])
-  return useMemo(() => earlier(chats, got.runs, got.builds), [chats, got])
+  return useMemo(() => ({ ...got, earlier: earlier(chats, got.runs, got.builds) }), [chats, got])
 }
 
 // The server names a chat only once it knows what the chat is about.

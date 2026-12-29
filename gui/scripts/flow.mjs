@@ -1,4 +1,5 @@
 import { chromium } from 'playwright'
+import { openTab } from './tab.mjs'
 import { preview } from 'vite'
 
 const port = Number(process.env.SHOTS_PORT) || 4733
@@ -27,7 +28,9 @@ const home = `http://localhost:${port}/?speed=5&bench`
 
 await page.goto(home)
 await step('an example fills the composer, Shift+Enter adds a line', async () => {
-  await button('Check my board before I order it').click()
+  await button('Check vibration-node before I order it').click()
+  must((await page.locator('.chip').innerText()).includes('vibration-node'), 'the board is not attached')
+  await button('Remove vibration-node').click()
   await message.press('End')
   await message.press('Shift+Enter')
   must((await message.inputValue()).endsWith('\n'), 'no new line')
@@ -55,7 +58,7 @@ await step('a repair is approved, another rejected', async () => {
 await step('a pinned tab stays when a new approval arrives', async () => {
   await page.locator('.repair-card').waitFor()
   await page.waitForTimeout(400)
-  await page.getByRole('tab', { name: 'Steps' }).click()
+  await openTab(page, 'Steps')
   await button('Keep this view').click()
   const before = await page.locator('.repair-card h3').textContent().catch(() => null)
   await button('Approve').first().click()
@@ -183,8 +186,8 @@ await step('a design that was only opened is shown, and a new title appears', as
   await page.getByRole('heading', { name: 'What board' }).waitFor()
   await message.fill('Open vibration-node')
   await message.press('Enter')
-  await page.getByText('not checked yet').waitFor()
-  must((await page.getByRole('tab').count()) === 3, 'tabs that need a check')
+  await page.getByText(/parts, .* nets/).waitFor()
+  must((await page.getByRole('tab', { name: 'Findings' }).count()) === 0, 'tabs that need a check')
   await page.locator('.chats a', { hasText: 'Look at vibration-node' }).waitFor()
   await page.getByRole('heading', { level: 1, name: 'Look at vibration-node' }).waitFor()
 })
@@ -198,28 +201,28 @@ await step('a selected ground net leaves the board black and white', async () =>
   })
   await page.goto(`${home}&a=7#/chat/node`)
   await page.locator('.repair-card').waitFor()
-  await page.getByRole('tab', { name: 'Circuit' }).click()
-  await page.getByRole('tab', { name: 'Findings' }).click()
+  await openTab(page, 'Circuit')
+  await openTab(page, 'Findings')
   await button('All findings').click()
   await page.locator('.row', { hasText: 'Accelerometer U3 has no decoupling capacitor' }).click()
-  await page.getByRole('tab', { name: 'Board' }).click()
+  await openTab(page, 'Board')
   await page.waitForTimeout(700)
   const share = await yellow()
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/ground.png` })
   must(share > 0 && share < 0.12, `${(share * 100).toFixed(1)} % of the drawing is yellow`)
-  await page.getByRole('tab', { name: 'Findings' }).click()
+  await openTab(page, 'Findings')
   await page.locator('button.net', { hasText: /^GND$/ }).first().click()
-  await page.getByRole('tab', { name: 'Board' }).click()
+  await openTab(page, 'Board')
   await page.waitForTimeout(700)
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/ground-picked.png` })
   must((await yellow()) < 0.12, 'a picked net fills the board')
 })
 await step('the FRep tab shows the copper, its code, its parts and its distances', async () => {
   await page.goto(`${home}&f=1#/chat/node`)
-  await page.getByRole('tab', { name: 'Board', exact: true }).click()
+  await openTab(page, 'Board')
   await button('Zoom in').click()
   await page.waitForTimeout(500)
-  await page.getByRole('tab', { name: 'FRep', exact: true }).click()
+  await openTab(page, 'FRep')
   const canvas = page.locator('.figure canvas')
   await canvas.waitFor()
   const colors = () => canvas.evaluate((c) => {
@@ -267,7 +270,7 @@ await step('the FRep tab shows the copper, its code, its parts and its distances
 })
 await step('the edge of a board is edited, undone, refused, and laid out again', async () => {
   await page.goto(`${home}&e=1#/chat/light`)
-  await page.getByRole('tab', { name: 'Board', exact: true }).click()
+  await openTab(page, 'Board')
   const handle = (id) => page.locator(`[data-handle="${id}"] circle`)
   const drag = async (id, dx, dy, modifier) => {
     const r = await handle(id).boundingBox()
@@ -308,7 +311,7 @@ await step('the edge of a board is edited, undone, refused, and laid out again',
   await button('Rectangle').click()
   await field('Width').fill('40')
   await field('Height').fill('30')
-  await page.getByRole('tab', { name: 'FRep', exact: true }).click()
+  await openTab(page, 'FRep')
   await page.getByRole('checkbox', { name: 'Code', exact: true }).check()
   await button('Fit').click()
   await page.waitForTimeout(500)

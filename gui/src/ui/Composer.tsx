@@ -123,7 +123,7 @@ export function Composer(p: ComposerProps) {
         <label className="pill budget"><span className="sr">Budget in US dollars</span><span aria-hidden="true">Max $</span>
           <input type="number" min="0.1" step="0.5" value={budget} onChange={(e) => setBudget(e.target.value)} onBlur={setCost} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} style={{ width: `${Math.max(1, budget.length) + 0.5}ch` }} />
         </label>
-        <span className="cost" title="Spent in this chat">{money(p.cost)}</span>
+        {p.cost > 0 && <span className="cost" title="Spent in this chat">{money(p.cost)}</span>}
       </div>
     </div>
   )

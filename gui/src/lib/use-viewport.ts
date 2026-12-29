@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
-import { mixView, zoomAt, type View } from './geometry'
+import { boundsSeen, mixView, zoomAt, type Bounds, type View } from './geometry'
 
 // What the Board and the FRep tab hand to each other, so that both show the same place.
 export interface KeptView { id: string; focusId: string | null; scale: number; cx: number; cy: number; moved: boolean }
@@ -13,6 +13,8 @@ interface Options {
   memory?: ViewMemory
   home: () => View | null
   target: () => View | null
+  // What must be on the screen when the view opens.
+  seek?: () => Bounds | null
   draw: () => void
   onHover: (at: { x: number; y: number } | null) => void
   onPick: (x: number, y: number) => void
@@ -80,7 +82,10 @@ export function useViewport(o: Options) {
       let next: View | null
       if (!old && kept && kept.id === id && kept.focusId === focusId) {
         moved.current = kept.moved || focusId !== null
-        next = centre(kept.scale, kept.cx, kept.cy)
+        // Only a place that someone moved to is kept.
+        next = (moved.current ? null : target()) ?? centre(kept.scale, kept.cx, kept.cy)
+        const box = now.current.seek?.()
+        if (box && !boundsSeen(next, box, w, h)) next = centre(kept.scale, (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2)
       } else if (old && moved.current) next = centre(old.v.scale, (old.w / 2 - old.v.ox) / old.v.scale, (old.h / 2 - old.v.oy) / old.v.scale)
       else next = target()
       if (next) set(next)

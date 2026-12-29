@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
-export interface Prefs { theme: 'dark' | 'light'; copper: 'mono' | 'kicad'; sidebar: boolean; panel: number }
-export const DEFAULT_PREFS: Prefs = { theme: 'dark', copper: 'mono', sidebar: true, panel: 0.5 }
+export interface Prefs { theme: 'dark' | 'light'; copper: 'mono' | 'kicad'; sidebar: boolean; panel: number; tab: string | null }
+export const DEFAULT_PREFS: Prefs = { theme: 'dark', copper: 'mono', sidebar: true, panel: 0.5, tab: null }
 const KEY = 'freppy-view'
 
 export function readPrefs(raw: string | null): Prefs {
@@ -14,6 +14,7 @@ export function readPrefs(raw: string | null): Prefs {
     copper: p.copper === 'kicad' ? 'kicad' : 'mono',
     sidebar: p.sidebar !== false,
     panel: typeof p.panel === 'number' && p.panel >= 0.25 && p.panel <= 0.8 ? p.panel : DEFAULT_PREFS.panel,
+    tab: typeof p.tab === 'string' ? p.tab : null,
   }
 }
 

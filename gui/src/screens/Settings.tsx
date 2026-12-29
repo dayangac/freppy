@@ -3,17 +3,15 @@ import { api } from '../api'
 import type { Build } from '../api/build-types'
 import type { Health, Run } from '../api/types'
 import { setPrefs, usePrefs } from '../lib/prefs'
+import { Segmented, type Option } from '../ui/kit'
+import { ShortcutList } from '../ui/Palette'
 import { ago, designName } from '../lib/text'
 import { countsText, headline } from '../lib/verdict'
 import { tally } from '../lib/groups'
 
-export const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
-export const keyName = (k: string) => (MAC ? `\u2318${k}` : `Ctrl ${k}`)
 const BUILD_STATE: Record<Build['status'], string> = { queued: 'Queued', running: 'Building', waiting: 'Waiting', passed: 'Board ready, circuit not proven', failed: 'Not ready', error: 'Did not finish', cancelled: 'Cancelled', skipped: 'Skipped' }
 
-const Choice = <T extends string>({ label, value, options, onPick }: { label: string; value: T; options: [T, string][]; onPick: (v: T) => void }) => (
-  <div className="setting"><span>{label}</span><div className="switch" role="group" aria-label={label}>{options.map(([v, name]) => <button key={v} type="button" aria-pressed={v === value} onClick={() => onPick(v)}>{name}</button>)}</div></div>
-)
+const Choice = <T extends string>(p: { label: string; value: T; options: Option<T>[]; onPick: (v: T) => void }) => <div className="setting"><span>{p.label}</span><Segmented {...p} /></div>
 
 export function Settings() {
   const prefs = usePrefs()
@@ -42,8 +40,8 @@ export function Settings() {
         <div className="setting"><span>Benchmark</span><a href="#/bench">Open results</a></div>
       </section>
       <section>
-        <h2>Shortcuts</h2>
-        {[['New chat', keyName(MAC ? '\u21e7O' : 'Shift O')], ['Sidebar', keyName('B')], ['Panel', keyName('J')], ['Filter findings', '/']].map(([a, k]) => <div key={a} className="setting"><span>{a}</span><kbd>{k}</kbd></div>)}
+        <h2>Keys</h2>
+        <div className="keys-in"><ShortcutList /></div>
       </section>
       {past.length > 0 && (
         <section>
