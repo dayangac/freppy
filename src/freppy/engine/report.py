@@ -1,0 +1,327 @@
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from typing import Any
+
+from ..models import (
+    Cite,
+    Design,
+    EditOp,
+    Finding,
+    FindingStatus,
+    Location,
+    Run,
+    RunStatus,
+    Severity,
+    StageName,
+)
+from .changes import changes
+from .fills import swap
+from .findings import UNRESOLVED, dismissal_key, faults, unresolved
+from .layout import EXPORTED, pending
+from .repair import REMOVAL, Outcome, RepairResult
+from .store import State
+
+HEADLINE = {
+    RunStatus.passed: "PASSED",
+    RunStatus.failed: "FINDINGS REMAIN",
+    RunStatus.error: "INCOMPLETE: this is not a pass",
+    RunStatus.cancelled: "CANCELLED: this is not a pass",
+}
+TOP_NOTES = 8
+STAGE_WORD = {
+    RunStatus.passed: "completed",
+    RunStatus.error: "**did not complete**",
+    RunStatus.cancelled: "**cancelled**",
+    RunStatus.skipped: "**not run**",
+}
+
+
+def esc(text: Any, limit: int = 2000) -> str:
+    """Design files, datasheets and model replies are untrusted, so no markup survives."""
+    flat = re.sub(r"\s+", " ", str(text)).strip()
+    if len(flat) > limit:
+        flat = flat[: limit - 3] + "..."
+    flat = flat.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return re.sub(r"([\\`*_\[\]|#~!])", r"\\\1", flat)
+
+
+def where(loc: Location) -> str:
+    text = loc.ref or ""
+    if loc.pin:
+        text += f" pin {loc.pin}"
+    if loc.net:
+        text += f"{' on ' if text else ''}net {loc.net}"
+    if loc.x is not None and loc.y is not None:
+        text += f"{' ' if text else ''}at ({loc.x:g}, {loc.y:g}) mm"
+    return text
+
+
+def cite(c: Cite) -> str:
+    page = f", p. {c.page}" if c.page is not None else ""
+    quote = f': "{esc(c.quote, 400)}"' if c.quote else ""
+    return f"{esc(c.source, 300)}{page}{quote}"
+
+
+def step(edit: EditOp, old: str | None = None, fmt: Callable[[Any], str] = esc) -> str:
+    """One edit, phrased as an instruction for a person in a CAD tool."""
+    ref, was = fmt(edit.ref), f" (was {fmt(old)})" if old else ""
+    if edit.op == "connect":
+        return f"Connect {ref} pin {fmt(edit.pin)} to net {fmt(edit.net)}{was}"
+    if edit.op == "disconnect":
+        source = f" from net {fmt(old or edit.net)}" if old or edit.net else ""
+        return f"Disconnect {ref} pin {fmt(edit.pin)}{source}"
+    if edit.op == "set_value":
+        return f"Set the value of {ref} to {fmt(edit.value)}{was}"
+    if edit.op == "set_footprint":
+        return f"Set the footprint of {ref} to {fmt(edit.footprint)}{was}"
+    if edit.op == "remove_part":
+        return f"Remove {ref}"
+    part = edit.part
+    if part is None:
+        return f"Add {ref}"
+    pins = ", ".join(f"pin {fmt(p.number)} to {fmt(p.net)}" for p in part.pins if p.net)
+    details = " ".join(fmt(v) for v in (part.value, part.mpn, part.footprint) if v)
+    return f"Add {ref} {details}".rstrip() + (f", with {pins}" if pins else "")
+
+
+SOURCE = {
+    "check": "code check",
+    "review": "model review",
+    "native": "native check",
+    "external": "external tool",
+}
+
+
+def _label(f: Finding) -> str:
+    return f"`{f.id}` | {SOURCE[f.origin]}, rule {esc(f.rule)} | {f.status.replace('_', ' ')}"
+
+
+def _fault(group: list[Finding], state: State, undecided: set[str]) -> list[str]:
+    f, *others = group
+    times = f" (x{len(group)})" if f.origin == "native" and others else ""
+    out = [f"#### {esc(f.title, 300)}{times}", ""]
+    out += [f"{_label(f)} | confidence {f.confidence:.0%}", "", esc(f.detail), ""]
+    located = group if f.origin == "native" else [f]
+    places = list(dict.fromkeys(where(loc) for g in located for loc in g.locations if where(loc)))
+    if places:
+        more = f" and {len(places) - 12} more" if len(places) > 12 else ""
+        out.append(f"- Where: {esc('; '.join(places[:12]))}{more}")
+    out += [f"- Evidence: {cite(c)}" for c in f.evidence]
+    if f.origin != "native":
+        out += [f"- Same fault: {_label(o)}: {esc(o.title, 300)}. {esc(o.detail)}" for o in others]
+    if reason := state.dismissals.get(dismissal_key(f)):
+        out.append(f"- Dismissed by the user: {esc(reason)}")
+    elif f.status == FindingStatus.dismissed and f.origin == "check":
+        out.append("- Withdrawn by the code checks, so it does not count as a fault")
+    elif f.status == FindingStatus.dismissed:
+        out.append("- Dismissed by the verifier, so it does not count as a fault")
+    if f.verdict:
+        out.append(f"- Verifier: {esc(f.verdict)}")
+    for one in group:
+        if one.fix and one.status in UNRESOLVED:
+            label = "Unverified proposal, do not rely on it"
+            if one.id in undecided:
+                label = f"Needs your decision: {REMOVAL}"
+            elif one.status == FindingStatus.fix_failed:
+                label = "Rejected repair, do not rely on it"
+            edits = "; ".join(step(e) for e in one.fix.edits)
+            out.append(f"- {label}: {esc(one.fix.summary)} ({edits})")
+    return [*out, ""]
+
+
+def _summary(run: Run, groups: list[list[Finding]], undecided: set[str]) -> list[str]:
+    """What a reader must act on, before any detail."""
+    left = [g for g in groups if g[0].status in UNRESOLVED and g[0].severity != Severity.info]
+    errors = [g for g in left if g[0].severity == Severity.error]
+    ours = [g for g in errors if g[0].origin != "native"]
+    out = []
+    if ours:
+        out += ["**Can stop the board working:**", ""]
+        for group in ours:
+            note = " (needs your decision)" if undecided & {f.id for f in group} else ""
+            out.append(f"- {esc(group[0].title, 300)}{note}")
+        out.append("")
+    if native := [g for g in errors if g[0].origin == "native"]:
+        out += ["**Native ERC/DRC errors:**", ""]
+        out += [f"- {esc(g[0].title, 300)}{f' (x{len(g)})' if len(g) > 1 else ''}" for g in native]
+        out.append("")
+    fixed = [g for g in groups if g[0].status == FindingStatus.fixed and g[0].severity == "error"]
+    if fixed:
+        out += ["**Repaired on the copy, still present in your files:**", ""]
+        out += [*(f"- {esc(g[0].title, 300)}" for g in fixed), ""]
+    notes = sum(g[0].severity == Severity.info for g in groups)
+    counts = f"{len(errors)} error, {len(left) - len(errors)} warning"
+    out.append(f"- Unresolved: {counts}" + (f" (notes, not counted: {notes})" if notes else ""))
+    return out
+
+
+def _uncovered(state: State) -> list[str]:
+    notes = state.facts_notes
+    if not notes:
+        return []
+    out = ["", "**Not checked against a datasheet:**", ""]
+    out += [f"- {esc(note, 1000)}" for note in notes[:TOP_NOTES]]
+    if more := len(notes) - TOP_NOTES:
+        out += [f'- and {more} more, listed under "What was not checked"'] if more > 0 else []
+    return out
+
+
+def bare_design(raw: dict) -> Design:
+    return Design.model_validate(swap(raw, lambda filled: {}))
+
+
+def parsed_board(outputs: dict) -> bool:
+    return bool((outputs.get(StageName.ingest) or {}).get("board"))
+
+
+def _not_checked(run: Run, outputs: dict, state: State, repair: RepairResult | None) -> list[str]:
+    out = []
+    for stage, status in run.stages.items():
+        if status not in (RunStatus.passed, RunStatus.running, RunStatus.queued):
+            out.append(
+                f"Stage {stage} {STAGE_WORD.get(status, status)}: {esc(state.stage_notes.get(stage, status))}"
+            )
+    out += [f"{esc(f.title, 300)}: {esc(f.detail, 500)}" for f in run.findings if f.is_gap]
+    design = outputs.get(StageName.ingest)
+    if design:
+        parsed = bare_design(design)
+        if parsed.format == "tscircuit":
+            out.append(
+                "ERC and DRC: KiCad cannot open a tscircuit design, so only the errors that "
+                "tscircuit recorded in the file were read."
+            )
+        if parsed.board is None:
+            out.append("Layout: the design has no board, so no layout rule ran.")
+        if StageName.facts in outputs:
+            out += [esc(note, 1000) for note in state.facts_notes[TOP_NOTES:]]
+    claims, confirmed = outputs.get(StageName.review), outputs.get(StageName.verify)
+    if claims:
+        kept = {f["id"] for f in confirmed or []}
+        if run.stages.get(StageName.verify) != RunStatus.passed:
+            for claim in claims:
+                if claim["id"] not in kept:
+                    out.append(f"Unverified model claim: {esc(claim['title'], 300)}")
+    if repair and any(f.origin == "native" for f in unresolved(run.findings)):
+        out.append(
+            "No repair was tried for native findings, because ERC cannot be rerun and DRC "
+            "only guards the other repairs."
+        )
+    if repair and repair.accepted:
+        out.append(
+            "ERC was not rerun on the repaired design, because no schematic is written. "
+            "Rerun it after you apply the changes."
+        )
+        if any(a.layout != "updated" for a in repair.accepted) and parsed_board(outputs):
+            out.append(
+                "DRC was not passed for the repairs marked as circuit only. Update the layout "
+                "yourself and rerun it."
+            )
+        out.append("The full model review was not repeated on the repaired design.")
+        if any(e.op == "add_part" for a in repair.accepted for e in a.fix.edits):
+            out.append("Parts added by a repair have no datasheet facts and no board placement.")
+    return out
+
+
+def _rechecks(run: Run, outputs: dict, repair: RepairResult) -> list[str]:
+    done = outputs.get(StageName.recheck)
+    if not repair.accepted:
+        return []
+    if not done or run.stages.get(StageName.recheck) != RunStatus.passed:
+        return ["", "The final recheck did not complete, so treat these repairs as unproven."]
+    titles = {f.id for f in run.findings if f.origin != "native" and not f.is_gap}
+    native = sum(f.origin == "native" for f in run.findings)
+    extra = f", and all {native} native findings" if native else ""
+
+    def names(ids: list[str]) -> str:
+        return ", ".join(f"`{i}`" for i in ids if i in titles) or "none"
+
+    return [
+        "",
+        f"Rechecked on the repaired copy: {names(done['rechecked'])}",
+        "",
+        f"Not rechecked on the repaired copy: {names(done['not_rechecked'])}{extra}",
+    ]
+
+
+def render(run: Run, outputs: dict, state: State) -> str:
+    repair = None
+    if StageName.repair in outputs:
+        repair = RepairResult.model_validate(swap(outputs[StageName.repair], lambda filled: {}))
+    accepted = repair.accepted if repair else []
+    head = HEADLINE.get(run.status, f"IN PROGRESS ({run.status})")
+    if run.needs_repairs:
+        head = "PASSED ONLY WITH THE REPAIRS BELOW: your source design still has the faults"
+    out = [f"# {esc(run.design_path)}", "", f"**Result: {head}**", ""]
+    if run.error:
+        out += [esc(run.error), ""]
+    attempts = repair.attempts if repair else []
+    undecided = {a.finding_id for a in attempts if a.outcome == Outcome.needs_human}
+    groups = faults(run.findings)
+    usage = run.usage
+    spend = f"{usage.calls} model calls, ${usage.cost_usd:.2f} of ${run.config.max_cost_usd:.2f}"
+    out += [
+        *_summary(run, groups, undecided),
+        f"- Run `{run.id}`, model {esc(run.config.model)}, {spend}",
+        *_uncovered(state),
+        "",
+        "## Findings",
+        "",
+    ]
+    if not groups:
+        out += ["None recorded. See what was not checked below.", ""]
+    for severity in (Severity.error, Severity.warning):
+        group = [g for g in groups if g[0].severity == severity]
+        if group:
+            out += [f"### {severity.capitalize()}: {len(group)}", ""]
+            for g in group:
+                out += _fault(g, state, undecided)
+    notes = [g for g in groups if g[0].severity == Severity.info]
+    if notes:
+        out += [f"### Notes: {len(notes)}", ""]
+        out += [f"- {esc(g[0].title, 300)}{f' (x{len(g)})' if len(g) > 1 else ''}" for g in notes]
+        out.append("")
+
+    if attempts:
+        out += ["## Repairs", ""]
+        if accepted and StageName.ingest in outputs:
+            original = bare_design(outputs[StageName.ingest])
+            out += ["Your design files were not changed. Apply these in your CAD tool:", ""]
+            out += [f"- [ ] {step(e, old)}" for e, old in changes(original, repair.design)]
+            out += ["", "What the changes are for:", ""]
+        for attempt in accepted:
+            fixes = ", ".join(f"`{i}`" for i in [attempt.finding_id, *attempt.also_fixed])
+            out.append(f"- {esc(attempt.fix.summary).rstrip('.')}. Fixes {fixes}.")
+            if attempt.layout != "none":
+                out.append(f"  - {esc(attempt.label[0].upper() + attempt.label[1:], 700)}")
+            elif attempt.removes:
+                out.append(f"  - Contains a removal: {esc(', '.join(attempt.removes))}")
+        if any(a.layout == "updated" for a in accepted):
+            text = "The rerouted board is `board/repaired.kicad_pcb` in the folder of this run."
+            if any(a.layout == "not_updated" for a in accepted):
+                text += " It lacks the repairs marked as circuit only."
+            out += ["", text]
+        if notes := [w for w in repair.design.warnings if w.startswith(EXPORTED)]:
+            out += ["", "Notes on the rerouted board file:", ""]
+            out += [f"- {esc(w.removeprefix(EXPORTED))}" for w in notes]
+        if accepted and (left := pending(repair.design)):
+            out += ["", "Layout work that is still open:", "", *(f"- {esc(w)}" for w in left)]
+        rest = [a for a in attempts if a.outcome not in (Outcome.accepted, "not_recheckable")]
+        if rest:
+            out += ["", "Not repaired:", ""]
+            out += [
+                f"- `{a.finding_id}`, round {a.round}, {a.outcome.replace('_', ' ')}: "
+                f"{esc(a.reason, 500)}"
+                for a in rest
+            ]
+        out += [*_rechecks(run, outputs, repair), ""]
+
+    out += ["## What was not checked", ""]
+    gaps = _not_checked(run, outputs, state, repair)
+    out += [f"- {g}" for g in gaps] or ["- No gaps were recorded in the stages above."]
+    out += ["", "## Stages", "", "| Stage | State | Result |", "|---|---|---|"]
+    for stage, status in run.stages.items():
+        note = esc(state.stage_notes.get(stage, ""), 500)
+        out.append(f"| {stage} | {STAGE_WORD.get(status, status)} | {note} |")
+    return "\n".join(out) + "\n"
