@@ -7,16 +7,21 @@ import author_fakes as f
 import pytest
 
 from freppy.author import build
+from freppy.author.errors import finding
 from freppy.author.explore import Variant
-from freppy.author.heat import heat, heat_findings
+from freppy.author.heat import heat, heat_findings, missing_loads
 from freppy.author.labels import label
 from freppy.author.mouth import Mouth, find_mouth, read_mouth
 from freppy.author.plan import Plan, PlanPart, check_mouths, netlist_design, with_demands
 from freppy.author.pour import pour
+from freppy.author.raster import area_of, cut_out
 from freppy.author.schemas import Demand, Dimension, Idea, LayoutReply, PartNeed, Rule
 from freppy.author.sizes import forgotten, is_upper_limit, mismatch
 from freppy.author.symbols import symbol_dirs
+from freppy.author.tabs import stated_area, tab_findings, tab_pin
 from freppy.author.toolkit import program_data
+from freppy.export import ExportError
+from freppy.frep import BoardProgram
 from freppy.interfaces import WorkerError
 from freppy.models import (
     Board,
@@ -27,7 +32,9 @@ from freppy.models import (
     PartShape,
     PinFact,
     Placement,
+    Severity,
     Track,
+    Zone,
 )  # fmt: skip
 from freppy.review import FakeWorker
 
@@ -73,7 +80,7 @@ async def test_facts_reach_the_writer_the_reviewer_and_the_checks(tmp_path):
         checked.append(facts)
         return []
 
-    worker = FakeWorker(f.replies() | {"facts:U1": {}}, cost_usd=0.01)
+    worker = FakeWorker(f.placed_replies() | {"facts:U1": {}}, cost_usd=0.01)
     tools = f.toolkit(gather_facts=gather, circuit_check=check)
     found, events = await go(worker, tools=tools, cache=tmp_path)
     assert found[0].legal and len(seen) == 1
@@ -290,7 +297,9 @@ async def test_a_distance_wider_than_the_board_is_sent_back():
     layout = f.LAYOUT | {
         "ideas": [f.idea("wide", f.rule("apart", "U1", "D1", distance=60))]
     }
-    _, events = await go(FakeWorker(f.replies(layout=[layout, f.LAYOUT])))
+    _, events = await go(FakeWorker(
+        f.placed_replies(layout=[f.PLACED_LAYOUT | {"ideas": layout["ideas"]}, f.PLACED_LAYOUT])
+    ))
     assert "60 mm does not fit on a board of 30 x 20 mm" in retries(events)[0][0]
 
 
@@ -388,7 +397,7 @@ def test_heat_in_a_linear_regulator_is_computed():
     said = heat_findings(regulator())[0]
     assert said.rule == "author.heat" and said.severity == "warning"
     assert "0.85 W" in said.title and "not its datasheet" in said.detail
-    assert heat_findings(regulator(0.05)) == []
+    assert not [x for x in heat_findings(regulator(0.05)) if x.severity == "warning"]
 
 
 def test_heat_prefers_the_datasheet_and_admits_what_it_lacks():
@@ -399,7 +408,47 @@ def test_heat_prefers_the_datasheet_and_admits_what_it_lacks():
     assert (one.per_watt, one.basis) == (46, "its datasheet")
     assert heat_findings(regulator(facts=facts)) == []
     for plan in (regulator(None), regulator(name="ODD-9")):
-        assert heat_findings(plan)[0].is_gap
+        said = heat_findings(plan)[0]
+        assert said.is_gap and said.rule == "author.heat-unknown" and said.severity == "warning"
+
+
+def test_the_writer_must_give_what_the_heat_needs():
+    assert missing_loads(regulator()) == []
+    said = missing_loads(regulator(None))
+    assert said == ["currents: give the load current of +3V3, which U1 supplies"]
+    plan = regulator()
+    plan.nets["VIN"] = plan.nets.pop("+5V")
+    assert missing_loads(plan) == ["currents: give the volts of the net that feeds U1"]
+
+
+def test_a_typical_thermal_figure_is_never_silent():
+    said = heat_findings(regulator(0.05))
+    assert [x.rule for x in said] == ["author.heat-typical"]
+    assert said[0].is_gap and said[0].severity == "info"
+    assert "110" in said[0].detail and "not its datasheet" in said[0].detail
+
+
+async def test_what_the_writer_cannot_change_gives_no_second_round():
+    def check(design, facts):
+        return [finding("x", "Not checked", severity=Severity.warning, is_gap=True)]
+
+    worker = FakeWorker(f.placed_replies())
+    found, _ = await go(worker, tools=f.toolkit(circuit_check=check))
+    assert found[0].legal and len(prompts_for(worker, "netlist")) == 1
+
+
+def test_an_input_net_without_a_voltage_in_its_name():
+    plan = regulator(0.15)
+    plan.nets["VIN"] = plan.nets.pop("+5V")
+    assert "its input voltage is not known" in heat_findings(plan)[0].detail
+    plan.volts = {"VIN": 12}
+    assert heat(plan)[0].watts == pytest.approx(1.305)
+
+
+def test_a_part_without_a_named_output_rail_is_not_a_regulator():
+    plan = regulator()
+    plan.nets["OUT"] = plan.nets.pop("+3V3")
+    assert heat(plan) == []
 
 
 def test_a_switching_converter_is_not_a_linear_regulator():
@@ -474,7 +523,7 @@ def test_labels_keep_to_the_makers_smallest_text():
 def test_ground_areas_are_joined_by_vias_clear_of_other_copper():
     plan = pair()
     design = placed_board(plan, {"R1": Placement(x=5, y=8), "R2": Placement(x=15, y=8)}, 24, 16)
-    done = pour(plan, design, f.MACHINE)
+    done, _ = pour(plan, design, f.MACHINE)
     zone = done.board.zones[0]
     assert zone.net == "GND" and zone.layers == ["F.Cu", "B.Cu"]
     assert min(x for x, _ in zone.polygon) >= 0.2
@@ -491,4 +540,209 @@ def test_no_area_on_a_layer_where_a_ground_pad_would_hang_on_one_spoke():
     design.board.tracks = [
         Track(net="A", x1=4, y1=y, x2=7, y2=y, width=0.2, layer="F.Cu") for y in (6.9, 9.1)
     ]
-    assert pour(plan, design, f.MACHINE) is design
+    assert pour(plan, design, f.MACHINE)[0] is design
+
+
+# Copper around heat tabs
+
+
+@pytest.mark.parametrize(
+    ("cuts", "sizes"),
+    [
+        ([], [(4, 100)]),
+        ([(4, 4, 6, 6)], [(10, 96)]),
+        ([(4, -1, 6, 3)], [(8, 94)]),
+        ([(-1, -1, 3, 3)], [(6, 91)]),
+        ([(4, -1, 6, 11)], [(4, 40), (4, 40)]),
+        ([(-1, -1, 11, 11)], []),
+        ([(1, 1, 2, 2), (5, 5, 8, 9)], [(16, 87)]),
+        ([(0, 0, 5, 5), (5, 5, 10, 10)], [(4, 25), (4, 25)]),
+    ],
+)
+def test_a_rectangle_is_cut_out_of_the_ground_area(cuts, sizes):
+    found = cut_out((0, 0, 10, 10), cuts)
+    assert sorted((len(p), area_of(p)) for p in found) == sizes
+
+
+@pytest.mark.parametrize(
+    ("text", "area"),
+    [
+        ("Solder the tab to 1 square inch of copper", 645.16),
+        ("Use at least 100 mm² copper at the tab", 100),
+        ("Use a 2.5 cm2 copper area", 250),
+        ("PCB mounted on 0.2\" x 0.2\" (5.0 mm x 5.0 mm) copper pad areas", 25.8064),
+        ("Heat sink the tab with a 15 x 20 mm copper area", 300),
+        ("Place 10 mm from the antenna", None),
+        ("Connect the thermal pad to GND", None),
+    ],
+)
+def test_the_copper_area_a_datasheet_asks_for(text, area):
+    need = PinFact(number="", name="", requirement=text)
+    found = stated_area(PartFacts(mpn="x", source="x", requirements=[need]))
+    assert (found and found[0]) == (area and pytest.approx(area))
+
+
+def tabbed(facts=None, amps=0.5, **more):
+    """A regulator whose output tab is 4 x 4 mm, above three small pins."""
+    pads = [Pad(ref="", number=n, x=x, y=y, width=w, height=w, layers=["F.Cu"])
+            for n, x, y, w in (("1", -2.3, 5, 1), ("2", 0, 5, 1), ("3", 2.3, 5, 1), ("2", 0, 0, 4))]  # fmt: skip
+    plan = regulator(amps, facts=facts)
+    outline = [(-3, -2.2), (3, -2.2), (3, 5.7), (-3, 5.7)]
+    plan.parts[0].shape.pads, plan.parts[0].shape.courtyard = pads, outline
+    plan.parts.append(two_pads(2, ref="C1"))
+    plan.nets["GND"].append(("C1", "1"))
+    plan.nets["+3V3"].append(("C1", "2"))
+    return plan.model_copy(update=more)
+
+
+SPOTS = {"U1": Placement(x=15, y=10), "C1": Placement(x=25, y=15)}
+
+
+def test_the_tab_gets_an_area_on_its_own_net_and_ground_keeps_clear_of_it():
+    plan = tabbed()
+    assert tab_pin(plan.parts[0]) == "2" and tab_pin(plan.parts[1]) is None
+    done, tabs = pour(plan, placed_board(plan, SPOTS, 30, 20), f.MACHINE)
+    tab, *ground = done.board.zones
+    assert (tab.net, tab.layers, tab.solid) == ("+3V3", ["F.Cu"], True)
+    assert not any(z.solid for z in ground)
+    assert 100 <= tabs[0].copper < 200 and tabs[0].matters
+    xs, ys = [x for x, _ in tab.polygon], [y for _, y in tab.polygon]
+    assert min(xs) <= 13 and max(xs) >= 17 and min(ys) <= 8 and max(ys) >= 12
+    assert {(z.net, *z.layers) for z in ground} == {("GND", "F.Cu"), ("GND", "B.Cu")}
+    front = next(z for z in ground if z.layers == ["F.Cu"])
+    corners = [p for p in front.polygon if min(xs) - 1 < p[0] < max(xs) + 1]
+    assert corners
+    for x, y in corners:
+        assert not (min(xs) - 0.19 < x < max(xs) + 0.19 and min(ys) - 0.19 < y < max(ys) + 0.19)
+    said = tab_findings(tabs)[0]
+    assert said.severity == "info" and "assumed" in said.detail
+
+
+def test_a_tab_without_the_copper_its_datasheet_asks_for_is_a_warning():
+    need = PinFact(number="2", name="tab", requirement="Use 1000 mm² of copper at the tab")
+    plan = tabbed({"U1": PartFacts(mpn="x", source="x", requirements=[need])})
+    _, tabs = pour(plan, placed_board(plan, SPOTS, 30, 20), f.MACHINE)
+    said = tab_findings(tabs)[0]
+    assert said.severity == "warning" and "less than the 1000 mm² asked for" in said.title
+    assert not said.is_gap and "Use 1000 mm²" in said.detail
+
+
+@pytest.mark.parametrize(
+    ("kind", "pours", "nets"),
+    [
+        ("fab", "unstated", {"GND", "+3V3"}), ("fab", "not wanted", set()),
+        ("mill", "unstated", {"+3V3"}), ("mill", "wanted", {"GND", "+3V3"}),
+    ],
+)  # fmt: skip
+def test_ground_areas_are_for_fabs_unless_the_description_says_otherwise(kind, pours, nets):
+    plan = tabbed(pours=pours)
+    changes = {"kind": kind} | ({"max_layers": 1, "plated_holes": False} if kind == "mill" else {})
+    machine = f.MACHINE.model_copy(update=changes)
+    design = placed_board(plan, SPOTS, 30, 20)
+    design.board.tracks = [Track(net="GND", x1=20, y1=17, x2=24, y2=17, width=0.2, layer="F.Cu")]
+    done, _ = pour(plan, design, machine)
+    assert {z.net for z in done.board.zones} == nets
+    assert not done.board.vias or kind == "fab"
+
+
+def test_a_hot_tab_without_copper_costs_score():
+    from freppy.author.score import score, why_worse
+
+    good = {"wire_mm": 10, "vias": 0, "area_mm2": 600, "slack": 1, "tab_copper": 1.0}
+    bad = good | {"tab_copper": 0.5}
+    plan = tabbed()
+    assert score(plan, good) == score(plan, {k: v for k, v in good.items() if k != "tab_copper"})
+    assert score(plan, good) - score(plan, bad) == pytest.approx(5)
+    assert why_worse(plan, bad, good) == (
+        "Less copper on a heat tab: 50% against 100% of what it needs"
+    )
+
+
+# The filled board
+
+
+async def test_the_best_board_is_filled_and_judged_again(monkeypatch):
+    area = Zone(net="GND", layers=["F.Cu"], polygon=[(1, 1), (5, 1), (5, 5)])
+
+    def poured(plan, design, machine):
+        board = design.board.model_copy(update={"zones": [area]})
+        return design.model_copy(update={"board": board}), []
+
+    monkeypatch.setattr("freppy.author.evaluate.pour", poured)
+    calls = []
+
+    def fill(design, machine):
+        calls.append(design)
+        zones = [z.model_copy(update={"filled": {"F.Cu": [[(0, 0), (1, 0), (0, 1)]]}})
+                 for z in design.board.zones]  # fmt: skip
+        return design.model_copy(update={"board": design.board.model_copy(update={"zones": zones})})
+
+    def check(design, machine):
+        bad = len(calls) == 1 and any(z.filled for z in design.board.zones)
+        return [finding("frep_clearance", "Too close")] if bad else []
+
+    tools = f.toolkit(fill=fill, field_check=check)
+    found, events = await go(FakeWorker(f.replies()), tools=tools, candidates=8)
+    assert len(calls) == 2
+    assert found[0].legal and all(z.filled for z in found[0].design.board.zones)
+    lost = next(c for c in found if "filled" in c.lost_because)
+    assert not lost.legal and "Too close" in lost.lost_because
+    assert events[-1]["best"] == found[0].id
+
+
+async def test_a_ground_area_that_was_asked_for_and_left_out_is_said(monkeypatch):
+    monkeypatch.setattr("freppy.author.evaluate.pour", lambda plan, design, machine: (design, []))
+    wanted = f.SPEC | {"pours": "wanted"}
+    found, _ = await go(FakeWorker(f.replies(spec=wanted)))
+    assert any(x.rule == "author.unmet-demand" and "ground area" in x.title for x in found[0].findings)
+    found, _ = await go(FakeWorker(f.replies()))
+    assert not any(x.rule == "author.unmet-demand" for x in found[0].findings)
+
+
+async def test_without_kicad_the_unfilled_areas_are_a_gap():
+    def fill(design, machine):
+        raise ExportError("filling zones needs an installed KiCad")
+
+    tools = f.toolkit(fill=fill)
+    found, _ = await go(FakeWorker(f.replies()), tools=tools)
+    said = next(x for x in found[0].findings if x.rule == "author.unfilled")
+    assert found[0].legal and said.is_gap
+
+
+# Silkscreen
+
+
+def test_labels_keep_off_the_silkscreen():
+    from freppy.export import Silk
+
+    plan = pair()
+    design = placed_board(plan, {"R1": Placement(x=4, y=5), "R2": Placement(x=12, y=5)})
+    free = label(plan, design, f.MACHINE)[0].part("R1").label
+    line = ((free.x - 2, free.y - 2), (free.x + 2, free.y + 2))
+    silk = [Silk("R1", "F.SilkS", 0.12, line)]
+    moved = label(plan, design, f.MACHINE, silk)[0].part("R1").label
+    assert (moved.x, moved.y) != (free.x, free.y)
+    back = [Silk("R1", "B.SilkS", 0.12, line)]
+    assert label(plan, design, f.MACHINE, back)[0].part("R1").label == free
+
+
+def test_the_solver_gets_the_true_shape_of_every_pad():
+    loop = [(-0.5, -0.5), (0.5, -0.5), (0, 0.5)]
+    pads = [
+        Pad(ref="", number="1", x=0, y=0, width=1, height=1, shape="custom", polygons=[loop],
+            layers=["F.Cu"]),
+        Pad(ref="", number="2", x=3, y=0, width=2, height=1, shape="oval", drill=1.2,
+            drill_height=0.6, drill_offset=(0.2, 0), layers=["*.Cu"]),
+        Pad(ref="", number="", x=6, y=0, width=1, height=1, shape="circle", drill=1, plated=False,
+            layers=["*.Cu"]),
+    ]  # fmt: skip
+    outline = [(-1, -1), (7, -1), (7, 1), (-1, 1)]
+    shape = PartShape(name="n", source="s", pads=pads, courtyard=outline)
+    plan = Plan(title="t", parts=[PlanPart(ref="J1", value="", source="s", shape=shape)])
+    data = program_data(plan, Idea(name="i", rationale="", rules=[]), Variant(width=20, height=20),
+                        f.MACHINE)  # fmt: skip
+    one, two, three = data["parts"][0]["pads"]
+    assert one["shape"] == "custom" and one["polygons"] == [loop]
+    assert (two["drill"], two["drill_height"], two["drill_offset"]) == (1.2, 0.6, (0.2, 0))
+    assert three["pin"] == "" and not three["plated"]
+    BoardProgram.model_validate(data)

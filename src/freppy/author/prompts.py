@@ -45,18 +45,20 @@ def spec(text: str, machine: Machine) -> str:
 {machine_text(machine)}
 
 - requirements: what the board must do, one short testable statement each.
-- assumptions: every choice you make that the description does not state.
+- assumptions: every choice you make that the description does not state, as settled statements.
 - If an assumption leaves a doubt about whether the board will work, choose another part or value \
 that removes the doubt.
-- The tool draws parts, tracks, vias and one ground pour on each copper layer: no other pours, \
-slots or board text. Never assume one; if the board needs it to work, choose parts that do not.
+- pours: whether the description itself asks for ground pours or planes, or refuses them.
+- The tool draws parts, tracks, vias, one ground pour on each copper layer and a copper area on the \
+tab of a chip that needs it for heat: no other pours, slots or board text. Never assume one; if the \
+board needs it to work, choose parts that do not.
 - questions: only what a person must answer and you cannot settle with a safe assumption.
 - impossible: set it only if the description contradicts itself or physics, or asks for what this \
 machine cannot make.
 - width, height: the board size in mm if the description gives one, otherwise 0. size_is: \
 "at most" for wording such as "no larger than" or "must fit in".
 - placement: each demand in the description about where something sits, such as "connector on the \
-left edge" or "holes in the corners". Do not add your own wishes.
+left edge" or "holes in the corners". Not the board size, and not your own wishes.
 - functional: placement that the board needs to do its job although the description does not say \
 so. Think of what each sensor measures and what on this board would disturb it, what must face \
 outwards or be reached by hand, what gets hot, and what is sensitive to noise. Name the parts and \
@@ -103,9 +105,11 @@ def netlist(
 - datasheet_facts are quoted from the chips' own datasheets and outrank what you remember. Keep \
 every pin inside its limits over the whole range of its signal, also with a trimmer at either end \
 and a sensor at its extremes. Change the circuit when a signal can leave its range; a note is not \
-enough. Meet each requirement that applies here.
+enough. An output reaches only the voltage the facts give for it, often well below the supply: what \
+it drives must still switch fully there. Meet each requirement that applies here.
 - currents: for each supply net, the highest continuous current its loads draw: what the \
-description states, or the sum of what is on the net.
+description states, or the sum of what is on the net. volts: \
+its highest normal voltage.
 - Name pins as `U1.VCC` or `U1.8`. A name shared by several pads joins them all.
 - Name power nets by voltage or function: GND, +3V3, +5V, VIN. Use the voltage when it is known.
 - Every pin of every part must be in exactly one net or in no_connect. Pins that must not float \
@@ -128,7 +132,8 @@ Check each function in the description, then: supply and ground of each chip, po
 pins, pull-ups, resistor and capacitor values, required external parts (for a regulator also the \
 capacitor type and ESR it needs to be stable), and pins that must not float.
 Then take each entry of datasheet_facts, which are quoted from the chips' own datasheets, and work \
-out from the netlist whether the circuit stays inside it.
+out from the netlist whether the circuit stays inside it. Do the same for each output: whether what \
+it drives still switches fully on and off at the highest and lowest voltage the output can reach.
 
 ranges: list every signal and supply pin whose voltage range follows from datasheet_facts. For low \
 and high take the extremes of everything a user or the surroundings can do: a trimmer at either \
@@ -139,7 +144,7 @@ seem harmless, and do not repeat them as objections.
 - error: the board as wired would not do what is asked, could be damaged, or breaks a datasheet \
 requirement you are sure of. If a datasheet fact is broken, quote it in requirement.
 - Leave heat out: computed_heat lists it and code judges it. The board has a ground pour on each \
-copper layer and no other pours.
+copper layer and copper on heat tabs, but no other pours.
 - warning: it works but is weaker than good practice.
 - Every objection must name the pins or nets involved exactly as written in the netlist.
 - Pin names come from the library and are correct. Alternate functions may not be listed.

@@ -55,6 +55,9 @@ class SpecReply(Model):
         default_factory=list, max_length=8,
         description="Placement the function needs although the description does not say it",
     )  # fmt: skip
+    pours: Literal["wanted", "not wanted", "unstated"] = Field(
+        "unstated", description="What the description says about copper pours or ground planes"
+    )
     parts: list[PartNeed] = Field(max_length=60)
 
 
@@ -84,6 +87,7 @@ class ValueReply(Model):
 class RailCurrent(Model):
     net: Short
     amps: float = Field(ge=0, le=100, description="Highest continuous load current on this net")
+    volts: float = Field(0, ge=0, le=1000, description="Highest normal voltage of this net")
     basis: Short = Field(description="Where the number comes from")
 
 

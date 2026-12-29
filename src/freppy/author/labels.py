@@ -46,7 +46,31 @@ def _spots(body: Box, w: float, h: float):
     return found
 
 
-def label(plan: Plan, design: Design, machine: Machine) -> tuple[Design, list[str]]:
+def _strokes(silk: list, layer: str) -> list[Box]:
+    """Boxes that cover the silkscreen drawings on a layer."""
+    found = []
+    for item in silk:
+        if item.layer != layer:
+            continue
+        r, points = item.width / 2, list(item.points)
+        runs = [points] if item.filled else [[a, b] for a, b in itertools.pairwise(points)]
+        for run in runs:
+            xs, ys = [p[0] for p in run], [p[1] for p in run]
+            # A slanted line is cut up, or its box would cover far more than its ink.
+            slant = min(max(xs) - min(xs), max(ys) - min(ys))
+            n = 1 if item.filled else math.ceil(slant / 0.5) or 1
+            (ax, ay), (bx, by) = run[0], run[-1]
+            for k in range(n):
+                if n > 1:
+                    xs = [ax + (bx - ax) * t / n for t in (k, k + 1)]
+                    ys = [ay + (by - ay) * t / n for t in (k, k + 1)]
+                found.append((min(xs) - r, min(ys) - r, max(xs) + r, max(ys) + r))
+    return found
+
+
+def label(
+    plan: Plan, design: Design, machine: Machine, silk: list = ()
+) -> tuple[Design, list[str]]:
     """The design with each reference text in a free spot by its part, and the refs left hidden."""
     outline = design.board.outline[0]
     xs, ys = [p[0] for p in outline], [p[1] for p in outline]
@@ -74,6 +98,7 @@ def label(plan: Plan, design: Design, machine: Machine) -> tuple[Design, list[st
             _pad_box(p) for p in design.board.pads
             if p.drill or any(n in (f"{layer}.Cu", f"{layer}.Mask", "*.Cu", "*.Mask") for n in p.layers)
         ]  # fmt: skip
+        taken[side] += _strokes(silk, f"{layer}.SilkS")
         # Text on a via hole is unreadable even where mask covers the copper.
         taken[side] += [
             (v.x - v.size / 2, v.y - v.size / 2, v.x + v.size / 2, v.y + v.size / 2)

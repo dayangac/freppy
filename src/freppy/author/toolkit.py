@@ -101,6 +101,8 @@ class Toolkit:
     gather_facts: Callable[..., Any] = field(default=_Late("freppy.review", "gather_facts"))
     facts_notes: Callable[..., list[str]] = field(default=_Late("freppy.review", "facts_notes"))
     find_mouth: Callable[..., Any] = field(default=_Late("freppy.author.mouth", "find_mouth"))
+    silkscreen: Callable[..., list] = field(default=_Late("freppy.export", "silkscreen"))
+    fill: Callable[..., Design] = field(default=_Late("freppy.author.filled", "fill"))
     pairs: Callable[..., Any] = _pairs
     edge_gaps: Callable[..., list[float]] = _edge_gaps
 
@@ -124,6 +126,7 @@ def _anchor(plan: Plan, item: str) -> tuple[str, float]:
 
 
 def _pad_data(pad: Pad, name: str, cx: float, cy: float) -> dict:
+    known = ("rect", "circle", "oval", "roundrect", *(("trapezoid", "custom") if pad.polygons else ()))
     return {
         "pin": name,
         "x": pad.x - cx,
@@ -131,9 +134,12 @@ def _pad_data(pad: Pad, name: str, cx: float, cy: float) -> dict:
         "width": pad.width,
         "height": pad.height,
         "rotation": pad.rotation,
-        "shape": pad.shape if pad.shape in ("rect", "circle", "oval", "roundrect") else "rect",
+        "shape": pad.shape if pad.shape in known else "rect",
         "corner": pad.corner,
         "drill": pad.drill,
+        "drill_height": pad.drill_height,
+        "drill_offset": pad.drill_offset,
+        "plated": pad.plated,
         "polygons": pad.polygons,
     }
 
@@ -180,8 +186,8 @@ def program_data(plan: Plan, idea: Idea, variant: Variant, machine: Machine) -> 
         x0, y0, x1, y1 = box(part)
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         pads = [
-            _pad_data(p, p.number or f"~{n}", cx, cy)
-            for n, p in enumerate(part.shape.pads)
+            _pad_data(p, p.number, cx, cy)
+            for p in part.shape.pads
             if p.drill or any(name.endswith(".Cu") for name in p.layers)
         ]
         outline = [(x - cx, y - cy) for x, y in part.shape.courtyard]

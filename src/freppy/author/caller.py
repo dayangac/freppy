@@ -14,6 +14,7 @@ from . import prompts
 from .errors import AuthorStop
 
 Emit = Callable[..., None]
+STOPPED = "author.stopped"
 
 
 class Metered:
@@ -32,16 +33,20 @@ class Caller:
     """Asks the model for data, checks the answer, and sends precise errors back."""
 
     def __init__(
-        self, worker: Worker, emit: Emit, *, max_calls: int, max_cost_usd: float | None, tries: int
-    ) -> None:
+        self, worker: Worker, emit: Emit, *, max_calls: int, max_cost_usd: float | None,
+        tries: int, stop: Callable[[], bool] = lambda: False,
+    ) -> None:  # fmt: skip
         self.usage = Usage()
         self._worker = worker
         self._emit = emit
         self._max_calls = max_calls
         self._max_cost = max_cost_usd
         self._tries = tries
+        self._stop = stop
 
-    def _refuse_if_spent(self) -> None:
+    def _refuse(self) -> None:
+        if self._stop():
+            raise AuthorStop(STOPPED, "Stopped before any candidate was built")
         if self.usage.calls >= self._max_calls:
             raise AuthorStop("author.budget", "Budget used up", f"{self.usage.calls} model calls")
         if self._max_cost is not None and self.usage.cost_usd >= self._max_cost:
@@ -52,7 +57,7 @@ class Caller:
             )
 
     async def _call(self, step: str, prompt: str, schema: dict, system: str, **more) -> Any:
-        self._refuse_if_spent()
+        self._refuse()
         self._emit("model_started", step=step)
         began, spent, error = time.monotonic(), Usage(), None
         try:

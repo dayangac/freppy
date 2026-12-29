@@ -32,7 +32,7 @@ def prompts_for(worker, step):
 
 
 async def test_description_becomes_a_legal_board():
-    worker = FakeWorker(f.replies(), cost_usd=0.01)
+    worker = FakeWorker(f.placed_replies(), cost_usd=0.01)
     found, events = await go(worker)
     board = found[0]
     assert len(found) == 3 and board.legal and board.step == "done" and not board.lost_because and 0 < board.score <= 100
@@ -230,7 +230,7 @@ async def test_copper_that_differs_from_the_netlist_is_illegal():
 
 
 async def test_no_legal_placement_asks_for_a_new_layout_then_returns_the_closest():
-    worker = FakeWorker(f.replies())
+    worker = FakeWorker(f.placed_replies())
     found, events = await go(worker, tools=f.toolkit(solve=f.solve_never))
     assert found and not any(c.legal for c in found)
     assert "U1 and C1 overlap" in found[0].findings[0].title
@@ -247,7 +247,7 @@ async def test_crash_in_a_module_is_one_illegal_candidate():
 
 
 async def test_a_broken_module_does_not_burn_the_whole_count():
-    worker = FakeWorker(f.replies())
+    worker = FakeWorker(f.placed_replies())
     found, events = await go(worker, candidates=400, tools=f.toolkit(solve=f.solve_crashes))
     done = of(events, "search_finished")
     assert [(e["reason"], e["tried"]) for e in done] == [("crashed", 8)]
@@ -276,8 +276,21 @@ async def test_engine_budget_error_is_not_retried():
     assert len(prompts_for(worker, "netlist")) == 1
 
 
+async def test_without_demands_the_first_layout_needs_no_model():
+    worker = FakeWorker(f.replies())
+    found, _ = await go(worker, candidates=8)
+    assert found[0].legal and {c.note for c in found} == {"baseline"}
+    assert not prompts_for(worker, "layout")
+
+    worker = FakeWorker(f.replies())
+    await go(worker, tools=f.toolkit(solve=f.solve_never))
+    assert len(prompts_for(worker, "layout")) == 1
+
+
 async def test_failed_layout_call_falls_back_to_the_baseline():
-    found, events = await go(FakeWorker(f.replies(layout=WorkerError("offline"))))
+    found, events = await go(FakeWorker(f.replies(
+        spec=f.SPEC | {"functional": [f.LEFT]}, layout=WorkerError("offline")
+    )))
     assert found[0].legal and found[0].note == "baseline"
     assert of(events, "layout_fallback")
 
@@ -293,7 +306,7 @@ async def test_same_seed_same_boards_in_processes_and_in_line():
 
 
 async def test_search_ranks_links_parents_and_uses_no_more_calls():
-    worker = FakeWorker(f.replies())
+    worker = FakeWorker(f.placed_replies())
     found, events = await go(worker, candidates=32)
     scores = [c.score for c in found]
     assert scores == sorted(scores, reverse=True) and all(c.legal for c in found)
@@ -322,6 +335,7 @@ async def test_search_stops_when_the_score_levels_off():
 async def test_cancelling_ends_quickly_and_leaves_no_processes():
     import multiprocessing
 
+    before = set(multiprocessing.active_children())
     events = []
     task = asyncio.create_task(
         build(f.SPEC_TEXT, f.MACHINE, FakeWorker(f.replies()), candidates=500, jobs=2,
@@ -335,9 +349,10 @@ async def test_cancelling_ends_quickly_and_leaves_no_processes():
         await task
     assert time.monotonic() - began < 2
     assert events[-1]["type"] == "build_cancelled"
-    for child in multiprocessing.active_children():
+    own = set(multiprocessing.active_children()) - before
+    for child in own:
         child.join(5)
-    assert not multiprocessing.active_children()
+    assert not any(child.is_alive() for child in own)
 
 
 async def test_stop_keeps_what_was_found():
@@ -452,3 +467,24 @@ async def test_a_broken_on_candidate_does_not_break_the_build(caplog):
     found = await build(f.SPEC_TEXT, f.MACHINE, FakeWorker(f.replies()), jobs=0,
                         toolkit=f.toolkit(), on_candidate=broken)  # fmt: skip
     assert found[0].legal and "on_candidate failed" in caplog.text
+
+
+@pytest.mark.parametrize("step", ["spec", "parts", "netlist", "refute"])
+async def test_stop_is_asked_before_every_model_call(step):
+    order = ["spec", "parts", "netlist", "refute", "layout"]
+    worker = FakeWorker(f.placed_replies())
+    found, events = await go(worker, stop=lambda: len(worker.calls) > order.index(step))
+    assert [c.label for c in worker.calls] == [f"author.{s}" for s in order[: order.index(step) + 1]]
+    assert [x.rule for x in found[0].findings][:1] == ["author.stopped"]
+    assert events[-1]["type"] == "build_finished"
+
+
+async def test_stop_in_a_repair_round_keeps_the_boards_already_tried():
+    worker = FakeWorker(f.placed_replies())
+    seen = []
+    found, _ = await go(
+        worker, tools=f.toolkit(solve=f.solve_never), candidates=2,
+        stop=lambda: len(seen) >= 2, on_candidate=seen.append,
+    )  # fmt: skip
+    assert len(found) == 2 and found[0].design is not None
+    assert [c.label for c in worker.calls].count("author.layout") == 1

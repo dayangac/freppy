@@ -4,6 +4,7 @@ import difflib
 import math
 import re
 from collections import Counter, defaultdict
+from typing import Literal
 
 from pydantic import Field
 
@@ -55,6 +56,8 @@ class Plan(Model):
     size_limit: bool = False
     facts: dict[str, PartFacts] = Field(default_factory=dict)
     currents: dict[str, float] = Field(default_factory=dict)
+    volts: dict[str, float] = Field(default_factory=dict)
+    pours: Literal["wanted", "not wanted", "unstated"] = "unstated"
 
     def part(self, ref: str) -> PlanPart | None:
         return next((p for p in self.parts if p.ref == ref), None)
@@ -166,10 +169,12 @@ def apply_netlist(plan: Plan, reply: NetlistReply) -> tuple[Plan, list[str]]:
                     f"{part.ref} ({part.value}): pins {listed} are in no net and not in no_connect"
                 )
     currents = {c.net: c.amps for c in reply.currents}
+    volts = {c.net: c.volts for c in reply.currents if c.volts}
     errors += [f"currents: there is no net {n!r}" for n in currents if n not in nets]
     done = plan.model_copy(
-        update={"parts": parts, "nets": dict(nets), "no_connect": unused, "currents": currents}
-    )
+        update={"parts": parts, "nets": dict(nets), "no_connect": unused, "currents": currents,
+                "volts": volts}
+    )  # fmt: skip
     return done, errors
 
 

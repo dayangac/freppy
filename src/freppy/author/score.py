@@ -8,7 +8,10 @@ from ..models import Design, Machine
 from .plan import Plan, part_area
 from .toolkit import Toolkit, gap_limit
 
-WEIGHTS = {"wire": 0.30, "vias": 0.15, "area": 0.20, "slack": 0.15, "decoupling": 0.20}
+# `tabs` is 0 or less: a hot tab that lacks copper costs up to 10 points.
+WEIGHTS = {
+    "wire": 0.30, "vias": 0.15, "area": 0.20, "slack": 0.15, "decoupling": 0.20, "tabs": 0.10,
+}  # fmt: skip
 
 
 def links(plan: Plan) -> int:
@@ -89,11 +92,12 @@ def terms(plan: Plan, metrics: dict[str, float]) -> dict[str, float]:
         "area": min(1.0, 2 * part_area(plan) / metrics["area_mm2"]),
         "slack": metrics["slack"],
         "decoupling": 1.0 if near is None else 2 / (2 + near),
+        "tabs": metrics.get("tab_copper", 1.0) - 1,
     }
 
 
 def score(plan: Plan, metrics: dict[str, float]) -> float:
-    return round(100 * sum(WEIGHTS[k] * v for k, v in terms(plan, metrics).items()), 3)
+    return round(max(0.0, 100 * sum(WEIGHTS[k] * v for k, v in terms(plan, metrics).items())), 3)
 
 
 _WHY = {
@@ -104,6 +108,7 @@ _WHY = {
     "decoupling": (
         "decoupling_mm", "Capacitors further from supply pins: {0:.1f} mm against {1:.1f} mm"
     ),
+    "tabs": ("tab_copper", "Less copper on a heat tab: {0:.0%} against {1:.0%} of what it needs"),
 }  # fmt: skip
 
 

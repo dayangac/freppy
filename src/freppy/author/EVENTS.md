@@ -11,7 +11,7 @@ All values are JSON-ready. Text that came from the model or a library (`title`, 
 | `model_started` | `step` | a model call begins; `step` can also be `refute`. Calls of step `facts` overlap |
 | `model_finished` | `step`, `seconds`, `usage` (`Usage`), `error` or null | a model call ends |
 | `retry` | `step`, `attempt`, `errors: [str]` | a reply was rejected; the errors go back to the model |
-| `requirements` | `title`, `requirements`, `assumptions`, `questions`, `impossible`, `placement` (demands about where parts sit), `functional` (placement assumed from what the board does), `width`, `height` (0 = free), `size_is` (`exact` or `at most`) | the description was read |
+| `requirements` | `title`, `requirements`, `assumptions`, `questions`, `impossible`, `placement` (demands about where parts sit), `functional` (placement assumed from what the board does), `width`, `height` (0 = free), `size_is` (`exact` or `at most`), `pours` (`wanted`, `not wanted` or `unstated`) | the description was read |
 | `parts` | `parts: [{ref, value, role, footprint, pads, warnings}]` | library parts were chosen |
 | `facts` | `parts: [{ref, mpn, source, pins, limits, requirements}]` (the last three are counts), `missing: [str]` | datasheets of the chosen chips were read; again when parts change |
 | `netlist` | `attempt`, `parts: [{ref, value, footprint, pins: {number: name}}]`, `nets: {name: [pin]}`, `not_connected: [pin]` | every pin name was resolved |
@@ -26,7 +26,7 @@ All values are JSON-ready. Text that came from the model or a library (`title`, 
 | `build_finished` | `legal`, `best`, `score`, `reasons: [str]`, `usage` | once, last, unless cancelled |
 | `build_cancelled` | `usage` | last, when the task was cancelled |
 
-`search_finished.reason`: `legal` (first legal board, when `candidates=1`), `count` (all tried), `levelled` (the best score stopped rising), `stuck` (nothing legal and no longer getting closer), `crashed` (every candidate hit an internal error), `stopped` (the `stop` callback).
+`search_finished.reason`: `legal` (first legal board, when `candidates=1`), `count` (all tried), `levelled` (the best score stopped rising), `stuck` (nothing legal and no longer getting closer), `crashed` (every candidate hit an internal error), `stopped` (the `stop` callback, which is also asked before each model call).
 
 ## `candidate`
 
@@ -46,7 +46,7 @@ All values are JSON-ready. Text that came from the model or a library (`title`, 
 - `note` is the name of the layout idea, plus any machine limit the maker does not publish.
 - The design is never in an event. Take it from `on_candidate`, or from the list that `build` returns, which holds every candidate by the same id.
 - Candidates of one batch arrive in the order they finish, which can differ between runs. Ids, scores and the returned list do not.
-- `metrics` describe the routed board before the ground pour, so vias that only join ground areas are not counted.
+- `metrics` describe the routed board before the ground pour, so vias that only join ground areas are not counted. `tab_copper` (0 to 1) is there only when a chip needs copper on its tab: the share it got.
 - An illegal candidate has `score: null`. If placement failed, `metrics` holds only `placement_off_mm`.
 - `legal` here covers geometry and code checks. If the reviewer's objections still stand, or a placement demand could not be applied, the returned candidates are illegal even though these events said legal; `ranking` and `build_finished` are the final word.
 
@@ -56,12 +56,13 @@ All values are JSON-ready. Text that came from the model or a library (`title`, 
 
 - It is called directly, so it holds up the event loop: keep it short, and hand slow work such as disk writes to a queue or thread.
 - Treat the object as read-only. It is the one the search ranks and `build` returns.
+- Its zones are unfilled. Before `ranking`, KiCad fills the areas of the best board and every check runs again. If that fails, the board becomes illegal and the next best is tried.
 - It is not final. `ranking` can still set `lost_because` and make the candidate illegal, and those changes appear on this same object.
 - `design` is null when the variant failed before anything was placed. Id `none`, returned when a build stops early, has no event and no call.
 
 ## Score
 
-0 to 100, higher is better, legal boards only: `100 * sum(weight * term)`, each term in 0..1.
+0 to 100, higher is better, legal boards only: `100 * sum(weight * term)`, each term in 0..1 except `tabs`.
 
 | term | weight | value |
 |---|---|---|
@@ -69,6 +70,7 @@ All values are JSON-ready. Text that came from the model or a library (`title`, 
 | vias | 0.15 | `c / (c + 2 * vias)` |
 | area | 0.20 | `min(1, 2 * courtyard_area / board_area)` |
 | slack | 0.15 | smallest ratio of drawn size to machine limit, minus 1, held to 0..1; covers gaps between parts and tracks, tracks and vias to the board edge, and track width. A limit the maker does not publish is left out |
+| tabs | 0.10 | `tab_copper - 1`, so 0 or a loss of up to 10 points; 0 when no tab needs copper |
 | decoupling | 0.20 | `2 / (2 + mm)`, `mm` = mean centre distance from each supply pin to the nearest capacitor pad on its net; 1 when there is none |
 
 The score compares boards made from one description. It says nothing about whether the circuit is right.

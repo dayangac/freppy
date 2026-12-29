@@ -64,7 +64,7 @@ def test_symbol_that_extends_another_keeps_its_own_footprint():
 @needs_kicad
 async def test_real_modules_build_a_board_that_kicad_accepts(tmp_path):
     machine = get_machine("jlcpcb-2layer")
-    found = await build(f.SPEC_TEXT, machine, blinky(), candidates=1, jobs=0,
+    found = await build(f.SPEC_TEXT, machine, blinky(), candidates=6, jobs=0,
                         toolkit=OFFLINE)  # fmt: skip
     assert found[0].legal, [x.title for x in found[0].findings]
     try:
@@ -74,8 +74,8 @@ async def test_real_modules_build_a_board_that_kicad_accepts(tmp_path):
     from freppy.engine.drc import export_and_check
     from freppy.engine.modules import Modules
 
-    design = found[0].design
-    assert design.board.zones and all(p.label for p in design.parts)
+    design = next(c.design for c in found if c.legal and c.design.board.zones)
+    assert all(p.label for p in design.parts)
     board = tmp_path / "drc" / "b.kicad_pcb"
     said, _ = await asyncio.to_thread(export_and_check, Modules(), design, board, machine)
     assert [x.title for x in said if x.severity != "info"] == []

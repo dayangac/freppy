@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 
+from ..checks.names import is_ground
 from ..models import Candidate, Design, Finding, Machine, Model, Severity
 from . import copper
 from .errors import finding
@@ -10,6 +11,7 @@ from .plan import Plan
 from .pour import pour
 from .schemas import Idea
 from .score import measure, score, unpublished
+from .tabs import Tab, shares, tab_findings
 from .toolkit import Toolkit, Variant, realise
 
 log = logging.getLogger(__name__)
@@ -91,9 +93,7 @@ def _evaluate(
     done.design = design
     found = [
         *routed.findings,
-        *copper.compare(plan, design, toolkit.pairs),
-        *toolkit.field_check(design, machine),
-        *toolkit.machine_check(design, machine),
+        *judge(plan, design, machine, toolkit),
         *toolkit.circuit_check(design, plan.facts),
     ]
     if not routed.complete and not errors_in(found):
@@ -107,9 +107,20 @@ def _evaluate(
     done.legal = not errors_in(done.findings)
     if not done.legal:
         return _lost(done, [])
+    design, tabs = _poured(plan, design, machine, toolkit)
+    if (share := shares(tabs)) is not None:
+        done.metrics["tab_copper"] = share
+    done.findings += tab_findings(tabs)
+    if plan.pours == "wanted" and not any(is_ground(z.net or "") for z in design.board.zones):
+        done.findings.append(
+            finding(
+                "author.unmet-demand", "The ground area asked for was left out",
+                "A pad would hang on one thermal spoke, or the area would join nothing.",
+                Severity.warning, key="pour",
+            )
+        )  # fmt: skip
     done.score, done.step = score(plan, done.metrics), "done"
-    design = _poured(plan, design, machine, toolkit)
-    done.design, hidden = label(plan, design, machine)
+    done.design, hidden = label(plan, design, machine, toolkit.silkscreen(design))
     if hidden:
         done.findings.append(
             finding(
@@ -120,17 +131,25 @@ def _evaluate(
     return done
 
 
-def _poured(plan: Plan, design: Design, machine: Machine, toolkit: Toolkit) -> Design:
-    """The board with ground areas, or as it was if their vias would break a rule."""
-    filled = pour(plan, design, machine)
-    if filled is design:
-        return design
-    faults = [
-        *copper.compare(plan, filled, toolkit.pairs),
-        *toolkit.field_check(filled, machine),
-        *toolkit.machine_check(filled, machine),
+def judge(plan: Plan, design: Design, machine: Machine, toolkit: Toolkit) -> list[Finding]:
+    """What every check says about the copper of a routed board."""
+    return [
+        *copper.compare(plan, design, toolkit.pairs),
+        *toolkit.field_check(design, machine),
+        *toolkit.machine_check(design, machine),
     ]
-    return design if errors_in(faults) else filled
+
+
+def _poured(
+    plan: Plan, design: Design, machine: Machine, toolkit: Toolkit
+) -> tuple[Design, list[Tab]]:
+    """The board with copper areas, or as it was if their vias would break a rule."""
+    filled, tabs = pour(plan, design, machine)
+    if filled is design:
+        return design, tabs
+    if errors_in(judge(plan, filled, machine, toolkit)):
+        return design, [t.model_copy(update={"copper": t.pad}) for t in tabs]
+    return filled, tabs
 
 
 def _lost(done: Candidate, known: list[Finding]) -> Candidate:

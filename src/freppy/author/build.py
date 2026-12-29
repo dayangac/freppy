@@ -10,13 +10,14 @@ from typing import Any
 
 from ..checks.names import is_ground, is_power_pin
 from ..engine.cache import user_cache
+from ..export import ExportError
 from ..interfaces import Worker
 from ..models import Candidate, Finding, Machine, Severity
 from . import prompts
-from .caller import Caller
+from .caller import STOPPED, Caller
 from .circuit import choose_parts, read_spec, write_circuit
 from .errors import AuthorStop, finding
-from .evaluate import errors_in
+from .evaluate import errors_in, judge
 from .explore import Pool, Search, default_jobs, explore
 from .plan import (
     Plan,
@@ -61,8 +62,9 @@ async def build(
     Every candidate tried comes back: legal ones by score, then the rest, closest first. The list
     is never empty, so check `legal` on the first. Problems, a used up budget included, are
     findings and not exceptions. `on_candidate` gets each full candidate just before its event;
-    read it, do not change it. Cancelling the task ends model calls and worker processes;
-    `stop` ends the search and keeps its results. Datasheets and facts are kept in `cache`.
+    read it, do not change it. Cancelling the task ends model calls and worker processes.
+    `stop` is asked before each model call and each batch, and boards built so far are kept.
+    Datasheets and facts are kept in `cache`.
     """
     began = time.monotonic()
     count = 0
@@ -87,7 +89,9 @@ async def build(
 
     if candidates < 1:
         raise ValueError("candidates must be 1 or more")
-    caller = Caller(worker, emit, max_calls=max_calls, max_cost_usd=max_cost_usd, tries=tries)
+    caller = Caller(
+        worker, emit, max_calls=max_calls, max_cost_usd=max_cost_usd, tries=tries, stop=stop
+    )
     run = _Build(
         spec, machine, caller, toolkit or Toolkit(), emit, candidates, seed,
         default_jobs() if jobs is None else jobs, layout_rounds, stop, share,
@@ -172,6 +176,7 @@ class _Build:
             height=spec.height,
             size_fixed=spec.width > 0 and spec.size_is == "exact",
             size_limit=spec.width > 0 and spec.size_is == "at most",
+            pours=spec.pours,
         )
         self.emit("step_started", step="parts")
         parts = await choose_parts(self.caller, self.toolkit, self.machine, spec.parts, self.text)
@@ -202,8 +207,15 @@ class _Build:
     async def _ideas(
         self, plan: Plan, trouble: list[str]
     ) -> tuple[list[Idea], list[Finding]]:
-        """Layouts to explore, and the placement demands that none of them can promise."""
-        want = 1 if self.candidates == 1 else min(4, 2 + self.candidates // 16)
+        """Layouts to explore, and the placement demands that none of them can promise.
+
+        In replays the baseline scored better than the model's layouts, so the model is asked
+        only for the demands and one idea, or for more ideas once a round has failed.
+        """
+        demands = [*self.placement, *(f"(assumed) {t}" for t in self.functional)]
+        if not demands and not trouble:
+            return [baseline(plan)], []
+        want = 1 if not trouble or self.candidates == 1 else min(4, 2 + self.candidates // 16)
         size = (
             f"The board is {plan.width:g} x {plan.height:g} mm."
             if plan.size_fixed
@@ -216,7 +228,6 @@ class _Build:
             for p in plan.parts
             for x0, y0, x1, y1 in [box(p)]
         }
-        demands = [*self.placement, *(f"(assumed) {t}" for t in self.functional)]
         sideways = [p.ref for p in plan.parts if p.mouth and p.mouth.side]
         prompt = prompts.layout(
             self.text, describe(plan), self.machine, size, want, sizes, trouble, demands, sideways
@@ -237,6 +248,8 @@ class _Build:
         try:
             reply = await self.caller.ask("layout", prompt, LayoutReply, check)
         except AuthorStop as e:
+            if e.rule == STOPPED:
+                raise
             # The baseline needs no model, so a failed layout call does not end the build.
             self.emit("layout_fallback", reason=str(e))
             return [baseline(plan)], [
@@ -247,8 +260,8 @@ class _Build:
                 for n, text in enumerate(demands, 1)
             ]
         ideas = reply.ideas[:want]
-        if self.candidates > 1:
-            ideas.append(baseline(plan))
+        # The first idea gets the first try, and a single board has few of them.
+        ideas = [baseline(plan), *ideas]
         unmet = [
             finding(
                 "author.unmet-demand",
@@ -268,8 +281,16 @@ class _Build:
         attempts: list[Candidate] = []
         unmet: list[Finding] = []
         for n in range(self.rounds):
+            if attempts and self.stop():
+                break
             self.emit("step_started", step="layout", round=n)
-            ideas, unmet = await self._ideas(plan, trouble)
+            try:
+                ideas, unmet = await self._ideas(plan, trouble)
+            except AuthorStop:
+                # Only a stop gets here, and it keeps the boards of earlier rounds.
+                if not attempts:
+                    raise
+                break
             self.emit("ideas", ideas=[i.model_dump() for i in ideas])
             search = Search(plan, ideas, self.machine, self.seed + n, "c" if not n else f"r{n}c")
             pool = Pool(plan, ideas, self.machine, self.toolkit, self.jobs)
@@ -290,7 +311,7 @@ class _Build:
             if legal:
                 break
             if not attempts:
-                raise AuthorStop("author.stopped", "Stopped before any candidate was built")
+                raise AuthorStop(STOPPED, "Stopped before any candidate was built")
             if why == "stopped":
                 break
             if why == "crashed":
@@ -298,7 +319,33 @@ class _Build:
                 break
             trouble = failures(ranked)
             self.emit("repair", round=n + 1, failures=trouble)
-        return self._finish(plan, sorted(attempts, key=_order), notes + unmet)
+        notes = notes + unmet
+        if not errors_in(notes):
+            await self._fill(plan, attempts)
+        return self._finish(plan, sorted(attempts, key=_order), notes)
+
+    async def _fill(self, plan: Plan, found: list[Candidate]) -> None:
+        """Fill the copper areas of the best board and check it again, until one passes."""
+        for c in sorted((c for c in found if c.legal), key=_order):
+            if not any(z.net for z in c.design.board.zones):
+                return
+            try:
+                design = await asyncio.to_thread(self.toolkit.fill, c.design, self.machine)
+            except ExportError as e:
+                c.findings.append(
+                    finding(
+                        "author.unfilled", "The copper areas were not filled, so not checked",
+                        str(e), Severity.info, is_gap=True,
+                    )
+                )  # fmt: skip
+                return
+            faults = errors_in(judge(plan, design, self.machine, self.toolkit))
+            if not faults:
+                c.design = design
+                return
+            c.legal, c.score, c.step = False, None, "check"
+            c.findings += faults
+            c.lost_because = f"Failed a check once its copper areas were filled: {faults[0].title}"
 
     def _finish(
         self, plan: Plan, found: list[Candidate], notes: list[Finding]

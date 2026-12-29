@@ -12,7 +12,7 @@ from . import prompts
 from .caller import Caller, Metered
 from .copper import islands
 from .errors import AuthorStop, finding
-from .heat import heat, heat_findings
+from .heat import heat, heat_findings, missing_loads
 from .plan import (
     REF,
     Plan,
@@ -382,7 +382,8 @@ async def write_circuit(
         )
         # Warnings are worth one more try, but only errors keep the circuit from going on.
         serious = [f for f in standing if f.severity == Severity.error]
-        useful = [f for f in standing if f.severity == Severity.warning]
+        # A gap is a figure nobody has, so another round cannot fill it.
+        useful = [f for f in standing if f.severity == Severity.warning and not f.is_gap]
         if not serious and (attempt > 1 or not useful):
             break
         notes = [f"{f.severity}: {f.title}. {f.detail}"[:700] for f in [*serious, *useful]]
@@ -486,7 +487,8 @@ async def _netlist(
             errors += [f"remove_parts: no part {r!r}" for r in reply.remove_parts if r not in taken]
             if errors or reply.add_parts or reply.remove_parts:
                 return errors
-            return apply_netlist(current, reply)[1]
+            planned, errors = apply_netlist(current, reply)
+            return errors or missing_loads(planned)
 
         reply = await caller.ask(
             "netlist",

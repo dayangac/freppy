@@ -147,6 +147,10 @@ def nothing(*_):
     return []
 
 
+def fill_nothing(design, machine):
+    return design
+
+
 def fake_machine_check(design, machine):
     pads = sorted((p for p in design.board.pads), key=lambda p: (p.ref, p.x))
     for a, b in itertools.pairwise(pads):
@@ -175,6 +179,8 @@ def toolkit(**changes):
         "gather_facts": no_facts,
         "facts_notes": nothing,
         "find_mouth": nothing_there,
+        "silkscreen": nothing,
+        "fill": fill_nothing,
         "pairs": pairs,
         "edge_gaps": nothing,
     }
@@ -229,6 +235,16 @@ def idea(name, *rules):
 
 LAYOUT = {"demands": [], "ideas": [idea("one", rule("near", "C1.1", "U1.VCC"), rule("edge", "J1", edge="left"))]}
 CLEAN = {"objections": []}
+LEFT = "Header on the left edge"
+# With a placement demand the layout step asks the model; without one the baseline is enough.
+PLACED = SPEC | {"placement": [LEFT]}
+PLACED_LAYOUT = LAYOUT | {
+    "demands": [{"number": 1, "rules": [rule("edge", "J1", edge="left")], "unmet": ""}]
+}
+
+
+def placed_replies(**changes):
+    return replies(**({"spec": PLACED, "layout": PLACED_LAYOUT} | changes))
 
 
 def replies(**changes):
