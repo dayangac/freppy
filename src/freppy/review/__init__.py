@@ -1,5 +1,6 @@
 from .board import review
-from .core import is_unverified, propose_fix, verify
+from .claims import is_unverified, verify
+from .core import propose_fix
 from .facts import gather_facts
 from .sources import facts_findings, facts_notes
 from .worker import ClaudeCliWorker, FakeWorker

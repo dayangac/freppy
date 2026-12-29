@@ -7,9 +7,9 @@ import pytest
 from review_helpers import LDO_PAGES, design, facts_reply, make_pdf, part, pin_row, pins_reply
 
 from freppy.models import Finding, Location
-from freppy.review import FakeWorker, facts_findings, facts_notes, gather_facts
+from freppy.review import FakeWorker, facts_findings, facts_notes, fetch, gather_facts
 from freppy.review.fetch import keep_pdf
-from freppy.review.sources import needed
+from freppy.review.sources import most_useful_first
 
 SOT = "Package_TO_SOT_SMD:SOT-23-5"
 
@@ -37,25 +37,49 @@ def board(tmp_path, *parts):
     return design(list(parts), str(tmp_path / "b.kicad_sch"))
 
 
-def test_parts_in_claims_come_first_then_regulators_and_buses():
+def test_a_deep_run_reads_regulators_and_bus_parts_first():
     parts = [
         chip("U1", ["VDD", "GND", "TXD", "RXD", "X"]),
         chip("U2", ["VIN", "GND", "EN", "FB"]),
         chip("U3", ["A", "B", "C", "D", "E"]),
         chip("U4", ["A", "B", "C", "D", "E", "F"]),
     ]
-    assert [p.ref for p in needed(parts, [claim("U4")])] == ["U4", "U2", "U1"]
+    assert [p.ref for p in most_useful_first(parts)] == ["U2", "U1", "U3", "U4"]
 
 
 async def test_parts_nobody_needs_are_not_read_and_are_named(tmp_path):
     other = chip("U3", ["A", "B", "C", "D", "E"], value="XR9999")
-    design_ = board(tmp_path, chip("U1", ["A"] * 5), other)
+    # A regulator on a bus is not read either if nothing asks about it.
+    buck = chip("U4", ["VIN", "GND", "EN", "FB", "SDA"], value="XR8888")
+    design_ = board(tmp_path, chip("U1", ["A"] * 5), other, buck)
     worker = scripted()
     facts = await gather_facts(design_, worker, tmp_path / "c", claims=[claim("U1")])
     assert set(facts) == {"U1"}
-    assert not any(c.label.endswith("U3") for c in worker.calls)
-    notes = facts_notes(design_, facts, tmp_path / "c")
-    assert any("U3 (XR9999)" in n and "no claim or code check" in n for n in notes)
+    assert {c.label.split(":")[1] for c in worker.calls} == {"U1"}
+    [note] = [n for n in facts_notes(design_, facts, tmp_path / "c") if "XR9999" in n]
+    assert "U4 (XR8888)" in note and "not read, because this was not a deep check" in note
+    assert set(await gather_facts(design_, scripted(), tmp_path / "c")) == {"U1", "U3", "U4"}
+
+
+async def test_nothing_is_read_for_an_empty_list_but_cached_facts_are_used(tmp_path):
+    first, second = chip("U1", ["A"] * 5), chip("U2", ["A"] * 5, value="XR3301B")
+    both, cache = board(tmp_path, first, second), tmp_path / "c"
+    worker = scripted()
+    assert await gather_facts(both, worker, cache, claims=[]) == {}
+    assert worker.calls == []
+    await gather_facts(both, worker, cache, claims=[claim("U1")])
+    assert set(await gather_facts(both, FakeWorker(), cache, claims=[])) == {"U1"}
+
+
+async def test_nothing_is_downloaded_for_a_part_nobody_asks_about(tmp_path, monkeypatch):
+    async def refuse(url, **options):
+        raise AssertionError(f"downloaded {url}")
+
+    monkeypatch.setattr(fetch, "get", refuse)
+    link = {"datasheet": "https://example.com/XR3301.pdf"}
+    public = board(tmp_path, chip("U1", ["A"] * 5).model_copy(update=link))
+    assert await gather_facts(public, FakeWorker(), tmp_path / "c", claims=[]) == {}
+    assert "not a deep check" in facts_notes(public, {}, tmp_path / "c")[0]
 
 
 async def test_the_budget_stops_new_parts_but_not_cached_ones(tmp_path):
@@ -121,6 +145,15 @@ async def test_a_package_the_part_number_contradicts_is_a_finding(tmp_path):
     assert (found.rule, found.origin, found.severity) == ("review.footprint", "review", "error")
     assert "VQFN-32" in found.title and "TQFP-32" in found.title
     assert (found.evidence[1].page, found.evidence[1].source) == (1, "x.pdf")
+
+
+async def test_a_cached_package_conflict_is_found_again_without_a_claim(tmp_path):
+    [found] = await conflicts(tmp_path)
+    u5 = part("U5", "XR900RHB", {"1": ("A", None), "2": ("B", None)}, datasheet="x.pdf")
+    u5.footprint = "Package_QFP:TQFP-32_5x5mm"
+    d = design([u5], str(tmp_path / "b.x"))
+    await gather_facts(d, FakeWorker(), tmp_path / "c", claims=[])
+    assert [f.id for f in facts_findings(d, tmp_path / "c")] == [found.id]
 
 
 @pytest.mark.parametrize(

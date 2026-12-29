@@ -229,12 +229,14 @@ def pdf_links(html: str, base: str, part: Part) -> list[str]:
     return sorted(ranked, key=lambda u: -ranked[u])[:MAX_LINKS]
 
 
-async def _from_link(part: Part, link: str, cache: Path) -> Sheet:
+async def _from_link(part: Part, link: str, cache: Path, download: bool) -> Sheet:
     remembered = cache / "links" / f"{hashlib.sha256(link.encode()).hexdigest()}.json"
     for url in (link, _recall(remembered)):
         content = fetch.cached_pdf(url, cache) if url else None
         if content and (url == link or await _covers(content, part, cache)):
             return Sheet(content, url, cache)
+    if not download:
+        raise DatasheetError("not downloaded")
     content, final = await fetch.get(link)
     if fetch.is_pdf(content):
         fetch.keep_pdf(link, content, cache)
@@ -283,7 +285,9 @@ def matters(part: Part) -> bool:
     return not part.dnp and len(part.pins) > 1 and prefix(part.ref) not in TRIVIAL
 
 
-async def find_sheet(part: Part, root: Path, cache: Path, shared: Path | None = None) -> Sheet:
+async def find_sheet(
+    part: Part, root: Path, cache: Path, shared: Path | None = None, download: bool = True
+) -> Sheet:
     """A PDF the user put in `datasheets/`, or else the one the design links to. Only what comes
     from a public link goes into `shared`; a local file may be private."""
     sheet, problem = await _from_folder(part, root, cache)
@@ -294,7 +298,7 @@ async def find_sheet(part: Part, root: Path, cache: Path, shared: Path | None = 
         if link in ("", "~"):
             raise DatasheetError("the design has no datasheet link for it")
         if "://" in link and not link.startswith("file://"):
-            return await _from_link(part, link, shared or cache)
+            return await _from_link(part, link, shared or cache, download)
         return Sheet(await fetch.load_pdf(link, [root, cache], cache), link, cache)
     except DatasheetError as e:
         raise DatasheetError(f"{problem}; {e}" if problem else str(e)) from None
@@ -305,7 +309,7 @@ def file_to_add(part: Part) -> str | None:
     return f"{FOLDER}/{re.sub(r'[^A-Za-z0-9._+-]+', '-', names[0])}.pdf" if names else None
 
 
-NOT_NEEDED = "not read: no claim or check needed it"
+NOT_NEEDED = "not read, because this was not a deep check"
 _BUS = re.compile(
     r"(?:^|[^A-Z])(?:U?S?ART\d*_)?(?:TXD?|RXD?|SDA|SCL|MOSI|MISO|SDI|SDO|SCLK|SCK|CAN_?[HL]|D[+-]|USB_?D[PM])"
     r"\d*(?:$|[^A-Z])",
@@ -314,20 +318,16 @@ _BUS = re.compile(
 _REGULATOR = re.compile(r"FB|ADJ|VFB|SW|LX|VOUT|VREG|BOOT|BST", re.IGNORECASE)
 
 
-def needed(parts: list[Part], claims: list[Finding]) -> list[Part]:
-    """Parts named in claims, then regulators and parts on buses. The cheapest tables come first."""
-    named = {x.ref for f in claims for x in f.locations if x.ref}
+def most_useful_first(parts: list[Part]) -> list[Part]:
+    """Regulators, then parts on buses, then the rest, because the budget may run out."""
 
     def tier(part: Part) -> int:
-        if part.ref in named:
-            return 0
         if len(part.pins) >= 3 and any(_REGULATOR.fullmatch(p.name.strip()) for p in part.pins):
-            return 1
-        on_bus = sum(bool(_BUS.search(p.name) or _BUS.search(p.net or "")) for p in part.pins)
-        return 2 if on_bus and len(part.pins) >= 4 else 3
+            return 0
+        on_bus = any(_BUS.search(p.name) or _BUS.search(p.net or "") for p in part.pins)
+        return 1 if on_bus and len(part.pins) >= 4 else 2
 
-    ranked = sorted(parts, key=lambda p: (tier(p), len(p.pins), p.ref))
-    return [p for p in ranked if tier(p) < 3]
+    return sorted(parts, key=lambda p: (tier(p), len(p.pins), p.ref))
 
 
 def _notes_file(design: Design, cache: Path) -> Path:
@@ -434,8 +434,5 @@ def facts_notes(design: Design, facts: dict[str, PartFacts], cache: Path) -> lis
         out.append(f"{who}{more}: no datasheet facts{f' ({reason})' if reason else ''}. {advice}.")
     if skipped:
         more = f" and {len(skipped) - 12} more" if skipped[12:] else ""
-        pinouts.append(
-            f"{', '.join(skipped[:12])}{more}: datasheet facts not read, because no claim or code "
-            "check needed them"
-        )
+        pinouts.append(f"{', '.join(skipped[:12])}{more}: datasheet {NOT_NEEDED}")
     return out + pinouts

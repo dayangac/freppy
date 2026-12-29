@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import logging
 import re
@@ -8,13 +7,12 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..interfaces import Worker, WorkerError
+from ..interfaces import Worker
 from ..models import (
     Cite,
     Design,
     EditOp,
     Finding,
-    FindingStatus,
     Fix,
     Location,
     Part,
@@ -29,10 +27,7 @@ from .worker import ask
 log = logging.getLogger(__name__)
 
 DESIGN = "design"
-_NOT_RUN = "Not checked: the model call failed."
 MAX_EDITS = 12
-# A less certain refutation leaves the claim open, since a lost true claim costs a board.
-REFUTE = 0.7
 
 Topic = Literal[
     "power", "ground", "enable", "decoupling", "missing_part", "value", "voltage_limit",
@@ -51,12 +46,6 @@ class Claim(Protocol):
     title: str
     claim: str
     confidence: float
-
-
-class VerifyReply(_Reply):
-    reason: str = Field(max_length=2000)
-    verdict: Literal["refuted", "confirmed", "unsure"]
-    confidence: float = Field(ge=0, le=1)
 
 
 class NewPin(_Reply):
@@ -171,72 +160,6 @@ def dedupe(findings: list[Finding]) -> list[Finding]:
     return kept
 
 
-def _context(design: Design, facts: dict[str, PartFacts], finding: Finding) -> tuple[str, str, str]:
-    refs = [x.ref for x in finding.locations if x.ref]
-    for x in finding.locations:
-        net = design.net(x.net) if x.net and not x.ref else None
-        refs += [n.ref for n in net.nodes[:10]] if net else []
-    group = neighbourhood(design, list(dict.fromkeys(refs)))
-    places = "; ".join(
-        " ".join(
-            f"{k}={clean(v)}" for k, v in (("ref", x.ref), ("pin", x.pin), ("net", x.net)) if v
-        )
-        for x in finding.locations
-    )
-    return places, render(design, group), render_facts(facts, group)[0]
-
-
-def is_unverified(finding: Finding) -> bool:
-    """True if verify() could not check this finding, so it is neither confirmed nor refuted."""
-    return finding.verdict.startswith(_NOT_RUN)
-
-
-async def verify(
-    design: Design, facts: dict[str, PartFacts], findings: list[Finding], worker: Worker
-) -> list[Finding]:
-    """Try to refute each open model finding. Returns every input once, in order. Refuted ones
-    are `dismissed`, unchecked ones satisfy `is_unverified`, and other origins are unchanged."""
-
-    async def one(finding: Finding) -> Finding:
-        if finding.origin != "review" or finding.status != FindingStatus.open or finding.is_gap:
-            return finding
-        places, slice_text, facts_text = _context(design, facts, finding)
-        evidence = "\n".join(
-            f"{c.source}{f' p.{c.page}' if c.page else ''}: {clean(c.quote, 300)}"
-            for c in finding.evidence
-        )
-        prompt = prompts.VERIFY_TASK.format(
-            title=clean(finding.title, 200),
-            claim=prompts.data(finding.detail, "claim"),
-            locations=places,
-            evidence=prompts.data(evidence, "evidence"),
-            design=slice_text,
-            facts=facts_text,
-        )
-        result = finding.model_copy(update={"verdict": ""}, deep=True)
-        try:
-            reply = await ask(
-                worker, prompt, VerifyReply, system=prompts.VERIFY, label=f"verify:{finding.id}"
-            )
-        except WorkerError as e:
-            log.warning("could not verify %s: %s", finding.id, e)
-            result.confidence = min(finding.confidence, 0.4)
-            result.verdict = f"{_NOT_RUN} {e}"
-            return result
-        result.verdict = reply.reason.strip()
-        log.info("%s %s (%.2f): %s", finding.id, reply.verdict, reply.confidence, finding.title)
-        if reply.verdict == "refuted" and reply.confidence >= REFUTE:
-            result.status = FindingStatus.dismissed
-            result.confidence = min(finding.confidence, 1 - reply.confidence)
-        elif reply.verdict == "confirmed":
-            result.confidence = reply.confidence
-        else:
-            result.confidence = min(finding.confidence, reply.confidence, 0.5)
-        return result
-
-    return list(await asyncio.gather(*(one(f) for f in findings)))
-
-
 def to_edits(raw: list[RawEdit]) -> list[EditOp]:
     """Keep only the fields each operation uses."""
     edits = []
@@ -334,14 +257,35 @@ def edit_problems(design: Design, edits: list[EditOp]) -> list[str]:
     return problems
 
 
+def context(
+    design: Design, facts: dict[str, PartFacts], findings: list[Finding]
+) -> tuple[str, str]:
+    """The part of the design around these findings, and the datasheet facts for it."""
+    refs = []
+    for x in (x for f in findings for x in f.locations):
+        net = design.net(x.net) if x.net and not x.ref else None
+        refs += [x.ref] if x.ref else [n.ref for n in net.nodes[:10]] if net else []
+    group = neighbourhood(design, list(dict.fromkeys(refs)))
+    return render(design, group), render_facts(facts, group)[0]
+
+
+def places(finding: Finding) -> str:
+    return "; ".join(
+        " ".join(
+            f"{k}={clean(v)}" for k, v in (("ref", x.ref), ("pin", x.pin), ("net", x.net)) if v
+        )
+        for x in finding.locations
+    )
+
+
 async def propose_fix(
     design: Design, facts: dict[str, PartFacts], finding: Finding, worker: Worker
 ) -> Fix | None:
-    places, slice_text, facts_text = _context(design, facts, finding)
+    slice_text, facts_text = context(design, facts, [finding])
     prompt = prompts.FIX_TASK.format(
         title=clean(finding.title, 200),
         claim=prompts.data(finding.detail, "claim"),
-        locations=places,
+        locations=places(finding),
         design=slice_text,
         facts=facts_text,
         refs=prompts.data(" ".join(p.ref for p in design.parts), "design"),

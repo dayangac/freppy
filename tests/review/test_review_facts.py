@@ -582,3 +582,30 @@ def test_a_printed_part_value_stands_in_for_an_unsupported_demand():
     )
     page = "C1\n22uF\nC8 0.1uF"
     assert _demand(item, page) == ("The datasheet's circuit shows C1 22uF", "C1\n22uF")
+
+
+def test_a_page_with_the_thermal_resistance_is_sent():
+    pages = {n: "Register map bit field description. " * 60 for n in range(1, 60)}
+    pages[33] = "Thermal Information\nJunction-to-ambient thermal resistance 184 C/W"
+    assert 33 in choose_pages(pages, ldo_design().part("U1"))
+
+
+async def test_the_thermal_resistance_of_another_package_is_dropped(tmp_path):
+    lines = ["Thermal Resistance (Junction to Ambient)", "SOT25 184", "\u00b0C/W SO-8 114"]
+    pages = [*LDO_PAGES, lines]
+    (tmp_path / "ldo.pdf").write_bytes(make_pdf(pages))
+
+    def limit(value, quote):
+        return {
+            "parameter": "junction-to-ambient thermal resistance",
+            "pin": None, "min": None, "typ": value, "max": None,
+            "unit": "\u00b0C/W", "kind": "typical", "page": 4, "quote": quote,
+        }  # fmt: skip
+
+    both = facts_reply(limits=[limit(184, "SOT25 184"), limit(114, "SO-8 114")])
+    worker = FakeWorker({"pins:": pins_reply(), "facts:": both, "more:": {"requirements": []}})
+    board = ldo_design(str(tmp_path / "board.kicad_sch"))
+    facts = await gather_facts(board, worker, tmp_path / "cache")
+    assert [(x.typ, x.unit) for x in facts["U1"].limits] == [(184, "\u00b0C/W")]
+    prompt = next(c.prompt for c in worker.calls if c.label.startswith("facts:"))
+    assert "junction-to-ambient thermal resistance" in prompt and "copper area" in prompt

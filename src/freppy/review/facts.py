@@ -15,6 +15,7 @@ from weakref import WeakValueDictionary
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..checks.control import control_pins
 from ..interfaces import Worker, WorkerError, WorkerResult
 from ..models import Cite, Design, Finding, Limit, Part, PartFacts, PinFact
 from . import drawing, packages, prompts, topics
@@ -27,7 +28,7 @@ from .sources import (
     find_sheet,
     keep_notes,
     matters,
-    needed,
+    most_useful_first,
 )
 from .worker import ask
 
@@ -37,11 +38,16 @@ MAX_CHARS = 60_000
 MAX_PAGE_CHARS = 9_000
 SMALL_PDF_PAGES = 8
 
+PIN_PAGES = (
+    r"pin\s+(?:configurations?|functions?|descriptions?|assignments?|definitions?)"
+    r"|pinout|terminal\s+functions|connection\s+diagram"
+)
 _CATEGORIES = {
-    "pins": r"pin\s+(?:configurations?|functions?|descriptions?|assignments?|definitions?)"
-    r"|pinout|terminal\s+functions|connection\s+diagram",
+    "pins": PIN_PAGES,
     "absolute": r"absolute\s+maximum",
     "recommended": r"recommended\s+operating|operating\s+conditions|electrical\s+characteristics",
+    "thermal": r"thermal\s+(?:resistance|information|characteristics|data)|junction[\s-]+to[\s-]+ambient"
+    r"|R?(?:θ|Θ)\s?JA|copper\s+area",
     "application": r"typical\s+application|application\s+(?:circuit|information|hints)"
     r"|power\s+supply\s+recommendations|layout\s+(?:guidelines|considerations|recommendations)"
     r"|decoupling|(?:bypass|input|output|load|bootstrap)\s+capacitors?|(?:inductor|crystal)\s+selection"
@@ -54,9 +60,11 @@ _PIN_CHARS = 90_000
 MAX_TABLE_PAGES = 30
 MAX_DRAWING_PAGES = 40
 AT_ONCE = 4
+# A chip costs about as much to read as the rest of a small review.
+MAX_CONTROL_READS = 2
 MANY_FAILED = 0.10
 TOO_MANY_FAILED = 0.25
-_PER_CATEGORY = {"pins": 4, "absolute": 2, "recommended": 3, "application": 11}
+_PER_CATEGORY = {"pins": 4, "absolute": 2, "recommended": 3, "thermal": 2, "application": 11}
 
 
 class _Reply(BaseModel):
@@ -378,7 +386,7 @@ def _outline(part: Part) -> str:
 def _drawing_pages(pages: dict[int, str], pins: int, fitted: set[str]) -> list[int]:
     out = []
     for number, text in pages.items():
-        if not packages.families(text) & fitted or _is_contents(text):
+        if not packages.families(text) & fitted or is_contents(text):
             continue
         printed = {int(n) for n in re.findall(r"\b\d{1,3}\b", text)}
         numbered = len(printed & set(range(1, pins + 1))) >= pins / 2
@@ -458,6 +466,7 @@ def check_reply(
     pins: list[PinFact],
     mpn: str,
     source: str,
+    fitted: frozenset[str] | set[str] = frozenset(),
 ) -> tuple[list[Limit], list[PinFact]]:
     """Keep only the facts whose quote is on the cited page and supports the value. Without a
     settled pin table `known` is empty, and facts lose their pin number. A demand belongs to the
@@ -479,6 +488,11 @@ def check_reply(
         if not known or not found:
             return [""]
         return found if set(found) <= known else None
+
+    def other_package(limit: CitedLimit) -> bool:
+        """Whether a thermal figure stands in the row of a package that is not fitted."""
+        named = packages.families(limit.quote) if "/W" in limit.unit.upper() else set()
+        return bool(fitted and named and not fitted & named)
 
     requirements = []
     for p in reply.requirements:
@@ -503,13 +517,13 @@ def check_reply(
             cite=c.model_copy(),
         )
         for x in reply.limits
-        if (c := cite(x, pins_of(x.pin) is not None and _limit_ok(x)))
+        if (c := cite(x, pins_of(x.pin) is not None and _limit_ok(x) and not other_package(x)))
         for number in pins_of(x.pin) or []
     ]
     return limits, requirements
 
 
-def _is_contents(text: str) -> bool:
+def is_contents(text: str) -> bool:
     return len(re.findall(r"(?:\.\s?){5,}", text)) >= 5
 
 
@@ -520,7 +534,7 @@ def _rank(
     scores = {}
     for number, text in pages.items():
         hits = len(re.findall(pattern, text, re.IGNORECASE))
-        if not hits or _is_contents(text):
+        if not hits or is_contents(text):
             continue
         heading = re.search(rf"^[\s\d.]*(?:{pattern})", text, re.IGNORECASE | re.MULTILINE)
         scores[number] = min(hits, 5) + (4 if heading else 0)
@@ -746,14 +760,20 @@ async def _part_facts(
     cache: Path,
     shared: Path | None,
     decided: list[asyncio.Event],
+    read: bool,
 ) -> tuple[PartFacts, str, dict | None]:
     """The facts, why the pin table is missing if it is, and any package conflict. `decided` holds
-    an event for each more useful part and, last, this one: set once it has or needs no money."""
-    sheet = await find_sheet(part, design_folder(design), cache, shared)
+    an event for each more useful part and, last, this one: set once it has or needs no money.
+    Without `read`, only facts that are already in the cache are given."""
+    sheet = await find_sheet(part, design_folder(design), cache, shared, read)
     cache = sheet.store
     mpn = part.mpn or part.value or part.ref
     digest = hashlib.sha256(sheet.content).hexdigest()
     stored = _cache_file(cache, digest, mpn, design, part)
+    if not read:
+        if (found := _load(stored)) is None:
+            raise DatasheetError(NOT_NEEDED)
+        return _worded(found, design, part, mpn, sheet)
     # Two designs may ask for the same chip at once; the second waits and reads the result.
     lock = _locks.setdefault(str(stored), asyncio.Lock())
     # Before the lock, or two parts with one datasheet could wait for each other.
@@ -771,6 +791,12 @@ async def _part_facts(
                 saved = {"facts": found[0].model_dump(mode="json"), "note": found[1]}
                 saved["conflict"] = found[2]
                 write_atomic(stored, json.dumps(saved).encode())
+    return _worded(found, design, part, mpn, sheet)
+
+
+def _worded(
+    found: tuple[PartFacts, str, dict | None], design: Design, part: Part, mpn: str, sheet: Sheet
+) -> tuple[PartFacts, str, dict | None]:
     facts, note, conflict = found
     if conflict:
         conflict = conflict | {"source": sheet.source}
@@ -799,7 +825,8 @@ async def _surroundings(
         known |= {
             str(n) for n in range(1, max((int(k) for k in known if k.isdigit()), default=0) + 1)
         }
-    limits, needs = check_reply(reply, pages, known, pins, mpn, source)
+    fitted = packages.families(part.footprint or "")
+    limits, needs = check_reply(reply, pages, known, pins, mpn, source, fitted)
     if not reply.matches or not (missing := topics.missed(pages, chosen, needs)):
         return limits, needs, True
     log.info("%s: asking again about %s", part.ref, "; ".join(missing))
@@ -915,27 +942,40 @@ async def gather_facts(
     claims: list[Finding] | None = None,
     budget_usd: float | None = None,
 ) -> dict[str, PartFacts]:
-    """Facts by ref. With `claims`, only the parts that a claim or a code check needs are read."""
+    """Facts by ref. With `claims`, only the parts that those findings name are read, and a few
+    whose control pin sits on a rail with an unclear active level. Without it, every chip. Facts
+    that are already in the cache are given for all parts."""
     cache, purse = Path(cache), Purse(worker, budget_usd)
     groups: dict[tuple[str, ...], list[Part]] = {}
-    chosen = list(filter(matters, design.parts))
-    if claims is not None:
-        chosen = needed(chosen, claims)
-    for part in chosen:
+    named = {x.ref for f in claims or [] for x in f.locations}
+    ranked = most_useful_first(list(filter(matters, design.parts)))
+    unsettled = {p.ref for p in control_pins(design) if p.unsettled}
+    for part in sorted(ranked, key=lambda p: (p.ref not in named, p.ref not in unsettled)):
         name = part.mpn or part.value or part.ref
         key = ((part.datasheet or "").strip(), name, part.footprint or "")
         groups.setdefault(key, []).append(part)
     turn = asyncio.Semaphore(AT_ONCE)
     decided = [asyncio.Event() for _ in groups]
+    wanted = [any(p.ref in named for p in parts) for parts in groups.values()]
+    control = [
+        i
+        for i, parts in enumerate(groups.values())
+        if not wanted[i] and any(p.ref in unsettled for p in parts)
+    ]
+    for i in control[:MAX_CONTROL_READS]:
+        wanted[i] = True
 
     async def one(place: int, parts: list[Part]) -> tuple[PartFacts | None, str, dict | None]:
         # Units of the same part may use different pins, so the fullest symbol is asked for.
         lead = max(parts, key=lambda p: len(p.pins))
+        read = claims is None or wanted[place]
         async with turn:
             try:
                 order = decided[: place + 1]
-                return await _part_facts(design, lead, purse, cache, shared, order)
+                return await _part_facts(design, lead, purse, cache, shared, order, read)
             except (DatasheetError, WorkerError, OSError) as e:
+                if not read:
+                    return None, NOT_NEEDED, None
                 log.warning("%s: no datasheet facts: %s", lead.ref, e)
                 return None, str(e), None
             finally:
@@ -950,8 +990,5 @@ async def gather_facts(
                 found[part.ref] = facts.model_copy(deep=True)
             if note or conflict:
                 kept[part.ref] = {"note": clean(note, 300), "conflict": conflict}
-    for part in filter(matters, design.parts) if claims is not None else []:
-        if part not in chosen:
-            kept[part.ref] = {"note": NOT_NEEDED, "conflict": None}
     keep_notes(design, kept, cache)
     return found

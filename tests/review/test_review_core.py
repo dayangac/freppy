@@ -163,7 +163,9 @@ def verdict(kind: str, confidence: float) -> dict:
 async def test_verify_outcomes(finding):
     board = ldo_design()
     worker = FakeWorker([verdict("refuted", 0.8), verdict("confirmed", 0.95), verdict("unsure", 1)])
-    results = await verify(board, {}, [finding] * 3, worker)
+    results = []
+    for _ in range(3):
+        results += await verify(board, {}, [finding], worker, changed=True)
     assert [r.status for r in results] == ["dismissed", "open", "open"]
     assert [round(r.confidence, 2) for r in results] == [0.2, 0.95, 0.5]
     assert [r.verdict for r in results] == ["Because."] * 3
@@ -175,7 +177,7 @@ async def test_verify_outcomes(finding):
 async def test_a_doubtful_refutation_leaves_the_claim_open(finding, caplog):
     caplog.set_level("INFO")
     worker = FakeWorker([verdict("refuted", 0.6)])
-    [found] = await verify(ldo_design(), {}, [finding], worker)
+    [found] = await verify(ldo_design(), {}, [finding], worker, changed=True)
     assert (found.status, found.confidence) == ("open", 0.5)
     assert "refuted (0.60)" in caplog.text
 
@@ -183,7 +185,7 @@ async def test_a_doubtful_refutation_leaves_the_claim_open(finding, caplog):
 async def test_verify_leaves_checks_alone_and_survives_failure(finding):
     check = Finding(id="c1", rule="x", severity="error", title="t", detail="d")
     worker = FakeWorker([WorkerError("timed out")])
-    same, unverified = await verify(ldo_design(), {}, [check, finding], worker)
+    same, unverified = await verify(ldo_design(), {}, [check, finding], worker, changed=True)
     assert same == check
     assert unverified.status == FindingStatus.open
     assert unverified.confidence == 0.4
@@ -192,9 +194,10 @@ async def test_verify_leaves_checks_alone_and_survives_failure(finding):
 
 async def test_an_old_verdict_is_dropped_before_the_next_check(finding):
     board = ldo_design()
-    [failed] = await verify(board, {}, [finding], FakeWorker([WorkerError("timed out")]))
+    broken = FakeWorker([WorkerError("timed out")])
+    [failed] = await verify(board, {}, [finding], broken, changed=True)
     worker = FakeWorker([verdict("unsure", 0.6)])
-    [unsure] = await verify(board, {}, [failed], worker)
+    [unsure] = await verify(board, {}, [failed], worker, changed=True)
     assert not is_unverified(unsure)
     assert unsure.verdict == "Because."
     assert "Not checked" not in worker.calls[0].prompt

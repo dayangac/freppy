@@ -5,6 +5,7 @@ from review_helpers import LDO_PAGES, facts_reply, ldo_design, make_pdf, pins_re
 
 from freppy.models import PinFact
 from freppy.review import FakeWorker, gather_facts
+from freppy.review.facts import FactsReply, check_reply
 from freppy.review.topics import missed, pins_named
 
 
@@ -48,6 +49,25 @@ def test_unused_pins_share_a_name_but_not_their_demands():
     assert pins_named("NC", "Tie these pins to GND", table, ["10"]) == ["10"]
     assert pins_named("NC", "Leave floating", table, ["6", "7"]) == ["6", "7"]
     assert pins_named("NC", "Tie to GND", table, [""]) == []
+
+
+def test_opposite_demands_of_unused_pins_stay_apart():
+    rows = {"6,7": "6,7 NC Leave floating.", "10,11": "10,11 NC Tie these pins to GND."}
+    demands = [
+        {"number": n, "name": "NC", "function": "", "requirement": q.split("NC ")[1]}
+        | {"page": 1, "quote": q}
+        for n, q in rows.items()
+    ]
+    reply = FactsReply(matches=True, limits=[], requirements=demands)
+    table = pins(p6="NC", p7="NC", p10="NC", p11="NC")
+    known = {p.number for p in table}
+    _, found = check_reply(reply, {1: "\n".join(rows.values())}, known, table, "X", "x.pdf")
+    assert [(r.number, r.requirement[:3]) for r in found] == [
+        ("6", "Lea"),
+        ("7", "Lea"),
+        ("10", "Tie"),
+        ("11", "Tie"),
+    ]
 
 
 def test_exposed_pad_needs_a_pin_marked_as_pad():
