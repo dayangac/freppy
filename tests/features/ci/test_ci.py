@@ -1,10 +1,10 @@
 import json
 import shutil
-import subprocess
 from pathlib import Path
 from xml.etree import ElementTree
 
 import pytest
+from ci_tools import git, xmllint
 from typer.testing import CliRunner
 
 from freppy import cli
@@ -48,18 +48,11 @@ def engine(monkeypatch):
 
 @pytest.fixture
 def repo(tmp_path):
-    def git(*args):
-        subprocess.run(
-            ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
-             "-c", "commit.gpgsign=false", "-C", str(tmp_path), *args],
-            check=True, capture_output=True,
-        )  # fmt: skip
-
     (tmp_path / "hw").mkdir()
     (tmp_path / "hw/b.kicad_pcb").write_text(PCB.format(x=5))
-    git("init", "-q")
-    git("add", "-A")
-    git("commit", "-qm", "first")
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-qm", "first")
     return tmp_path
 
 
@@ -148,6 +141,39 @@ def test_a_link_to_a_design_outside_is_left_out(engine, repo, tmp_path_factory):
     assert "secret" not in ci(repo).output
 
 
+def test_a_pull_request_that_loosens_a_rule_fails_until_the_base_accepts_it(engine, repo):
+    project = repo / "hw/b.kicad_pro"
+
+    def write(**settings):
+        project.write_text(json.dumps({"board": {"design_settings": settings}}))
+
+    write(rules={"min_hole_to_hole": 0.3})
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "project")
+    assert ci(repo, "--base", "HEAD").exit_code == 0
+    write(rules={"min_hole_to_hole": 0.4})
+    assert ci(repo, "--base", "HEAD").exit_code == 0
+    hidden = "clearance|1|2|a|b"
+    for loose in (
+        {"rules": {"min_hole_to_hole": 0.2}},
+        {"rules": {"min_hole_to_hole": 0.3}, "rule_severities": {"clearance": "ignore"}},
+        {"rules": {"min_hole_to_hole": 0.3}, "drc_exclusions": [hidden]},
+    ):
+        write(**loose)
+        done = ci(repo, "--base", "HEAD")
+        assert done.exit_code == 1, done.output
+        assert "hw/b.kicad_pro:1" in done.output
+    base = project.read_text()
+    assert ci(repo, "--base", "HEAD", "--accept", "all", "--reason", "checked").exit_code == 0
+    assert ci(repo, "--base", "HEAD").exit_code == 1
+    git(repo, "add", "freppy-baseline.json")
+    git(repo, "commit", "-qm", "accept")
+    assert project.read_text() == base
+    assert ci(repo, "--base", "HEAD").exit_code == 0
+    write(rules={"min_hole_to_hole": 0.3}, drc_exclusions=[hidden, "clearance|3|4|c|d"])
+    assert ci(repo, "--base", "HEAD").exit_code == 1
+
+
 NASTY = "::error::x ##[add-path]y | `a` @team <img src=x> [l](http://e.example) \x1b[31m\x00\ufffe\u202e]]> \u200b"
 
 
@@ -195,10 +221,7 @@ def test_junit_counts(report):
 def test_junit_follows_the_schema(report, tmp_path, schema):
     path = tmp_path / "out.xml"
     path.write_text(output.junit(report), encoding="utf-8")
-    done = subprocess.run(
-        ["xmllint", "--nonet", "--noout", "--schema", str(SCHEMAS / schema), str(path)],
-        capture_output=True, text=True, check=False,
-    )  # fmt: skip
+    done = xmllint(SCHEMAS / schema, path)
     assert done.returncode == 0, done.stderr
 
 

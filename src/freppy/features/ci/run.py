@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 from ... import __version__
@@ -14,6 +14,7 @@ from ..diff.revisions import GitError, top_of
 from ..diff.sources import Side, _file_of, opened, pair_findings, worse
 from ..diff.words import change_line
 from .model import Accepted, Baseline, Checked, Item, Report
+from .rules import Loose, loosened
 
 if TYPE_CHECKING:
     from ...engine import Engine
@@ -136,7 +137,12 @@ async def _check_one(
             Item(finding=f, file=file, line=line) for f in findings for file, line in [lines.of(f)]
         ]
         if base:
-            await _compare_base(engine, path, base, now, findings, out)
+            found = await _compare_base(engine, path, base, now, findings, out)
+            source = PurePosixPath(lines.main)
+            out.items += [
+                Item(finding=x.finding(), file=str(source.with_suffix(x.suffix))) for x in found
+            ]
+            findings = [i.finding for i in out.items]
     accepted = [e.finding() for e in entries]
     pairs = pair_findings(accepted, findings)
     for i, j in pairs.items():
@@ -147,7 +153,7 @@ async def _check_one(
 
 async def _compare_base(
     engine: Engine, path: Path, base: str, now: Loaded, findings: list[Finding], out: Checked
-) -> None:
+) -> list[Loose]:
     try:
         async with opened(engine, Side(design_path=str(path), revision=base), confine=False) as was:
             before, missing = await asyncio.to_thread(kept_findings, engine, was)
@@ -158,12 +164,12 @@ async def _compare_base(
         if "does not exist" not in str(exc):
             raise
         out.notes.append(f"new design: it does not exist at {base}")
-        return
+        return []
     except ValueError as exc:
         out.notes.append(
             f"every finding counts as new, because the version at {base} is broken: {exc}"
         )
-        return
+        return []
     out.notes += [f"at {base} these checks did not run: {m}" for m in missing]
     out.changes = [change_line(c)[:300] for c in found.changes[:MOST_CHANGES]]
     pairs = pair_findings(before, findings, comparer)
@@ -171,3 +177,5 @@ async def _compare_base(
         if not worse(before[i], findings[j]):
             out.items[j].state = "known"
     out.gone = [f for i, f in enumerate(before) if i not in pairs]
+    out.problems += now.notes
+    return loosened(was.settings, now.settings)

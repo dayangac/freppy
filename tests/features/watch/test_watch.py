@@ -1,10 +1,12 @@
 import asyncio
 import json
 import os
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
+from freppy.chat.actions import ACTIONS
 from freppy.engine import Engine
 from freppy.engine.modules import Modules
 from freppy.features.diff import kept
@@ -20,6 +22,11 @@ PCB = (
     '(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "A"))) '
     '(gr_rect (start 0 0) (end 30 20) (layer "Edge.Cuts")))'
 )
+
+
+async def run_action(agent, name, **args):
+    action = ACTIONS[name]
+    return await action.run(agent, action.args(**args))
 
 
 def finding(name):
@@ -179,3 +186,15 @@ async def test_only_a_few_designs_at_once(engine, tmp_path):
         known.start("b4.kicad_pcb")
     for i in range(4):
         await known.stop(f"b{i}.kicad_pcb")
+
+
+async def test_the_chat_can_switch_it_on_and_off(engine, tmp_path):
+    (tmp_path / "b.kicad_pcb").write_text(PCB.format(x=5))
+    agent = SimpleNamespace(
+        engine=engine, activate=lambda path: None, active_design=lambda: "b.kicad_pcb"
+    )
+    done = await run_action(agent, "watch_design")
+    assert done.targets[0].tab == "x-watch"
+    assert watches(engine).get("b.kicad_pcb").active
+    await run_action(agent, "watch_design", on=False)
+    assert watches(engine).get("b.kicad_pcb") is None
