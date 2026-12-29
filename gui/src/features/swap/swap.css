@@ -1,0 +1,21 @@
+.swap-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.swap-main select { max-width: 260px; }
+.swap-now { font: 12px var(--mono); overflow-wrap: anywhere; min-width: 0; }
+.swap form, .swap-search { margin-bottom: 16px; }
+.swap-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px 16px; margin-bottom: 12px; }
+.swap-field, .swap-search { display: grid; gap: 4px; min-width: 0; }
+.swap label { font-size: 13px; }
+.swap input[type='text'], .swap input[type='search'] { width: 100%; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: none; font: 13px var(--mono); }
+.swap input::placeholder { color: var(--dim); }
+.swap-search ul { margin: 0; padding: 0; list-style: none; max-height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+.swap-search li button { display: grid; gap: 2px; width: 100%; padding: 7px 10px; border: 0; border-radius: 0; background: none; text-align: left; font-size: 13px; overflow-wrap: anywhere; white-space: normal; height: auto; }
+.swap-search li + li { border-top: 1px solid var(--line); }
+.swap-search li button:hover, .swap-search li button:focus-visible { background: var(--hover, var(--line)); }
+.swap-why { margin: 0 0 12px; padding: 0; list-style: none; font-size: 14px; }
+.swap-why li { padding: 5px 0 5px 10px; margin: 4px 0; border-left: 2px solid var(--line-strong); overflow-wrap: anywhere; }
+.swap-why li.bad { border-color: var(--err); }
+.swap-why li.open { border-color: var(--accent); }
+.swap-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: middle; }
+.swap-chips button { font: 12px var(--mono); padding: 1px 7px; overflow-wrap: anywhere; }
+.swap-left { margin: 10px 0; font-weight: 600; }
+.swap-save { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 12px 0 20px; }
