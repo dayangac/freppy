@@ -1,6 +1,6 @@
 import pytest
 
-from freppy.machine import check_machine, get_machine
+from freppy.machine import check_machine, edge_limit, get_machine
 from freppy.machine.shapes import board_shapes, close_pairs, groups, pad_ring
 from freppy.models import Board, Design, Label, Machine, Pad, Part, Track, Via, Zone
 
@@ -87,7 +87,17 @@ def test_vias_and_pads_have_their_own_ring_limit():
 def test_unpublished_limits_are_not_checked():
     design = board(pads=[pad(w=1.02, h=1.02, drill=1, layers=["*.Cu"]), pad("R2", x=0.6)])
     loose = FAB.model_copy(update={"min_annular": None, "edge_clearance": None})
-    assert rules(design, loose) == []
+    # Only KiCad's own room at the edge is left, as a warning.
+    assert [(f.rule, f.severity) for f in check_machine(design, loose)] == [("machine.edge", "warning")]
+
+
+def test_without_a_published_edge_limit_kicad_s_own_is_a_warning():
+    [found] = check_machine(board(pads=[pad(x=0.9)]), MILL)
+    assert found.rule == "machine.edge" and found.severity == "warning"
+    assert "KiCad" in found.detail and "0.5" in found.detail
+    assert edge_limit(MILL) == 0.5 and edge_limit(FAB) == 0.3
+    [crossing] = check_machine(board(pads=[pad(x=0.1)]), MILL)
+    assert crossing.severity == "error"
 
 
 def test_mill_leaves_a_narrow_gap_uncut():

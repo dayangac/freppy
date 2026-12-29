@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 
 from ..models import Design, Finding, Location, Machine, Severity
+from .profiles import edge_limit
 from .shapes import (
     OUTER,
     Shape,
@@ -322,14 +323,17 @@ def check_machine(design: Design, machine: Machine) -> list[Finding]:
     _hole_gaps(design, shapes, machine, report)
     _labels(design, machine, report)
     edges = outline_edges(board)
-    edge_limit = machine.edge_clearance or 0
+    limit = edge_limit(machine)
+    needs = f"{machine.name} needs" if machine.edge_clearance is not None else "KiCad asks for"
     copper = [s for s in shapes if s.kind != "hole" and s.layers & (set(OUTER) | set(board.layers))]
     if len(edges):
         for s, d in zip(copper, edge_distances(copper, edges), strict=True):
-            if d < edge_limit - SLACK:
+            if d < limit - SLACK:
                 what = "crosses the board edge" if d <= 0 else f"is {_mm(d)} from the board edge"
                 report.add(
                     "machine.edge", s.label, d, f"{s.label} is too close to the board edge",
-                    f"{s.label} {what}; {machine.name} needs {_mm(edge_limit)}.", [_place(s)],
+                    f"{s.label} {what}; {needs} {_mm(limit)}.", [_place(s)],
+                    Severity.error if machine.edge_clearance is not None or d <= 0 else Severity.warning,
+                    cited=machine.edge_clearance is not None,
                 )  # fmt: skip
     return report.findings()

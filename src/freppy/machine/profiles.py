@@ -98,3 +98,12 @@ def with_layers(machine: Machine, layers: int) -> Machine:
     if machine.max_layers > layers:
         return machine.model_copy(update={"max_layers": layers})
     raise ValueError(f"{machine.name} offers no board with {layers} copper layers")
+
+
+# KiCad asks for this much where the machine file states no edge limit.
+KICAD_EDGE = 0.5
+
+
+def edge_limit(machine: Machine) -> float:
+    """Copper to board edge in mm that search, router, machine check and KiCad all keep."""
+    return KICAD_EDGE if machine.edge_clearance is None else machine.edge_clearance

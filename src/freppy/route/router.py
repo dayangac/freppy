@@ -8,6 +8,7 @@ from collections.abc import Collection, Mapping, Sequence
 import numpy as np
 
 from ..ingest import NEEDS_REFILLING
+from ..machine import edge_limit
 from ..machine.shapes import (
     OUTER,
     Shape,
@@ -82,8 +83,7 @@ def _rules(machine: Machine, own_gaps: OwnGaps | None = None) -> list[Rules]:
     tool = machine.tool_diameter or 0
     gap = max(machine.min_gap, tool)
     ring = machine.min_annular if machine.min_via_annular is None else machine.min_via_annular
-    # Without a published limit, keep KiCad's default.
-    edge = max(gap, 0.5 if machine.edge_clearance is None else machine.edge_clearance)
+    edge = max(gap, edge_limit(machine))
     found = []
     for width, space, hole, rim in ((0.2, 0.2, 0.3, 0.15), (0.13, 0.13, 0.3, 0.1)):
         drill = max(machine.min_drill, hole)
