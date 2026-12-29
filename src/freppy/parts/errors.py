@@ -1,0 +1,2 @@
+class PartError(ValueError):
+    pass
