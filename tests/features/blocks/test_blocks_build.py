@@ -8,8 +8,8 @@ from freppy.author.plan import Plan, apply_netlist
 from freppy.author.schemas import BlockUse, Idea, NetlistReply, Rule
 from freppy.author.symbols import symbol_dirs
 from freppy.features.blocks import use as use_module
-from freppy.features.blocks.library import load_blocks
-from freppy.features.blocks.use import Shelf, listed, settle_nets
+from freppy.features.blocks.library import BlockError, load_blocks
+from freppy.features.blocks.use import Shelf, chosen, listed, settle_nets
 from freppy.machine import get_machine
 from freppy.models import Severity
 from freppy.review import FakeWorker
@@ -228,6 +228,32 @@ def test_a_draft_is_neither_offered_nor_accepted(monkeypatch):
     text = shelf.prompt(FAB)
     assert "usb-c-5v" in text and "rp2040" not in text
     assert "no block 'rp2040'" in shelf.check([BlockUse(ref="B1", block="rp2040")])[0]
+
+
+def test_the_title_that_cost_a_counted_run_its_board_is_understood():
+    title = "3.3 V from 12 or 24 V (buck converter)"
+    shelf = Shelf(load_blocks())
+    named = BlockUse.model_validate(use("B1", title, vin_v=14.4))
+    assert shelf.check([named]) == []
+    plan = shelf.insert(Plan(title="t", parts=[]), [named], Toolkit(), FAB)
+    assert plan.blocks[0].block == "buck-3v3"
+
+
+def test_a_build_gets_blocks_only_when_a_person_allows_them():
+    assert chosen([]) is None
+    assert "rp2040" not in chosen(["all"]).blocks and len(chosen(["all"]).blocks) > 1
+    assert list(chosen(["ESP32-S3 module"]).blocks) == ["esp32-s3"]
+    with pytest.raises(BlockError, match="rp2040: a draft"):
+        chosen(["rp2040"])
+
+
+def test_a_name_is_only_understood_if_it_fits_one_block():
+    one, two = load_blocks()["buck-3v3"], load_blocks()["buck-5v"]
+    blocks = {b.id: b for b in (one, two.model_copy(update={"title": one.title}))}
+    errors = Shelf(blocks).check([BlockUse.model_validate(use("B1", one.title))])
+    assert "fits buck-3v3 and buck-5v" in errors[0]
+    errors = Shelf(blocks).check([BlockUse.model_validate(use("B1", "buck"))])
+    assert "there is no block 'buck'" in errors[0] and "ids: buck-3v3, buck-5v" in errors[0]
 
 
 def test_a_block_the_fab_cannot_make_is_refused_before_it_is_used():

@@ -34,6 +34,7 @@ def real_parts(
             mouth = Mouth(side=part.faces, line=part.edge_at, how="stated by the block")
         one = PlanPart(
             ref=part.ref, value=part.value, role=part.role, source=part.footprint, shape=shape,
+            symbol=part.symbol,
             pin_types={n: p.etype for n, p in pins.items()},
             datasheet="" if symbol.datasheet == "~" else symbol.datasheet, mouth=mouth,
         )  # fmt: skip

@@ -68,8 +68,9 @@ class Chat:
     def plan(self, build):
         return "a lamp", ["make it red"]
 
-    async def build(self, *args):
+    async def build(self, *args, blocks):
         self.asked.append(args)
+        self.blocks = blocks
         return SimpleNamespace(summary="built")
 
 
@@ -80,15 +81,28 @@ async def test_the_chat_can_add_a_block_and_refuses_what_it_cannot_do(monkeypatc
     await add_block(chat, AddBlock(block="buck-5v", params=[{"name": "vin_v", "value": 24}]))
     description, changes, layouts, build = chat.asked[0]
     assert description == "a lamp" and changes[0] == "make it red" and layouts == 1 and not build
-    assert "buck-5v with vin_v = 24" in changes[1]
+    assert "buck-5v with vin_v = 24" in changes[1] and chat.blocks == ["buck-5v"]
+    await add_block(chat, AddBlock(block="5 V from 12 or 24 V (buck converter)"))
+    assert "block buck-5v in place" in chat.asked.pop()[1][1]
     with pytest.raises(ActionError, match="7 to 28 V"):
         await add_block(chat, AddBlock(block="buck-5v", params=[{"name": "vin_v", "value": 48}]))
-    with pytest.raises(ActionError, match="no block 'fusion'"):
+    with pytest.raises(ActionError, match="no block 'fusion'.*ids: buck-3v3"):
         await add_block(chat, AddBlock(block="fusion"))
     with pytest.raises(ActionError, match="draft"):
         await add_block(chat, AddBlock(block="rp2040"))
     assert len(chat.asked) == 1
     assert actions()["add_block"].job and not actions()["add_block"].free
+
+
+async def test_no_money_is_spent_when_builds_cannot_take_a_block():
+    class Old(Chat):
+        async def build(self, *args):
+            self.asked.append(args)
+
+    chat = Old()
+    with pytest.raises(ActionError, match="nothing was started"):
+        await add_block(chat, AddBlock(block="buck-5v"))
+    assert not chat.asked
 
 
 def test_the_command_lists_and_checks_on_paper():

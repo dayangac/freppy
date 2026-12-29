@@ -162,3 +162,8 @@ def test_the_checklist_reads_a_charger_drawn_by_hand():
     }, open_=["J1.D+", "J1.D-", "J1.SBU1", "J1.SBU2", "U2.NC"])  # fmt: skip
     design.board = Board(outline=[[(0, 0), (40, 0), (40, 25), (0, 25)]])
     assert all(checked("lipo", design).values()), checked("lipo", design)
+
+
+def test_parts_of_a_block_name_their_library_symbol():
+    assert part("R1", "1k", "Device:R", "Resistor_SMD:R_0603_1608Metric").symbol == "Device:R"
+    assert all(p.lib_id and ":" in p.lib_id for p in controller_board().parts)

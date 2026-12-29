@@ -5,7 +5,8 @@ from typing import TYPE_CHECKING
 from pydantic import Field
 
 from ...chat.actions import Action, ActionError, Args, NoArgs, Outcome
-from .library import load_blocks, status_of
+from ...engine.modules import supported
+from .library import BlockError, get_block, load_blocks, status_of
 from .router import settled
 
 if TYPE_CHECKING:
@@ -40,17 +41,21 @@ async def list_blocks(agent: Agent, args: NoArgs) -> Outcome:
 
 
 async def add_block(agent: Agent, args: AddBlock) -> Outcome:
-    block = load_blocks().get(args.block)
-    if block is None:
-        raise ActionError(f"no block {args.block!r}; blocks: {', '.join(load_blocks())}")
+    try:
+        block = get_block(args.block)
+    except BlockError as e:
+        raise ActionError(str(e)) from None
     if status_of(block) == "draft":
         raise ActionError(f"{block.id} is a draft that did not pass its checks, so it is not used")
     params = {p.name: p.value for p in args.params}
     if problem := settled(block, params).problem:
         raise ActionError(problem)
+    offered = supported(agent.build, blocks=[block.id])
+    if not offered:
+        raise ActionError("builds cannot take a block yet, so nothing was started")
     description, changes = agent.plan(args.build)
     change = wish(block.id, params, args.joins)
-    return await agent.build(description, [*changes, change], 1, args.build)
+    return await agent.build(description, [*changes, change], 1, args.build, **offered)
 
 
 def wish(name: str, params: dict[str, float], joins: str) -> str:

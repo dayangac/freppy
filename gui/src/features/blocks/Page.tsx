@@ -105,6 +105,7 @@ export default function Page() {
   return (
     <div className="blocks">
       <nav aria-label="Blocks">
+        <p className="dim">Builds use no block unless you ask for one.</p>
         {groups.map(([name, rows]) => (
           <div key={name} className="blocks-group"><h2>{name}</h2>
             <ul>{rows.map((r) => <li key={r.id}><button type="button" aria-current={r.id === id ? 'true' : undefined} onClick={() => setPicked(r.id)}>{r.title}</button></li>)}</ul>

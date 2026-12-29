@@ -9,7 +9,7 @@ from ...author.toolkit import Toolkit
 from ...checks.names import is_ground, supply
 from ...models import Machine
 from .expand import Expanded, expand
-from .library import BlockError, load_blocks, status_of
+from .library import BlockError, find_block, get_block, load_blocks, status_of
 from .model import Block
 from .parts import real_parts
 
@@ -77,10 +77,20 @@ class Shelf:
         return settle_nets(plan)
 
     def _expand(self, use: BlockUse, taken: set[str]) -> Expanded:
-        if use.block not in self.blocks:
-            names = ", ".join(self.blocks) or "none"
-            raise BlockError(f"there is no block {use.block!r} to use here. Blocks: {names}")
-        return expand(self.blocks[use.block], use.ref, {p.name: p.value for p in use.params}, taken)
+        block = find_block(self.blocks, use.block)
+        return expand(block, use.ref, {p.name: p.value for p in use.params}, taken)
+
+
+def chosen(names: list[str]) -> Shelf | None:
+    """The blocks a person allowed for a build: none, `all` checked ones, or those named."""
+    if not names:
+        return None
+    if names == ["all"]:
+        return Shelf()
+    found = [get_block(n) for n in names]
+    if drafts := [b.id for b in found if status_of(b) == "draft"]:
+        raise BlockError(f"{', '.join(drafts)}: a draft that did not pass its checks is not used")
+    return Shelf({b.id: b for b in found})
 
 
 def settle_nets(plan: Plan) -> tuple[Plan, list[str]]:

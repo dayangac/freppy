@@ -67,10 +67,20 @@ def load_blocks() -> dict[str, Block]:
 
 
 def get_block(name: str) -> Block:
-    blocks = load_blocks()
-    if name not in blocks:
-        raise BlockError(f"there is no block {name!r}. Blocks: {', '.join(blocks)}")
-    return blocks[name]
+    return find_block(load_blocks(), name)
+
+
+def find_block(blocks: dict[str, Block], name: str) -> Block:
+    """The block with this id, or the only one with this title."""
+    if name in blocks:
+        return blocks[name]
+    wanted = name.strip().casefold()
+    found = [b for b in blocks.values() if wanted in (b.id.casefold(), b.title.casefold())]
+    if len(found) == 1:
+        return found[0]
+    if found:
+        raise BlockError(f"{name!r} fits {' and '.join(b.id for b in found)}; send the id")
+    raise BlockError(f"there is no block {name!r}. Use one of these ids: {', '.join(blocks)}")
 
 
 def read_record(block: Block) -> Record | None:
