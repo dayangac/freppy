@@ -20,7 +20,8 @@ _lock = Lock()
 
 def digest_of(side: Loaded) -> str | None:
     if side.path is None:
-        return hashlib.sha256(side.design.model_dump_json().encode()).hexdigest()
+        limits = side.machine.model_dump_json() if side.machine else ""
+        return hashlib.sha256((side.design.model_dump_json() + limits).encode()).hexdigest()
     source = _file_of(side.design, side.path)
     if source is None:
         return None

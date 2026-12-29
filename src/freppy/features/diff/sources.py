@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import Field, model_validator
 
-from ...models import Design, Finding, Location, Severity
+from ...models import Design, Finding, Location, Machine, Severity
 from ..source import Source, load_source
 from .compare import _Comparer, compare
 from .model import Comparison, FindingChanges
@@ -46,13 +46,14 @@ class Side(Source):
 
 @dataclass
 class Loaded:
-    """`path` is a file that the checks can read, if there is one."""
+    """`path` is a file that the checks can read; without one, `machine` has the limits."""
 
     name: str
     design: Design
     path: Path | None = None
     settings: Settings = field(default_factory=Settings)
     notes: list[str] = field(default_factory=list)
+    machine: Machine | None = None
 
 
 def load_file(engine: Engine, path: Path, name: str) -> Loaded:
@@ -77,7 +78,7 @@ async def opened(engine: Engine, side: Side, *, confine: bool = True) -> AsyncIt
         folder = Path(temp).resolve()
         if side.design_path is None:
             design = await load_source(engine, Source(**side.model_dump(exclude={"revision"})))
-            yield Loaded(side.label(), design)
+            yield Loaded(side.label(), design, machine=_machine_of(engine, side, design))
         elif side.revision is None:
             path = engine.resolve_design(side.design_path, confine=confine)
             yield await asyncio.to_thread(load_file, engine, path, side.label())
@@ -87,6 +88,12 @@ async def opened(engine: Engine, side: Side, *, confine: bool = True) -> AsyncIt
             path = _place_in(engine, side.design_path, confine)
             copy = await asyncio.to_thread(extract, path, side.revision, folder)
             yield await asyncio.to_thread(load_file, engine, copy, side.label())
+
+
+def _machine_of(engine: Engine, side: Side, design: Design) -> Machine:
+    if side.build_id is not None:
+        return engine.builds.machine_of(side.build_id, design)
+    return engine.modules.get_machine(engine.get(side.run_id).config.machine)
 
 
 def _place_in(engine: Engine, design_path: str, confine: bool) -> Path:
@@ -113,7 +120,7 @@ def free_findings(engine: Engine, side: Loaded) -> tuple[list[Finding], list[str
         if side.path is not None:
             found += normalise(engine.modules.native_checks(side.path), "native")
         elif side.design.board:
-            found += _exported_drc(engine, side.design)
+            found += _exported_drc(engine, side)
             missing.append("KiCad ERC, because this version has no schematic file")
         else:
             missing.append("KiCad ERC and DRC, because this version has no file")
@@ -129,13 +136,13 @@ def free_findings(engine: Engine, side: Loaded) -> tuple[list[Finding], list[str
     return [f for f in found if not f.is_gap], list(dict.fromkeys(missing))
 
 
-def _exported_drc(engine: Engine, design: Design) -> list[Finding]:
+def _exported_drc(engine: Engine, side: Loaded) -> list[Finding]:
     from ...engine.drc import export_and_check
 
     with tempfile.TemporaryDirectory(prefix="freppy-diff-") as temp:
-        machine = engine.modules.get_machine("generic-fab")
+        machine = side.machine or engine.modules.get_machine("generic-fab")
         board = Path(temp) / "drc" / "board.kicad_pcb"
-        return export_and_check(engine.modules, design, board, machine)[0]
+        return export_and_check(engine.modules, side.design, board, machine)[0]
 
 
 def _spot(loc: Location) -> tuple:

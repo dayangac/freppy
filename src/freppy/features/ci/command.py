@@ -48,6 +48,9 @@ def commands(app: typer.Typer) -> None:
                 raise ValueError("--accept needs a --reason")
             if missing := [p for p in paths if not p.exists()]:
                 raise ValueError(f"{missing[0]} does not exist")
+            for target, make in targets:
+                if target and str(target) != "-" and not output.may_replace(target, make):
+                    raise ValueError(f"{target} is not a report of freppy, so it is not replaced")
             root = root_of(paths)
             file = baseline or root / accepted.NAME
             if baseline and not accept and not base and not file.is_file():

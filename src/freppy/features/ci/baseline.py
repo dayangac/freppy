@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -49,9 +50,11 @@ def write(path: Path, baseline: Baseline) -> None:
         "version": 1,
         "accepted": [e.model_dump(mode="json", exclude_none=True) for e in entries],
     }
-    part = path.with_name(path.name + ".part")
-    part.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(part, path)
+    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    with tempfile.TemporaryDirectory(prefix=".freppy-", dir=path.parent) as folder:
+        part = Path(folder) / path.name
+        part.write_text(text, encoding="utf-8")
+        os.replace(part, path)
 
 
 def accept(baseline: Baseline, found: list[Checked], ids: list[str], reason: str) -> list[Accepted]:

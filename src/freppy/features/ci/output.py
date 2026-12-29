@@ -4,7 +4,9 @@ import hashlib
 import json
 import re
 import unicodedata
+from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
@@ -242,3 +244,29 @@ def markdown(report: Report) -> str:
     return (
         cut + closing + "\n\nThe rest is cut off here. The full list is in the output of the job.\n"
     )
+
+
+def _is_json(text: str) -> bool:
+    try:
+        return {"designs", "failing", "exit_code"} <= set(json.loads(text))
+    except (ValueError, TypeError, RecursionError):
+        return False
+
+
+_OURS = {
+    as_json: _is_json,
+    junit: lambda t: "<testsuites" in t[:200] and (' package="freppy"' in t or "<testsuite " not in t),
+    sarif: lambda t: re.search(r'"driver": \{\s*"name": "freppy"', t) is not None,
+    markdown: lambda t: re.match(r"## (?:Failed: \d|Not complete: |Passed: \d)", t) is not None,
+}
+
+
+def may_replace(path: Path, make: Callable[[Report], str]) -> bool:
+    """Whether `path` is free, empty or an earlier report of the same kind."""
+    if not path.is_file():
+        return True
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    return not text or _OURS[make](text)

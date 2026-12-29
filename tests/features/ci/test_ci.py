@@ -238,3 +238,40 @@ def test_sarif_says_what_is_new_and_what_is_accepted(report):
     place = run["results"][0]["locations"][0]["physicalLocation"]
     assert place["artifactLocation"]["uri"] == "h%20w/%C3%BC%231.kicad_sch"
     assert run["invocations"][0]["executionSuccessful"] is False
+
+
+FORMS = {"--json": "r.json", "--junit": "r.xml", "--sarif": "r.sarif", "--markdown": "r.md"}
+
+
+@pytest.mark.parametrize("option", FORMS)
+def test_a_report_replaces_only_an_earlier_report(engine, repo, option):
+    board = repo / "hw/b.kicad_pcb"
+    notes = repo / FORMS[option]
+    notes.write_text('{"name": "mine"}')
+    for file in (board, notes):
+        before = file.read_bytes()
+        done = ci(repo, option, file)
+        assert done.exit_code == 2, done.output
+        assert "is not a report of freppy" in done.output
+        assert file.read_bytes() == before
+    notes.unlink()
+    for _ in range(2):
+        assert ci(repo, option, notes).exit_code == 1
+    move(repo, 7)
+    assert ci(repo, "--accept", "all", "--reason", "x", option, notes).exit_code == 0
+    assert ci(repo, option, notes).exit_code == 0
+
+
+def test_a_report_of_another_kind_is_kept(engine, repo):
+    assert ci(repo, "--json", repo / "r").exit_code == 1
+    assert ci(repo, "--sarif", repo / "r").exit_code == 2
+
+
+def test_accepting_touches_no_file_beside_the_baseline(engine, repo):
+    board = repo / "hw/b.kicad_pcb"
+    before = board.read_bytes()
+    mine = repo / "freppy-baseline.json.part"
+    mine.symlink_to(board)
+    assert ci(repo, "--accept", "all", "--reason", "x").exit_code == 0
+    assert board.read_bytes() == before and mine.is_symlink()
+    assert sorted(p.name for p in repo.glob("*.json*")) == ["freppy-baseline.json", mine.name]
