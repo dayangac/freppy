@@ -1,0 +1,107 @@
+{
+ "stage": "facts",
+ "status": "passed",
+ "input_hash": "65d87a21558e9b772967155dfce7b0af3700b620ac8bf5551088a440daadad16",
+ "summary": "facts for 1 of 9 parts, 2 open questions",
+ "seconds": 0.045383500000752974,
+ "cut_short_at": null,
+ "cut_short_by": null,
+ "output": {
+  "U1": {
+   "mpn": "DEMO-LDO33",
+   "package": "SOT-23-5",
+   "pins": [
+    {
+     "number": "1",
+     "name": "VIN",
+     "function": "",
+     "direction": null,
+     "alternates": [],
+     "requirement": "",
+     "cite": {
+      "source": "demo-ldo33.pdf (fictional)",
+      "page": 3,
+      "quote": "VIN",
+      "read_on": null
+     }
+    },
+    {
+     "number": "2",
+     "name": "GND",
+     "function": "",
+     "direction": null,
+     "alternates": [],
+     "requirement": "",
+     "cite": {
+      "source": "demo-ldo33.pdf (fictional)",
+      "page": 3,
+      "quote": "GND",
+      "read_on": null
+     }
+    },
+    {
+     "number": "3",
+     "name": "EN",
+     "function": "",
+     "direction": null,
+     "alternates": [],
+     "requirement": "Do not float. Connect EN to VIN for always-on operation.",
+     "cite": {
+      "source": "demo-ldo33.pdf (fictional)",
+      "page": 3,
+      "quote": "Do not float. Connect EN to VIN for always-on operation.",
+      "read_on": null
+     }
+    },
+    {
+     "number": "4",
+     "name": "NC",
+     "function": "",
+     "direction": null,
+     "alternates": [],
+     "requirement": "",
+     "cite": {
+      "source": "demo-ldo33.pdf (fictional)",
+      "page": 3,
+      "quote": "NC",
+      "read_on": null
+     }
+    },
+    {
+     "number": "5",
+     "name": "VOUT",
+     "function": "",
+     "direction": null,
+     "alternates": [],
+     "requirement": "",
+     "cite": {
+      "source": "demo-ldo33.pdf (fictional)",
+      "page": 3,
+      "quote": "VOUT",
+      "read_on": null
+     }
+    }
+   ],
+   "partly_verified": false,
+   "limits": [
+    {
+     "parameter": "Supply voltage VIN",
+     "pin": "1",
+     "min": null,
+     "typ": null,
+     "max": 6.5,
+     "unit": "V",
+     "kind": "absolute",
+     "cite": {
+      "source": "demo-ldo33.pdf (fictional)",
+      "page": 4,
+      "quote": "VIN 6.5 V",
+      "read_on": null
+     }
+    }
+   ],
+   "requirements": [],
+   "source": "demo-ldo33.pdf (fictional)"
+  }
+ }
+}

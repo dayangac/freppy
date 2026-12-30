@@ -1,0 +1,99 @@
+{
+ "stage": "verify",
+ "status": "passed",
+ "input_hash": "edc81d7402aae42697bb08f0f156c9cd9859e5bbb1f36febbf1cda6f5b54733a",
+ "summary": "0 of 2 claims quote a datasheet, 2 rest on the model alone",
+ "seconds": 0.000687332998495549,
+ "cut_short_at": null,
+ "cut_short_by": null,
+ "output": [
+  {
+   "id": "review-0af3a7599d",
+   "rule": "review.current",
+   "severity": "error",
+   "title": "R1 lets about 130 mA through the LED",
+   "detail": "R1 is 10 ohm between 3V3 and a red LED that drops about 2 V, so (3.3 - 2.0) / 10 = 130 mA flows. A small indicator LED is rated for about 20 mA and will fail.",
+   "locations": [
+    {
+     "ref": "R1",
+     "pin": "1",
+     "net": "3V3",
+     "x": -4.0,
+     "y": 7.0
+    },
+    {
+     "ref": "R1",
+     "pin": "2",
+     "net": "LED_A",
+     "x": -4.0,
+     "y": 7.0
+    }
+   ],
+   "evidence": [
+    {
+     "source": "design",
+     "page": null,
+     "quote": "R1.1 -> 3V3",
+     "read_on": null
+    },
+    {
+     "source": "design",
+     "page": null,
+     "quote": "R1.2 -> LED_A",
+     "read_on": null
+    }
+   ],
+   "confidence": 0.8,
+   "origin": "review",
+   "status": "open",
+   "verdict": "The verifier was not asked, and no quote proves the claim: only the review says so.",
+   "is_gap": false,
+   "fix": null,
+   "proof": "model"
+  },
+  {
+   "id": "review-68ac84a6bf",
+   "rule": "review.pull_resistor",
+   "severity": "error",
+   "title": "SDA has no pull-up resistor",
+   "detail": "SDA of the sensor goes only to the connector J2, so the I2C bus would never go high.",
+   "locations": [
+    {
+     "ref": "U2",
+     "pin": "3",
+     "net": "SDA",
+     "x": 5.0,
+     "y": -4.0
+    },
+    {
+     "ref": "J2",
+     "pin": "3",
+     "net": "SDA",
+     "x": 17.0,
+     "y": -3.0
+    }
+   ],
+   "evidence": [
+    {
+     "source": "design",
+     "page": null,
+     "quote": "U2.3 -> SDA",
+     "read_on": null
+    },
+    {
+     "source": "design",
+     "page": null,
+     "quote": "J2.3 -> SDA",
+     "read_on": null
+    }
+   ],
+   "confidence": 0.8,
+   "origin": "review",
+   "status": "open",
+   "verdict": "The verifier was not asked, and no quote proves the claim: only the review says so.",
+   "is_gap": false,
+   "fix": null,
+   "proof": "model"
+  }
+ ]
+}

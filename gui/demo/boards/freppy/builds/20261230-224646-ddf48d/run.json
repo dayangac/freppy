@@ -1,0 +1,34 @@
+{
+ "id": "20261230-224646-ddf48d",
+ "spec": "A USB-C powered 5 V fan controller: one knob sets the speed of a 5 V, 0.3 A two-wire fan, and an LED shows power.",
+ "parent": null,
+ "config": {
+  "machine": "jlcpcb-2layer",
+  "outline": null,
+  "layers": 2,
+  "candidates": 1,
+  "seed": 0,
+  "model": "claude-sonnet-5-5",
+  "worker": "claude-cli",
+  "max_cost_usd": 1.25,
+  "max_calls": null,
+  "max_tokens": null,
+  "jobs": {},
+  "blocks": []
+ },
+ "status": "passed",
+ "created": 1798660006.691875,
+ "finished": 1798660099.3531,
+ "best": "c0001",
+ "kicad": "accepted",
+ "kicad_checked": true,
+ "reasons": [],
+ "usage": {
+  "input_tokens": 86548,
+  "output_tokens": 12626,
+  "cost_usd": 0.299356,
+  "calls": 10,
+  "unpriced": 0
+ },
+ "error": null
+}

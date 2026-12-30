@@ -43,7 +43,7 @@ export function Settings() {
         {featureSettings.map((f) => { const Row = f.Setting!; return <Row key={f.id} /> })}
         {health && <div className="setting"><span>KiCad</span><span>{health.kicad ? 'Found' : 'Not installed, so ERC and DRC cannot run'}</span></div>}
         {health && <div className="setting"><span>Version</span><span className="mono">{health.version}</span></div>}
-        {!MOCK && <div className="setting"><span>Fonts and libraries</span><a href="/licences.txt" target="_blank" rel="noreferrer">Open licences</a></div>}
+        {!MOCK && <div className="setting"><span>Fonts and libraries</span><a href="licences.txt" target="_blank" rel="noreferrer">Open licences</a></div>}
         <div className="setting"><span>Benchmark</span><a href="#/bench">Open results</a></div>
       </section>
       <section>

@@ -114,7 +114,7 @@ export function App() {
   const waitsHere = !!chats?.some((c) => c.id === current && c.status === 'waiting')
   const tabTitle = titleOf(title ?? '', attention, waitsHere)
   useEffect(() => { document.title = tabTitle }, [tabTitle])
-  useEffect(() => { document.querySelector('link[rel=icon]')?.setAttribute('href', attention.kind === 'waits' ? WAITS_ICON : '/favicon.svg') }, [attention.kind])
+  useEffect(() => { document.querySelector('link[rel=icon]')?.setAttribute('href', attention.kind === 'waits' ? WAITS_ICON : 'favicon.svg') }, [attention.kind])
   const mark = others.some((c) => c.status === 'waiting') ? 'waits' as const : others.some((c) => c.status === 'working') ? 'runs' as const : null
 
   const go = (hash: string) => () => { setPeek(false); location.hash = hash }

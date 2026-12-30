@@ -1,0 +1,568 @@
+{
+ "id": "20261230-224627-3e9b91",
+ "created": 1798659987.533348,
+ "status": "approved",
+ "description": "A USB-C powered 5 V fan controller: one knob sets the speed of a 5 V, 0.3 A two-wire fan, and an LED shows power.",
+ "machine": "jlcpcb-2layer",
+ "model": "claude-sonnet-5-5",
+ "worker": "claude-cli",
+ "layouts": 1,
+ "title": "USB-C 5 V Fan Speed Controller",
+ "purpose": "Lets you turn a knob to change how fast a small 5 V fan spins, powered from a USB-C port, with an LED showing that power is on.",
+ "impossible": "",
+ "supplies": [
+  {
+   "id": "s1",
+   "name": "5 V USB-C input",
+   "at": [
+    "J1"
+   ],
+   "flow": "in",
+   "volts": {
+    "value": 5.0,
+    "basis": "said",
+    "cite": "A USB-C powered 5 V fan controller"
+   },
+   "amps": {
+    "value": 0.35,
+    "basis": "assumed",
+    "cite": ""
+   }
+  },
+  {
+   "id": "s2",
+   "name": "5 V fan output",
+   "at": [
+    "J2"
+   ],
+   "flow": "out",
+   "volts": {
+    "value": 5.0,
+    "basis": "said",
+    "cite": "a 5 V, 0.3 A two-wire fan"
+   },
+   "amps": {
+    "value": 0.3,
+    "basis": "said",
+    "cite": "a 5 V, 0.3 A two-wire fan"
+   }
+  }
+ ],
+ "parts": [
+  {
+   "ref": "J1",
+   "role": "USB-C power input",
+   "value": "USB_C_Receptacle_USB2.0_16P",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  },
+  {
+   "ref": "J2",
+   "role": "Fan connector",
+   "value": "Conn_01x02",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  },
+  {
+   "ref": "U1",
+   "role": "PWM oscillator",
+   "value": "TLC555",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  },
+  {
+   "ref": "Q1",
+   "role": "Low-side fan switch",
+   "value": "AO3400A",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  },
+  {
+   "ref": "D1",
+   "role": "Fan flyback diode",
+   "value": "SS14",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  },
+  {
+   "ref": "D2",
+   "role": "PWM steering diode (charge)",
+   "value": "1N4148W",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  },
+  {
+   "ref": "D3",
+   "role": "PWM steering diode (discharge)",
+   "value": "1N4148W",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  },
+  {
+   "ref": "D4",
+   "role": "Power LED",
+   "value": "Green",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  },
+  {
+   "ref": "RV1",
+   "role": "Speed knob potentiometer",
+   "value": "100k",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  },
+  {
+   "ref": "R1",
+   "role": "Timer charge limit resistor",
+   "value": "1k",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  },
+  {
+   "ref": "R2",
+   "role": "CC1 pull-down",
+   "value": "5.1k",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  },
+  {
+   "ref": "R3",
+   "role": "CC2 pull-down",
+   "value": "5.1k",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  },
+  {
+   "ref": "R4",
+   "role": "MOSFET gate pull-down",
+   "value": "100k",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  },
+  {
+   "ref": "R5",
+   "role": "LED current limit",
+   "value": "1k",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  },
+  {
+   "ref": "C1",
+   "role": "Timer supply decoupling",
+   "value": "100nF",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  },
+  {
+   "ref": "C2",
+   "role": "Timing capacitor",
+   "value": "10nF",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  },
+  {
+   "ref": "C3",
+   "role": "Fan bulk capacitor",
+   "value": "100uF",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  },
+  {
+   "ref": "C4",
+   "role": "Timer control pin bypass",
+   "value": "10nF",
+   "basis": "assumed",
+   "range": null,
+   "range_text": "",
+   "missing": ""
+  }
+ ],
+ "connectors": [
+  {
+   "ref": "J1",
+   "role": "USB-C power input",
+   "carries": "5 V (VBUS), GND, CC1, CC2",
+   "edge": "any",
+   "basis": "assumed"
+  },
+  {
+   "ref": "J2",
+   "role": "Fan connector",
+   "carries": "Fan +5 V, Fan switched ground",
+   "edge": "any",
+   "basis": "assumed"
+  }
+ ],
+ "board": {
+  "width": 0.0,
+  "height": 0.0,
+  "size_is": "exact",
+  "round": false,
+  "size_basis": "assumed",
+  "layers": 2,
+  "layers_basis": "assumed",
+  "outline": null
+ },
+ "assumptions": [
+  "Speed is set by PWM from a TLC555 timer at about 1.4 kHz.",
+  "The fan is a brushless type that tolerates low-frequency supply PWM.",
+  "Fan is switched on its low side by an N-MOSFET.",
+  "USB-C source offers at least 500 mA at 5 V.",
+  "The 555 duty cycle is set by a 100 kΩ potentiometer with two steering diodes.",
+  "Fan connects through a 2-pin 2.54 mm header, positive pin first.",
+  "USB data lines are unused and left unconnected.",
+  "The potentiometer is a panel-style through-hole part with a knob fitted by the user."
+ ],
+ "not_covered": [
+  "No speed readout or tachometer feedback.",
+  "No overcurrent or reverse-polarity protection beyond the USB source.",
+  "No USB data; the board only takes power.",
+  "Knob cap is not included."
+ ],
+ "questions": [],
+ "warnings": [
+  {
+   "kind": "motor",
+   "text": "Motors and coils draw several times their running current at the start and kick back when switched off. Copper is sized for the current in this plan only."
+  }
+ ],
+ "estimate": {
+  "builds": 12,
+  "model": "claude-sonnet-5-5",
+  "same_model": true,
+  "unpriced": false,
+  "usual_usd": 0.182,
+  "low_usd": 0.069,
+  "high_usd": 0.533,
+  "limit_usd": 1.25,
+  "over_usd": 0.09,
+  "calls": [
+   3,
+   14
+  ],
+  "tokens": [
+   23617,
+   151278
+  ],
+  "limit_calls": null,
+  "limit_tokens": null,
+  "seconds": [
+   38,
+   210
+  ]
+ },
+ "changes": [],
+ "notes": [],
+ "usage": {
+  "input_tokens": 5239,
+  "output_tokens": 4758,
+  "cost_usd": 0.058058,
+  "calls": 1,
+  "unpriced": 0
+ },
+ "seconds": 40.2,
+ "chat_id": "20261230-224542-2651ee",
+ "build_id": "20261230-224646-ddf48d",
+ "spec": {
+  "title": "USB-C 5 V Fan Speed Controller",
+  "requirements": [
+   "Board is powered from a USB-C connector at 5 V.",
+   "Fan connector supplies a 5 V, 0.3 A two-wire fan.",
+   "One potentiometer knob varies fan speed from low to full.",
+   "A power LED lights whenever 5 V is present.",
+   "USB-C CC1 and CC2 each have 5.1 kΩ to ground so a charger gives 5 V.",
+   "Fan switching has a flyback diode across the fan.",
+   "Fan supply has a bulk capacitor near the fan connector."
+  ],
+  "assumptions": [
+   "Speed is set by PWM from a TLC555 timer at about 1.4 kHz.",
+   "The fan is a brushless type that tolerates low-frequency supply PWM.",
+   "Fan is switched on its low side by an N-MOSFET.",
+   "USB-C source offers at least 500 mA at 5 V.",
+   "The 555 duty cycle is set by a 100 kΩ potentiometer with two steering diodes.",
+   "Fan connects through a 2-pin 2.54 mm header, positive pin first.",
+   "USB data lines are unused and left unconnected.",
+   "The potentiometer is a panel-style through-hole part with a knob fitted by the user."
+  ],
+  "impossible": "",
+  "width": 0.0,
+  "height": 0.0,
+  "size_is": "exact",
+  "placement": [],
+  "functional": [
+   "Put the potentiometer at a board edge so the knob can be reached by hand.",
+   "Put the USB-C connector on a board edge so the cable plugs in.",
+   "Keep C3 and D2 close to the fan connector to carry the fan's switching current."
+  ],
+  "pours": "unstated",
+  "round": false,
+  "layers": 0,
+  "parts": [
+   {
+    "ref": "J1",
+    "role": "USB-C power input",
+    "value": "USB_C_Receptacle_USB2.0_16P",
+    "symbol_queries": [
+     "USB_C_Receptacle_USB2.0_16P",
+     "USB_C_Receptacle_USB2.0",
+     "USB_C_Receptacle"
+    ],
+    "footprint_queries": [
+     "USB_C_Receptacle_HRO_TYPE-C-31-M-12"
+    ],
+    "dimensions": []
+   },
+   {
+    "ref": "J2",
+    "role": "Fan connector",
+    "value": "Conn_01x02",
+    "symbol_queries": [
+     "Conn_01x02"
+    ],
+    "footprint_queries": [
+     "PinHeader_1x02_P2.54mm_Vertical"
+    ],
+    "dimensions": [
+     {
+      "kind": "pitch",
+      "mm": 2.54
+     }
+    ]
+   },
+   {
+    "ref": "U1",
+    "role": "PWM oscillator",
+    "value": "TLC555",
+    "symbol_queries": [
+     "TLC555",
+     "NE555",
+     "LMC555"
+    ],
+    "footprint_queries": [
+     "SOIC-8_3.9x4.9mm_P1.27mm"
+    ],
+    "dimensions": []
+   },
+   {
+    "ref": "Q1",
+    "role": "Low-side fan switch",
+    "value": "AO3400A",
+    "symbol_queries": [
+     "AO3400A",
+     "Q_NMOS_GSD"
+    ],
+    "footprint_queries": [
+     "SOT-23"
+    ],
+    "dimensions": []
+   },
+   {
+    "ref": "D1",
+    "role": "Fan flyback diode",
+    "value": "SS14",
+    "symbol_queries": [
+     "D_Schottky",
+     "SS14"
+    ],
+    "footprint_queries": [
+     "D_SMA"
+    ],
+    "dimensions": []
+   },
+   {
+    "ref": "D2",
+    "role": "PWM steering diode (charge)",
+    "value": "1N4148W",
+    "symbol_queries": [
+     "1N4148W",
+     "D"
+    ],
+    "footprint_queries": [
+     "D_SOD-123"
+    ],
+    "dimensions": []
+   },
+   {
+    "ref": "D3",
+    "role": "PWM steering diode (discharge)",
+    "value": "1N4148W",
+    "symbol_queries": [
+     "1N4148W",
+     "D"
+    ],
+    "footprint_queries": [
+     "D_SOD-123"
+    ],
+    "dimensions": []
+   },
+   {
+    "ref": "D4",
+    "role": "Power LED",
+    "value": "Green",
+    "symbol_queries": [
+     "LED"
+    ],
+    "footprint_queries": [
+     "LED_0805_2012Metric"
+    ],
+    "dimensions": []
+   },
+   {
+    "ref": "RV1",
+    "role": "Speed knob potentiometer",
+    "value": "100k",
+    "symbol_queries": [
+     "R_Potentiometer",
+     "Potentiometer"
+    ],
+    "footprint_queries": [
+     "Potentiometer_Alpha_RD901F-40-00D_Single_Vertical"
+    ],
+    "dimensions": []
+   },
+   {
+    "ref": "R1",
+    "role": "Timer charge limit resistor",
+    "value": "1k",
+    "symbol_queries": [
+     "R"
+    ],
+    "footprint_queries": [
+     "R_0603_1608Metric"
+    ],
+    "dimensions": []
+   },
+   {
+    "ref": "R2",
+    "role": "CC1 pull-down",
+    "value": "5.1k",
+    "symbol_queries": [
+     "R"
+    ],
+    "footprint_queries": [
+     "R_0603_1608Metric"
+    ],
+    "dimensions": []
+   },
+   {
+    "ref": "R3",
+    "role": "CC2 pull-down",
+    "value": "5.1k",
+    "symbol_queries": [
+     "R"
+    ],
+    "footprint_queries": [
+     "R_0603_1608Metric"
+    ],
+    "dimensions": []
+   },
+   {
+    "ref": "R4",
+    "role": "MOSFET gate pull-down",
+    "value": "100k",
+    "symbol_queries": [
+     "R"
+    ],
+    "footprint_queries": [
+     "R_0603_1608Metric"
+    ],
+    "dimensions": []
+   },
+   {
+    "ref": "R5",
+    "role": "LED current limit",
+    "value": "1k",
+    "symbol_queries": [
+     "R"
+    ],
+    "footprint_queries": [
+     "R_0603_1608Metric"
+    ],
+    "dimensions": []
+   },
+   {
+    "ref": "C1",
+    "role": "Timer supply decoupling",
+    "value": "100nF",
+    "symbol_queries": [
+     "C"
+    ],
+    "footprint_queries": [
+     "C_0603_1608Metric"
+    ],
+    "dimensions": []
+   },
+   {
+    "ref": "C2",
+    "role": "Timing capacitor",
+    "value": "10nF",
+    "symbol_queries": [
+     "C"
+    ],
+    "footprint_queries": [
+     "C_0603_1608Metric"
+    ],
+    "dimensions": []
+   },
+   {
+    "ref": "C3",
+    "role": "Fan bulk capacitor",
+    "value": "100uF",
+    "symbol_queries": [
+     "C_Polarized"
+    ],
+    "footprint_queries": [
+     "CP_Elec_6.3x5.4"
+    ],
+    "dimensions": []
+   },
+   {
+    "ref": "C4",
+    "role": "Timer control pin bypass",
+    "value": "10nF",
+    "symbol_queries": [
+     "C"
+    ],
+    "footprint_queries": [
+     "C_0603_1608Metric"
+    ],
+    "dimensions": []
+   }
+  ]
+ }
+}

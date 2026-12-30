@@ -1,0 +1,1306 @@
+{
+ "stage": "ingest",
+ "status": "passed",
+ "input_hash": "81f2502f41d079a79641a918230610c0716831ff2260537bee1d8edbccfd8959",
+ "summary": "9 parts, 6 nets, with a board layout",
+ "seconds": 0.0007932080006867182,
+ "cut_short_at": null,
+ "cut_short_by": null,
+ "output": {
+  "name": "sensor",
+  "format": "tscircuit",
+  "source": "sensor.circuit.json",
+  "parts": [
+   {
+    "ref": "C1",
+    "value": "1uF",
+    "mpn": null,
+    "lib_id": "simple_capacitor",
+    "footprint": null,
+    "datasheet": null,
+    "dnp": false,
+    "pins": [
+     {
+      "number": "1",
+      "name": "pin1",
+      "etype": "passive",
+      "net": "VIN_5V",
+      "no_connect": false,
+      "alternates": []
+     },
+     {
+      "number": "2",
+      "name": "pin2",
+      "etype": "passive",
+      "net": "GND",
+      "no_connect": false,
+      "alternates": []
+     }
+    ],
+    "joined": [],
+    "placement": {
+     "x": -11.5,
+     "y": -3.0,
+     "rotation": 0.0,
+     "side": "top"
+    },
+    "label": null,
+    "marks": [],
+    "fields": {
+     "display_capacitance": "1uF"
+    }
+   },
+   {
+    "ref": "D1",
+    "value": "red LED",
+    "mpn": null,
+    "lib_id": "simple_led",
+    "footprint": null,
+    "datasheet": null,
+    "dnp": false,
+    "pins": [
+     {
+      "number": "1",
+      "name": "anode",
+      "etype": "passive",
+      "net": "LED_A",
+      "no_connect": false,
+      "alternates": []
+     },
+     {
+      "number": "2",
+      "name": "cathode",
+      "etype": "passive",
+      "net": "GND",
+      "no_connect": false,
+      "alternates": []
+     }
+    ],
+    "joined": [],
+    "placement": {
+     "x": 2.0,
+     "y": 7.0,
+     "rotation": 0.0,
+     "side": "top"
+    },
+    "label": null,
+    "marks": [],
+    "fields": {}
+   },
+   {
+    "ref": "J1",
+    "value": "5 V input",
+    "mpn": null,
+    "lib_id": "simple_pin_header",
+    "footprint": null,
+    "datasheet": null,
+    "dnp": false,
+    "pins": [
+     {
+      "number": "1",
+      "name": "pin1",
+      "etype": "passive",
+      "net": "VIN_5V",
+      "no_connect": false,
+      "alternates": []
+     },
+     {
+      "number": "2",
+      "name": "pin2",
+      "etype": "passive",
+      "net": "GND",
+      "no_connect": false,
+      "alternates": []
+     }
+    ],
+    "joined": [],
+    "placement": {
+     "x": -17.0,
+     "y": -4.0,
+     "rotation": 0.0,
+     "side": "top"
+    },
+    "label": null,
+    "marks": [],
+    "fields": {}
+   },
+   {
+    "ref": "J2",
+    "value": "I2C out",
+    "mpn": null,
+    "lib_id": "simple_pin_header",
+    "footprint": null,
+    "datasheet": null,
+    "dnp": false,
+    "pins": [
+     {
+      "number": "1",
+      "name": "pin1",
+      "etype": "passive",
+      "net": "3V3",
+      "no_connect": false,
+      "alternates": []
+     },
+     {
+      "number": "2",
+      "name": "pin2",
+      "etype": "passive",
+      "net": "GND",
+      "no_connect": false,
+      "alternates": []
+     },
+     {
+      "number": "3",
+      "name": "pin3",
+      "etype": "passive",
+      "net": "SDA",
+      "no_connect": false,
+      "alternates": []
+     },
+     {
+      "number": "4",
+      "name": "pin4",
+      "etype": "passive",
+      "net": "SCL",
+      "no_connect": false,
+      "alternates": []
+     }
+    ],
+    "joined": [],
+    "placement": {
+     "x": 17.0,
+     "y": -3.0,
+     "rotation": 0.0,
+     "side": "top"
+    },
+    "label": null,
+    "marks": [],
+    "fields": {}
+   },
+   {
+    "ref": "R1",
+    "value": "10",
+    "mpn": null,
+    "lib_id": "simple_resistor",
+    "footprint": null,
+    "datasheet": null,
+    "dnp": false,
+    "pins": [
+     {
+      "number": "1",
+      "name": "pin1",
+      "etype": "passive",
+      "net": "3V3",
+      "no_connect": false,
+      "alternates": []
+     },
+     {
+      "number": "2",
+      "name": "pin2",
+      "etype": "passive",
+      "net": "LED_A",
+      "no_connect": false,
+      "alternates": []
+     }
+    ],
+    "joined": [],
+    "placement": {
+     "x": -4.0,
+     "y": 7.0,
+     "rotation": 0.0,
+     "side": "top"
+    },
+    "label": null,
+    "marks": [],
+    "fields": {
+     "display_resistance": "10"
+    }
+   },
+   {
+    "ref": "R2",
+    "value": "4.7k",
+    "mpn": null,
+    "lib_id": "simple_resistor",
+    "footprint": null,
+    "datasheet": null,
+    "dnp": false,
+    "pins": [
+     {
+      "number": "1",
+      "name": "pin1",
+      "etype": "passive",
+      "net": "3V3",
+      "no_connect": false,
+      "alternates": []
+     },
+     {
+      "number": "2",
+      "name": "pin2",
+      "etype": "passive",
+      "net": "SDA",
+      "no_connect": false,
+      "alternates": []
+     }
+    ],
+    "joined": [],
+    "placement": {
+     "x": 10.0,
+     "y": -8.0,
+     "rotation": 0.0,
+     "side": "top"
+    },
+    "label": null,
+    "marks": [],
+    "fields": {
+     "display_resistance": "4.7k"
+    }
+   },
+   {
+    "ref": "R3",
+    "value": "4.7k",
+    "mpn": null,
+    "lib_id": "simple_resistor",
+    "footprint": null,
+    "datasheet": null,
+    "dnp": false,
+    "pins": [
+     {
+      "number": "1",
+      "name": "pin1",
+      "etype": "passive",
+      "net": "3V3",
+      "no_connect": false,
+      "alternates": []
+     },
+     {
+      "number": "2",
+      "name": "pin2",
+      "etype": "passive",
+      "net": "SCL",
+      "no_connect": false,
+      "alternates": []
+     }
+    ],
+    "joined": [],
+    "placement": {
+     "x": 10.0,
+     "y": 1.0,
+     "rotation": 0.0,
+     "side": "top"
+    },
+    "label": null,
+    "marks": [],
+    "fields": {
+     "display_resistance": "4.7k"
+    }
+   },
+   {
+    "ref": "U1",
+    "value": "DEMO-LDO33",
+    "mpn": "DEMO-LDO33",
+    "lib_id": "simple_chip",
+    "footprint": null,
+    "datasheet": null,
+    "dnp": false,
+    "pins": [
+     {
+      "number": "1",
+      "name": "VIN",
+      "etype": "power_in",
+      "net": "VIN_5V",
+      "no_connect": false,
+      "alternates": []
+     },
+     {
+      "number": "2",
+      "name": "GND",
+      "etype": "power_in",
+      "net": "GND",
+      "no_connect": false,
+      "alternates": []
+     },
+     {
+      "number": "3",
+      "name": "EN",
+      "etype": "input",
+      "net": null,
+      "no_connect": false,
+      "alternates": []
+     },
+     {
+      "number": "4",
+      "name": "NC",
+      "etype": "unspecified",
+      "net": null,
+      "no_connect": false,
+      "alternates": []
+     },
+     {
+      "number": "5",
+      "name": "VOUT",
+      "etype": "power_out",
+      "net": "3V3",
+      "no_connect": false,
+      "alternates": []
+     }
+    ],
+    "joined": [],
+    "placement": {
+     "x": -6.0,
+     "y": -4.0,
+     "rotation": 0.0,
+     "side": "top"
+    },
+    "label": null,
+    "marks": [],
+    "fields": {}
+   },
+   {
+    "ref": "U2",
+    "value": "DEMO-SENSE",
+    "mpn": "DEMO-SENSE",
+    "lib_id": "simple_chip",
+    "footprint": null,
+    "datasheet": null,
+    "dnp": false,
+    "pins": [
+     {
+      "number": "1",
+      "name": "VDD",
+      "etype": "power_in",
+      "net": "3V3",
+      "no_connect": false,
+      "alternates": []
+     },
+     {
+      "number": "2",
+      "name": "GND",
+      "etype": "power_in",
+      "net": "GND",
+      "no_connect": false,
+      "alternates": []
+     },
+     {
+      "number": "3",
+      "name": "SDA",
+      "etype": "bidirectional",
+      "net": "SDA",
+      "no_connect": false,
+      "alternates": []
+     },
+     {
+      "number": "4",
+      "name": "SCL",
+      "etype": "input",
+      "net": "SCL",
+      "no_connect": false,
+      "alternates": []
+     }
+    ],
+    "joined": [],
+    "placement": {
+     "x": 5.0,
+     "y": -4.0,
+     "rotation": 0.0,
+     "side": "top"
+    },
+    "label": null,
+    "marks": [],
+    "fields": {}
+   }
+  ],
+  "nets": [
+   {
+    "name": "3V3",
+    "nodes": [
+     {
+      "ref": "J2",
+      "pin": "1"
+     },
+     {
+      "ref": "R1",
+      "pin": "1"
+     },
+     {
+      "ref": "R2",
+      "pin": "1"
+     },
+     {
+      "ref": "R3",
+      "pin": "1"
+     },
+     {
+      "ref": "U1",
+      "pin": "5"
+     },
+     {
+      "ref": "U2",
+      "pin": "1"
+     }
+    ],
+    "volts": null
+   },
+   {
+    "name": "GND",
+    "nodes": [
+     {
+      "ref": "C1",
+      "pin": "2"
+     },
+     {
+      "ref": "D1",
+      "pin": "2"
+     },
+     {
+      "ref": "J1",
+      "pin": "2"
+     },
+     {
+      "ref": "J2",
+      "pin": "2"
+     },
+     {
+      "ref": "U1",
+      "pin": "2"
+     },
+     {
+      "ref": "U2",
+      "pin": "2"
+     }
+    ],
+    "volts": null
+   },
+   {
+    "name": "LED_A",
+    "nodes": [
+     {
+      "ref": "D1",
+      "pin": "1"
+     },
+     {
+      "ref": "R1",
+      "pin": "2"
+     }
+    ],
+    "volts": null
+   },
+   {
+    "name": "SCL",
+    "nodes": [
+     {
+      "ref": "J2",
+      "pin": "4"
+     },
+     {
+      "ref": "R3",
+      "pin": "2"
+     },
+     {
+      "ref": "U2",
+      "pin": "4"
+     }
+    ],
+    "volts": null
+   },
+   {
+    "name": "SDA",
+    "nodes": [
+     {
+      "ref": "J2",
+      "pin": "3"
+     },
+     {
+      "ref": "R2",
+      "pin": "2"
+     },
+     {
+      "ref": "U2",
+      "pin": "3"
+     }
+    ],
+    "volts": null
+   },
+   {
+    "name": "VIN_5V",
+    "nodes": [
+     {
+      "ref": "C1",
+      "pin": "1"
+     },
+     {
+      "ref": "J1",
+      "pin": "1"
+     },
+     {
+      "ref": "U1",
+      "pin": "1"
+     }
+    ],
+    "volts": null
+   }
+  ],
+  "board": {
+   "outline": [
+    [
+     [
+      -20.0,
+      -13.0
+     ],
+     [
+      20.0,
+      -13.0
+     ],
+     [
+      20.0,
+      13.0
+     ],
+     [
+      -20.0,
+      13.0
+     ]
+    ]
+   ],
+   "layers": [
+    "F.Cu",
+    "B.Cu"
+   ],
+   "thickness": 1.6,
+   "pads": [
+    {
+     "ref": "U1",
+     "number": "1",
+     "net": "VIN_5V",
+     "x": -7.3,
+     "y": -4.95,
+     "width": 1.06,
+     "height": 0.65,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "U1",
+     "number": "2",
+     "net": "GND",
+     "x": -7.3,
+     "y": -4.0,
+     "width": 1.06,
+     "height": 0.65,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "U1",
+     "number": "3",
+     "net": null,
+     "x": -7.3,
+     "y": -3.05,
+     "width": 1.06,
+     "height": 0.65,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "U1",
+     "number": "4",
+     "net": null,
+     "x": -4.7,
+     "y": -3.05,
+     "width": 1.06,
+     "height": 0.65,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "U1",
+     "number": "5",
+     "net": "3V3",
+     "x": -4.7,
+     "y": -4.95,
+     "width": 1.06,
+     "height": 0.65,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "C1",
+     "number": "1",
+     "net": "VIN_5V",
+     "x": -12.45,
+     "y": -3.0,
+     "width": 1.0,
+     "height": 1.3,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "C1",
+     "number": "2",
+     "net": "GND",
+     "x": -10.55,
+     "y": -3.0,
+     "width": 1.0,
+     "height": 1.3,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "U2",
+     "number": "1",
+     "net": "3V3",
+     "x": 3.6,
+     "y": -4.65,
+     "width": 1.0,
+     "height": 0.6,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "U2",
+     "number": "2",
+     "net": "GND",
+     "x": 3.6,
+     "y": -3.35,
+     "width": 1.0,
+     "height": 0.6,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "U2",
+     "number": "3",
+     "net": "SDA",
+     "x": 6.4,
+     "y": -3.35,
+     "width": 1.0,
+     "height": 0.6,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "U2",
+     "number": "4",
+     "net": "SCL",
+     "x": 6.4,
+     "y": -4.65,
+     "width": 1.0,
+     "height": 0.6,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "R1",
+     "number": "1",
+     "net": "3V3",
+     "x": -4.95,
+     "y": 7.0,
+     "width": 1.0,
+     "height": 1.3,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "R1",
+     "number": "2",
+     "net": "LED_A",
+     "x": -3.05,
+     "y": 7.0,
+     "width": 1.0,
+     "height": 1.3,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "D1",
+     "number": "1",
+     "net": "LED_A",
+     "x": 1.05,
+     "y": 7.0,
+     "width": 1.0,
+     "height": 1.3,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "D1",
+     "number": "2",
+     "net": "GND",
+     "x": 2.95,
+     "y": 7.0,
+     "width": 1.0,
+     "height": 1.3,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "R2",
+     "number": "1",
+     "net": "3V3",
+     "x": 9.05,
+     "y": -8.0,
+     "width": 1.0,
+     "height": 1.3,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "R2",
+     "number": "2",
+     "net": "SDA",
+     "x": 10.95,
+     "y": -8.0,
+     "width": 1.0,
+     "height": 1.3,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "R3",
+     "number": "1",
+     "net": "3V3",
+     "x": 9.05,
+     "y": 1.0,
+     "width": 1.0,
+     "height": 1.3,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "R3",
+     "number": "2",
+     "net": "SCL",
+     "x": 10.95,
+     "y": 1.0,
+     "width": 1.0,
+     "height": 1.3,
+     "rotation": 0.0,
+     "shape": "rect",
+     "layers": [
+      "F.Cu"
+     ],
+     "drill": null,
+     "corner": 0.0,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "J1",
+     "number": "1",
+     "net": "VIN_5V",
+     "x": -17.0,
+     "y": -5.27,
+     "width": 1.7,
+     "height": 1.7,
+     "rotation": 0.0,
+     "shape": "circle",
+     "layers": [
+      "F.Cu",
+      "B.Cu"
+     ],
+     "drill": 1.0,
+     "corner": 0.85,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "J1",
+     "number": "2",
+     "net": "GND",
+     "x": -17.0,
+     "y": -2.73,
+     "width": 1.7,
+     "height": 1.7,
+     "rotation": 0.0,
+     "shape": "circle",
+     "layers": [
+      "F.Cu",
+      "B.Cu"
+     ],
+     "drill": 1.0,
+     "corner": 0.85,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "J2",
+     "number": "1",
+     "net": "3V3",
+     "x": 17.0,
+     "y": -6.81,
+     "width": 1.7,
+     "height": 1.7,
+     "rotation": 0.0,
+     "shape": "circle",
+     "layers": [
+      "F.Cu",
+      "B.Cu"
+     ],
+     "drill": 1.0,
+     "corner": 0.85,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "J2",
+     "number": "2",
+     "net": "GND",
+     "x": 17.0,
+     "y": -4.27,
+     "width": 1.7,
+     "height": 1.7,
+     "rotation": 0.0,
+     "shape": "circle",
+     "layers": [
+      "F.Cu",
+      "B.Cu"
+     ],
+     "drill": 1.0,
+     "corner": 0.85,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "J2",
+     "number": "3",
+     "net": "SDA",
+     "x": 17.0,
+     "y": -1.73,
+     "width": 1.7,
+     "height": 1.7,
+     "rotation": 0.0,
+     "shape": "circle",
+     "layers": [
+      "F.Cu",
+      "B.Cu"
+     ],
+     "drill": 1.0,
+     "corner": 0.85,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    },
+    {
+     "ref": "J2",
+     "number": "4",
+     "net": "SCL",
+     "x": 17.0,
+     "y": 0.81,
+     "width": 1.7,
+     "height": 1.7,
+     "rotation": 0.0,
+     "shape": "circle",
+     "layers": [
+      "F.Cu",
+      "B.Cu"
+     ],
+     "drill": 1.0,
+     "corner": 0.85,
+     "polygons": [],
+     "drill_height": null,
+     "drill_offset": [
+      0.0,
+      0.0
+     ],
+     "plated": true
+    }
+   ],
+   "tracks": [
+    {
+     "net": "VIN_5V",
+     "x1": -17.0,
+     "y1": -5.27,
+     "x2": -12.45,
+     "y2": -5.27,
+     "width": 0.5,
+     "layer": "F.Cu"
+    },
+    {
+     "net": "VIN_5V",
+     "x1": -12.45,
+     "y1": -5.27,
+     "x2": -12.45,
+     "y2": -4.95,
+     "width": 0.5,
+     "layer": "F.Cu"
+    },
+    {
+     "net": "VIN_5V",
+     "x1": -12.45,
+     "y1": -4.95,
+     "x2": -7.3,
+     "y2": -4.95,
+     "width": 0.5,
+     "layer": "F.Cu"
+    },
+    {
+     "net": "VIN_5V",
+     "x1": -12.45,
+     "y1": -4.95,
+     "x2": -12.45,
+     "y2": -3.0,
+     "width": 0.5,
+     "layer": "F.Cu"
+    },
+    {
+     "net": "3V3",
+     "x1": -4.7,
+     "y1": -4.95,
+     "x2": 3.6,
+     "y2": -4.95,
+     "width": 0.5,
+     "layer": "F.Cu"
+    },
+    {
+     "net": "3V3",
+     "x1": 3.6,
+     "y1": -4.95,
+     "x2": 3.6,
+     "y2": -4.65,
+     "width": 0.5,
+     "layer": "F.Cu"
+    },
+    {
+     "net": "3V3",
+     "x1": 0.0,
+     "y1": -4.95,
+     "x2": 0.0,
+     "y2": -8.0,
+     "width": 0.3,
+     "layer": "F.Cu"
+    },
+    {
+     "net": "3V3",
+     "x1": 0.0,
+     "y1": -8.0,
+     "x2": 9.05,
+     "y2": -8.0,
+     "width": 0.3,
+     "layer": "F.Cu"
+    },
+    {
+     "net": "3V3",
+     "x1": 0.0,
+     "y1": -4.95,
+     "x2": 0.0,
+     "y2": 1.0,
+     "width": 0.3,
+     "layer": "F.Cu"
+    },
+    {
+     "net": "3V3",
+     "x1": 0.0,
+     "y1": 1.0,
+     "x2": 9.05,
+     "y2": 1.0,
+     "width": 0.3,
+     "layer": "F.Cu"
+    },
+    {
+     "net": "3V3",
+     "x1": 0.0,
+     "y1": 1.0,
+     "x2": -4.95,
+     "y2": 1.0,
+     "width": 0.3,
+     "layer": "F.Cu"
+    },
+    {
+     "net": "3V3",
+     "x1": -4.95,
+     "y1": 1.0,
+     "x2": -4.95,
+     "y2": 7.0,
+     "width": 0.3,
+     "layer": "F.Cu"
+    },
+    {
+     "net": "LED_A",
+     "x1": -3.05,
+     "y1": 7.0,
+     "x2": 1.05,
+     "y2": 7.0,
+     "width": 0.3,
+     "layer": "F.Cu"
+    }
+   ],
+   "vias": [],
+   "zones": [
+    {
+     "net": "GND",
+     "layers": [
+      "B.Cu"
+     ],
+     "polygon": [
+      [
+       -19.5,
+       -12.5
+      ],
+      [
+       19.5,
+       -12.5
+      ],
+      [
+       19.5,
+       12.5
+      ],
+      [
+       -19.5,
+       12.5
+      ]
+     ],
+     "keepout": false,
+     "solid": false,
+     "filled": {
+      "file": "bf168bdd5f336e20e2851c29d7a1a510adc1526eeccc7c521254ee3ddf45dfa7"
+     }
+    }
+   ],
+   "copper": []
+  },
+  "warnings": []
+ }
+}

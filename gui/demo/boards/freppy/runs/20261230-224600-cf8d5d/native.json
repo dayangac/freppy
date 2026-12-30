@@ -1,0 +1,10 @@
+{
+ "stage": "native",
+ "status": "passed",
+ "input_hash": "cad421801071eba8302cd998e24d05f47d2836318d253fd803f608a1b44e7684",
+ "summary": "0 findings",
+ "seconds": 0.00030420799885177985,
+ "cut_short_at": null,
+ "cut_short_by": null,
+ "output": []
+}

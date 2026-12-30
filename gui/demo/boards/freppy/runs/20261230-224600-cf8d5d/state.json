@@ -1,0 +1,136 @@
+{
+ "stage_notes": {
+  "ingest": "9 parts, 6 nets, with a board layout",
+  "native": "0 findings",
+  "review": "2 claims",
+  "facts": "facts for 1 of 9 parts, 2 open questions",
+  "checks": "2 findings",
+  "verify": "0 of 2 claims quote a datasheet, 2 rest on the model alone",
+  "repair": "3 repairs accepted, 1 attempt not applied",
+  "recheck": "3 findings rechecked, 1 could not be",
+  "report": "report.md"
+ },
+ "dismissals": {},
+ "decisions": {
+  "7d07b045a632c5ab36551fbafd18835d001172c40720c5b2c9e644770e2d1561": true,
+  "b7048eca8da99b488ce94d8c8a0cf4771bc9135c0779a1a41b1abd10eed5ba68": true,
+  "a31c1c07fa242dbd3197f573322c0fc37424ed327b6c455803d4778a10cdcb2c": true
+ },
+ "proposals": {
+  "78f3293c6406a936de0c7536732a2478685bd6b53c0dacc7c07f60c0d2b04dbf": {
+   "summary": "Limit the LED to 2.8 mA",
+   "edits": [
+    {
+     "op": "set_value",
+     "ref": "R1",
+     "pin": null,
+     "net": null,
+     "value": "470",
+     "footprint": null,
+     "part": null
+    }
+   ]
+  },
+  "b932e6f048975c9e81e53eda108ad0db3683298ea7142ffda1a7666feca5bd45": null,
+  "3012146f5be53fd35610a6daf5d7547bd8dee62c7d61531101169a091465a40f": {
+   "summary": "Tie EN to VIN so the regulator turns on",
+   "edits": [
+    {
+     "op": "connect",
+     "ref": "U1",
+     "pin": "3",
+     "net": "VIN_5V",
+     "value": null,
+     "footprint": null,
+     "part": null
+    }
+   ]
+  }
+ },
+ "facts_notes": [
+  "U2 (DEMO-SENSE), D1 (red LED): no datasheet facts. Its value does not name a part: set the MPN field, then add datasheets/<MPN>.pdf."
+ ],
+ "unchecked": [
+  "D1",
+  "U2"
+ ],
+ "early_checks": [
+  {
+   "id": "decoupling-missing-89b7276b8c",
+   "rule": "decoupling-missing",
+   "severity": "warning",
+   "title": "No decoupling capacitor on 3V3, which supplies U2",
+   "detail": "No fitted capacitor connects to 3V3. Switching current then comes through the full supply path, which causes resets and noise.",
+   "locations": [
+    {
+     "ref": "U2",
+     "pin": "1",
+     "net": "3V3",
+     "x": null,
+     "y": null
+    }
+   ],
+   "evidence": [
+    {
+     "source": "design",
+     "page": null,
+     "quote": "net 3V3: J2.1, R1.1, R2.1, R3.1, U1.5, U2.1",
+     "read_on": null
+    }
+   ],
+   "confidence": 0.85,
+   "origin": "check",
+   "status": "open",
+   "verdict": "",
+   "is_gap": false,
+   "fix": {
+    "summary": "Add 100nF from 3V3 to ground at U2",
+    "edits": [
+     {
+      "op": "add_part",
+      "ref": "C2",
+      "pin": null,
+      "net": null,
+      "value": "100nF",
+      "footprint": null,
+      "part": {
+       "ref": "C2",
+       "value": "100nF",
+       "mpn": null,
+       "lib_id": "Device:C",
+       "footprint": null,
+       "datasheet": null,
+       "dnp": false,
+       "pins": [
+        {
+         "number": "1",
+         "name": "",
+         "etype": "passive",
+         "net": "3V3",
+         "no_connect": false,
+         "alternates": []
+        },
+        {
+         "number": "2",
+         "name": "",
+         "etype": "passive",
+         "net": "GND",
+         "no_connect": false,
+         "alternates": []
+        }
+       ],
+       "joined": [],
+       "placement": null,
+       "label": null,
+       "marks": [],
+       "fields": {}
+      }
+     }
+    ]
+   },
+   "proof": "code"
+  }
+ ],
+ "sheet_claims": [],
+ "stop": ""
+}

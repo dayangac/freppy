@@ -1,0 +1,123 @@
+{
+ "stage": "checks",
+ "status": "passed",
+ "input_hash": "eb36bf27afe02a9d7d9c5185b8ed9729e61c4c5ba7bb927a37eccc13fb0ec6d9",
+ "summary": "2 findings",
+ "seconds": 0.0032749999991210643,
+ "cut_short_at": null,
+ "cut_short_by": null,
+ "output": [
+  {
+   "id": "required-level-floating-f37d79562d",
+   "rule": "required-level-floating",
+   "severity": "error",
+   "title": "U1 pin 3 (EN) is floating",
+   "detail": "The datasheet requires: \"Do not float. Connect EN to VIN for always-on operation.\". Nothing fitted sets its level, so its state is undefined.",
+   "locations": [
+    {
+     "ref": "U1",
+     "pin": "3",
+     "net": null,
+     "x": null,
+     "y": null
+    }
+   ],
+   "evidence": [
+    {
+     "source": "design",
+     "page": null,
+     "quote": "U1 DEMO-LDO33: 1 (VIN) on VIN_5V, 2 (GND) on GND, 3 (EN) on nothing, 4 (NC) on nothing, 5 (VOUT) on 3V3",
+     "read_on": null
+    },
+    {
+     "source": "demo-ldo33.pdf (fictional)",
+     "page": 3,
+     "quote": "Do not float. Connect EN to VIN for always-on operation.",
+     "read_on": null
+    }
+   ],
+   "confidence": 0.85,
+   "origin": "check",
+   "status": "open",
+   "verdict": "",
+   "is_gap": false,
+   "fix": null,
+   "proof": "code"
+  },
+  {
+   "id": "decoupling-missing-89b7276b8c",
+   "rule": "decoupling-missing",
+   "severity": "warning",
+   "title": "No decoupling capacitor on 3V3, which supplies U2",
+   "detail": "No fitted capacitor connects to 3V3. Switching current then comes through the full supply path, which causes resets and noise.",
+   "locations": [
+    {
+     "ref": "U2",
+     "pin": "1",
+     "net": "3V3",
+     "x": null,
+     "y": null
+    }
+   ],
+   "evidence": [
+    {
+     "source": "design",
+     "page": null,
+     "quote": "net 3V3: J2.1, R1.1, R2.1, R3.1, U1.5, U2.1",
+     "read_on": null
+    }
+   ],
+   "confidence": 0.85,
+   "origin": "check",
+   "status": "open",
+   "verdict": "",
+   "is_gap": false,
+   "fix": {
+    "summary": "Add 100nF from 3V3 to ground at U2",
+    "edits": [
+     {
+      "op": "add_part",
+      "ref": "C2",
+      "pin": null,
+      "net": null,
+      "value": "100nF",
+      "footprint": null,
+      "part": {
+       "ref": "C2",
+       "value": "100nF",
+       "mpn": null,
+       "lib_id": "Device:C",
+       "footprint": null,
+       "datasheet": null,
+       "dnp": false,
+       "pins": [
+        {
+         "number": "1",
+         "name": "",
+         "etype": "passive",
+         "net": "3V3",
+         "no_connect": false,
+         "alternates": []
+        },
+        {
+         "number": "2",
+         "name": "",
+         "etype": "passive",
+         "net": "GND",
+         "no_connect": false,
+         "alternates": []
+        }
+       ],
+       "joined": [],
+       "placement": null,
+       "label": null,
+       "marks": [],
+       "fields": {}
+      }
+     }
+    ]
+   },
+   "proof": "code"
+  }
+ ]
+}

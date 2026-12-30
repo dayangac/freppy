@@ -1,0 +1,34 @@
+{
+ "id": "20261230-225011-4f4a20",
+ "spec": "Soil moisture meter for a flower pot that I plug into a USB charger with a USB-C cable. There is an ATtiny85 that reads a capacitive soil probe, the probe is a separate module with three wires (plus, ground, analog signal). Three LEDs red, yellow, green show dry, ok, wet. I want to program the ATtiny with my USBasp over the usual 6 pin plug.",
+ "parent": null,
+ "config": {
+  "machine": "generic-fab",
+  "outline": null,
+  "layers": null,
+  "candidates": 1,
+  "seed": 0,
+  "model": "claude-sonnet-5-5",
+  "worker": "claude-cli",
+  "max_cost_usd": 0.6,
+  "max_calls": null,
+  "max_tokens": null,
+  "jobs": {},
+  "blocks": []
+ },
+ "status": "passed",
+ "created": 1798660211.7068381,
+ "finished": 1798660312.8674781,
+ "best": "c0001",
+ "kicad": "accepted",
+ "kicad_checked": true,
+ "reasons": [],
+ "usage": {
+  "input_tokens": 67137,
+  "output_tokens": 10595,
+  "cost_usd": 0.240224,
+  "calls": 7,
+  "unpriced": 0
+ },
+ "error": null
+}
