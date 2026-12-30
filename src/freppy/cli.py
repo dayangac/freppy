@@ -622,7 +622,10 @@ def gui(
         list[str] | None, typer.Option(help="Extra allowed origin, for a GUI dev server.")
     ] = None,
 ) -> None:
-    """Serve the GUI for a workspace."""
+    """Serve the GUI for a workspace. A folder that does not exist yet is made."""
+    if not workspace.exists() and workspace.parent.is_dir():
+        workspace.mkdir()
+        typer.echo(f"New folder for your boards: {plain(workspace.absolute())}")
     if not workspace.is_dir():
         raise fail(f"not a folder: {workspace}")
     from .needs import say_needs
