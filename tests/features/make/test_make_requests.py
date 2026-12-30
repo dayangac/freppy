@@ -95,6 +95,11 @@ def test_command(shop):
         cli, ["make", str(shop / "tight.kicad_pcb"), "--tool", "v30/0.1", "--out", str(shop / "v")]
     )
     assert fine.exit_code == 0, fine.output
+    assert "the copper may lie at most 0.06 mm lower" in fine.output
+    rough = run(
+        cli, ["make", str(shop / "good.kicad_pcb"), "--uneven", "0.1", "--out", str(shop / "r")]
+    )
+    assert rough.exit_code == 0 and "WARNING, not flat enough" in rough.output
 
 
 def test_action(shop):
@@ -109,6 +114,9 @@ def test_action(shop):
     assert "1 of 3 nets" in done.summary
     assert done.targets[0].tab == "x-make"
     assert "stay joined" in json.dumps(done.data)
+    assert "the copper may lie at most" in json.dumps(done.data)
+    rough = asyncio.run(mill_board(agent, MillBoard(uneven=0.1)))
+    assert "less flat than the cut allows" in rough.summary
     with pytest.raises(ActionError, match="unknown machine"):
         asyncio.run(mill_board(agent, MillBoard(machine="x")))
     assert ACTIONS["mill_board"].free and not ACTIONS["mill_board"].job

@@ -138,6 +138,8 @@ class Setup(Form):
     passes: int = 4
     stepover: float = 0.5
     depth: float = 0.1016
+    copper: float = THIN_COPPER
+    uneven: float | None = None
     bite: float = 0
     hole_step: float | None = None
     cut_step: float | None = None
@@ -184,10 +186,13 @@ class Setup(Form):
             self.fastest(t) for t in ((trace, cut) if self.place.kind == "mill" else (trace,))
         )
         step = min(cut.diameter, 3)
+        deepest = min(trace.diameter, 1) if trace.kind == "flat" else 1
         return {
             "passes": (1, 20, "", "the number of passes"),
             "stepover": (0.1, 1, "", "the stepover"),
-            "depth": (THIN_COPPER, min(trace.diameter, 1) if trace.kind == "flat" else 1, "mm",
+            "copper": (0.005, min(0.2, deepest), "mm", "the copper thickness"),
+            "uneven": (0, 5, "mm", "the unevenness"),
+            "depth": (self.copper, deepest, "mm",
                       f"the trace depth with this tool ({trace.name})"),
             "bite": (0, 0.2, "mm", "the cut into tracks"),
             "hole_step": (0.01, step, "mm", f"the hole step with this cutter ({cut.name})"),
@@ -300,6 +305,7 @@ MACHINES: dict[str, Place] = {
 SOURCES = {
     "passes": f"4 offsets, half a width apart: {RASTER}",
     "depth": f"0.004 in: {DEFAULTS}",
+    "copper": f"0.035 mm, the usual foil of 1 oz: {OWN}",
     "hole_step": f"0.010 in with the 1/32 in tool: {DEFAULTS}",
     "cut_step": f"0.024 in with the 1/32 in tool: {DEFAULTS}",
     "below": f"cuts this far into the bed: {OWN}",

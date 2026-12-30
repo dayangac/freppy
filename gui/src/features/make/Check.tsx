@@ -3,7 +3,7 @@ import { api } from '../../api'
 import type { Build } from '../../api/build-types'
 import { isTerminal } from '../../lib/run-state'
 import { SeverityMark } from '../../ui/marks'
-import { gapSpot, headline, names, thinSpot, type Spot } from './lib'
+import { gapSpot, headline, names, thinSpot, upper, type Spot } from './lib'
 import type { Made, Reach, Tool } from './types'
 
 const FEW = 6
@@ -70,6 +70,13 @@ function Side({ r, both, chosen, onChoose }: { r: Reach; both: boolean; chosen: 
       {r.lost.length > 0 && <p className="make-bad"><SeverityMark severity="error" /><span>{where}milled away: <b>{names(r.lost)}</b></span></p>}
       <Spots title={`${where}Gaps under ${mm(r.width)}, too narrow for the tool`} chosen={chosen} onChoose={onChoose} items={r.places.map((g, i) => ({ spot: gapSpot(r, g, i), name: `${g.a} / ${g.b}`, note: `${g.gap.toFixed(3)} mm` }))} />
       <Spots title={`${where}Tracks under ${mm(r.limit)}, may lift or break`} chosen={chosen} onChoose={onChoose} items={r.thin.map((t, i) => ({ spot: thinSpot(r, t, i), name: t.net || 'no net', note: t.left < t.width - 0.0005 ? `${t.left.toFixed(3)} of ${t.width.toFixed(3)} mm left` : `${t.width.toFixed(3)} mm` }))} />
+      {r.level && (
+        <div className="make-level">
+          <h4>{where}How flat the board must be</h4>
+          {r.level.warning && <p className="make-bad"><SeverityMark severity="warning" /><span>{r.level.warning}</span></p>}
+          <ul className="dashes">{r.level.text.map((t) => <li key={t}>{upper(t)}</li>)}</ul>
+        </div>
+      )}
     </>
   )
 }

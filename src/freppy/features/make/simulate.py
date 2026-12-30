@@ -148,15 +148,27 @@ def removed(
 ) -> np.ndarray:  # fmt: skip
     """Cells in machine coordinates, y up, whose material at depth `level` is gone."""
     gone = np.zeros(shape, bool)
+    radii = np.array([tool.width(d) / 2 if d > 1e-9 else 0.0 for d in depths(moves) - level])
+    sweep(gone, moves.points[:, :2], radii, step, origin)
+    return gone
+
+
+def depths(moves: Moves) -> np.ndarray:
+    """How deep each move cuts below zero."""
     p = moves.points
-    deep = np.where(np.isfinite(p[:, 2]), -p[:, 2], -np.inf) - level
-    segments = np.minimum(deep[:-1], deep[1:])
+    deep = np.where(np.isfinite(p[:, 2]), -p[:, 2], -np.inf)
     # A move along a slope is taken at its shallow end, a plunge at its deep end.
     still = (p[:-1, :2] == p[1:, :2]).all(axis=1)
-    segments = np.where(still, deep[1:], segments)
-    radii = np.array([tool.width(d) / 2 if d > 1e-9 else 0.0 for d in segments])
-    sweep(gone, p[:, :2], radii, step, origin)
-    return gone
+    return np.where(still, deep[1:], np.minimum(deep[:-1], deep[1:]))
+
+
+@dataclass(frozen=True)
+class Left:
+    """What one cut does to the conductors: groups that stay joined, and those in more pieces."""
+
+    joined: tuple[tuple[int, ...], ...]
+    split: tuple[int, ...]
+    gone: tuple[int, ...]
 
 
 @dataclass(frozen=True)
@@ -174,27 +186,40 @@ class Verdict:
     apart: tuple[int, ...] = ()
 
 
-def judge(
-    near: np.ndarray, who: np.ndarray, count: int, cut: np.ndarray, step: float, links=()
-) -> Verdict:  # fmt: skip
-    """Copper islands after milling. `near`, the distance to copper, and `who` lie on the cells
-    of `cut`. `links` are pairs of cells (row, column) that a soldered wire connects."""
-    copper = near <= 0
-    crumb = max(4, 0.01 / step**2)
-    label = components(copper)
-    before, _ = _islands(label, copper, who, count, crumb)
-    after, many = _islands(components(~cut), copper & ~cut, who, count, crumb)
-    had = _groups(before)
-    joined = [g for g in _groups(after) if not any(set(g) <= set(old) for old in had)]
-    bad = {i for g in joined for i in g}
-    split = tuple(i for i in range(count) if before[i] and len(after[i]) > len(before[i]))
-    lost = tuple(i for i in range(count) if before[i] and not many[i])
-    live = [i for i in range(count) if before[i]]
-    ok = sum(i not in bad and i not in split and i not in lost for i in live)
-    bitten = abs(float(near[copper & cut].min(initial=0)))
-    wires = [(int(label[a]), int(label[b])) for a, b in links if label[a] and label[b]]
-    apart = tuple(i for i in live if _pieces(before[i], wires) > 1)
-    return Verdict(tuple(joined), split, lost, bitten, ok, len(live), apart)
+class Copper:
+    """The copper of one side and its islands before and after a cut. `near`, the distance to
+    copper, and `who` lie on the cells of a cut."""
+
+    def __init__(self, near: np.ndarray, who: np.ndarray, count: int, step: float):
+        self.near, self.who, self.count = near, who, count
+        self.mask = near <= 0
+        self.crumb = max(4, 0.01 / step**2)
+        self.label = components(self.mask)
+        self.before, _ = _islands(self.label, self.mask, who, count, self.crumb)
+        self.live = [i for i in range(count) if self.before[i]]
+        self.had = _groups(self.before)
+
+    def after(self, cut: np.ndarray) -> Left:
+        found, many = _islands(components(~cut), self.mask & ~cut, self.who, self.count, self.crumb)
+        return Left(
+            tuple(g for g in _groups(found) if not any(set(g) <= set(old) for old in self.had)),
+            tuple(i for i in self.live if len(found[i]) > len(self.before[i])),
+            tuple(i for i in self.live if not many[i]),
+        )
+
+    def judge(self, under: Left, face: Left, cut: np.ndarray, links=()) -> Verdict:
+        """Nets are cut free at the underside of the copper, `under`. Damage counts at its
+        surface, `face`, where `cut` is widest. `links` are pairs of cells (row, column) that a
+        soldered wire connects."""
+        bad = {i for g in under.joined for i in g} | {*face.split, *face.gone}
+        label = self.label
+        wires = [(int(label[a]), int(label[b])) for a, b in links if label[a] and label[b]]
+        return Verdict(
+            under.joined, face.split, face.gone,
+            bitten=abs(float(self.near[self.mask & cut].min(initial=0))),
+            ok=sum(i not in bad for i in self.live), total=len(self.live),
+            apart=tuple(i for i in self.live if _pieces(self.before[i], wires) > 1),
+        )  # fmt: skip
 
 
 def _pieces(islands: set[int], wires: list[tuple[int, int]]) -> int:
@@ -208,12 +233,16 @@ def _pieces(islands: set[int], wires: list[tuple[int, int]]) -> int:
 
 def _islands(label, mask, who, count, crumb):
     """For every conductor the islands that hold more than a crumb of it."""
-    pair = who[mask].astype(np.int64) * (int(label.max()) + 1) + label[mask]
-    key, size = np.unique(pair, return_counts=True)
+    each = int(label.max()) + 1
+    cells = np.flatnonzero(mask)
+    pair = who.ravel()[cells].astype(np.int64) * each + label.ravel()[cells]
+    size = np.bincount(pair)
+    key = np.flatnonzero(size)
+    size = size[key]
     found = [set() for _ in range(count)]
     many = [0] * count
     for k, n in zip(key.tolist(), size.tolist(), strict=True):
-        i, island = divmod(k, int(label.max()) + 1)
+        i, island = divmod(k, each)
         many[i] += n
         if n >= crumb:
             found[i].add(island)

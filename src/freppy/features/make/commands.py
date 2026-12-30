@@ -6,7 +6,7 @@ from typing import Annotated
 
 import typer
 
-from .job import Made, make
+from .job import Made, flatness, make
 from .setup import (
     CUT_TOOLS,
     MACHINES,
@@ -37,6 +37,7 @@ def report(made: Made) -> list[str]:
             lines.append(f"  a cut of {r.fits:.3f} mm would pass everywhere")
         lines += [f"  falls apart: {n}" for n in r.split] + [f"  is lost: {n}" for n in r.lost]
         lines += [f"  track of {t.net} is left {t.left:.3f} mm wide" for t in r.thin[:20]]
+        lines += flatness(r)
     return lines + [f"note: {n}" for n in made.notes]
 
 
@@ -64,6 +65,11 @@ def make_commands(app: typer.Typer) -> None:
         cut_step: Annotated[float | None, typer.Option(help="Depth of one pass outside.")] = None,
         passes: Annotated[int, typer.Option(help="Passes around the copper.")] = own.passes,
         depth: Annotated[float, typer.Option(help="Depth of the traces in mm.")] = own.depth,
+        copper: Annotated[float, typer.Option(help="Thickness of the copper in mm.")] = own.copper,
+        uneven: Annotated[
+            float | None,
+            typer.Option(help="How far the copper may lie off from Z zero, up or down, in mm."),
+        ] = None,
         bite: Annotated[
             float, typer.Option(help="How far the tool may cut into tracks to pass a gap, in mm.")
         ] = own.bite,
@@ -85,7 +91,7 @@ def make_commands(app: typer.Typer) -> None:
                 machine=machine, tool=parse_tool(tool, TRACE_TOOLS), passes=passes, depth=depth,
                 cutter=parse_tool(cutter, CUT_TOOLS, cutter_length), bite=bite, tabs=tabs, feed=feed,
                 plunge=plunge, spindle=spindle, dpi=dpi, thickness=thickness,
-                hole_step=hole_step, cut_step=cut_step,
+                hole_step=hole_step, cut_step=cut_step, copper=copper, uneven=uneven,
             )  # fmt: skip
             link = mods_link(setup.place.program, mods)
             design = load(board)

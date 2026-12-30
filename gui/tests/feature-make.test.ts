@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { betterTool, cutWidth, fresh, handOver, headline, minutes, modsAddress, modsLink, onMachine, placeAt, pressText, readKept, startSetup, wayOf } from '../src/features/make/lib'
+import { betterTool, cutWidth, fresh, handOver, headline, minutes, modsAddress, modsLink, onMachine, placeAt, pressText, readKept, startSetup, upper, wayOf } from '../src/features/make/lib'
 import type { Options, Place, Reach, Setup, Shown, Tool } from '../src/features/make/types'
 
 const place = (id: string, more: Partial<Place> = {}): Place => ({ id, title: id, kind: 'mill', program: 'programs/a b/c', writes: null, presets: true, feed: 1, plunge: 1, spindle: 0, profile: 'p', source: '', ...more })
 const tool = (id: string, diameter: number, angle = 0): Tool & { id: string } => ({ id, name: id, kind: angle ? 'vbit' : 'flat', diameter, angle, source: '' })
-const defaults: Setup = { machine: 'srm-20', tool: '1/64', cutter: '1/32', passes: 4, depth: 0.1, bite: 0, tabs: 4, hole_step: 0.25, cut_step: 0.6, thickness: null, dpi: 1000, feed: null, plunge: null, spindle: null }
+const defaults: Setup = { machine: 'srm-20', tool: '1/64', cutter: '1/32', passes: 4, depth: 0.1, bite: 0, copper: 0.035, uneven: null, tabs: 4, hole_step: 0.25, cut_step: 0.6, thickness: null, dpi: 1000, feed: null, plunge: null, spindle: null }
 const options: Options = {
   mods: 'https://modsproject.org/', defaults, sources: {}, cutters: [tool('1/32', 0.79)],
   machines: [place('srm-20'), place('laser', { kind: 'laser' })],
   tools: [tool('1/64', 0.396), tool('10mil', 0.254), tool('v40', 0.127, 40), tool('laser', 0.254)],
 }
-const reach = (more: Partial<Reach>): Reach => ({ layer: 'F.Cu', side: 'top', width: 0.396, total: 5, ok: 5, joined: [], split: [], lost: [], places: [], fits: null, thin: [], limit: 0.4, ...more })
+const reach = (more: Partial<Reach>): Reach => ({ layer: 'F.Cu', side: 'top', width: 0.396, total: 5, ok: 5, joined: [], split: [], lost: [], places: [], fits: null, thin: [], limit: 0.4, level: null, ...more })
 
 describe('make', () => {
   it('builds the address of a mods program', () => {
@@ -40,6 +40,12 @@ describe('make', () => {
     expect(headline([reach({}), reach({ ok: 3 })])).toEqual({ good: false, text: '2 of 10 nets do not come out right' })
     expect(headline([reach({})]).good).toBe(true)
     expect([20, 600, 3900].map(minutes)).toEqual(['under 1 min', 'about 10 min', 'about 1 h 5 min'])
+  })
+  it('keeps how uneven the board is, and takes old settings without it', () => {
+    expect(startSetup(options, { ...defaults, uneven: 0.1 }).uneven).toBe(0.1)
+    const { copper: _, uneven: __, ...old } = defaults
+    expect(startSetup(options, old as Setup)).toMatchObject({ copper: 0.035, uneven: null })
+    expect(upper('the copper')).toBe('The copper')
   })
   it('follows the tool along its way', () => {
     const job: Shown = { job: 'traces', side: 'top', width: 0.4, seconds: 1, runs: [[[0, 0, -1], [10, 0, -1]], [[0, 5, -2], [0, 15, -2]]] }

@@ -37,6 +37,10 @@ class MillBoard(Args):
         description="mm that the tool may cut into tracks to pass a narrow gap; only if the user "
         "agreed to thinner tracks",
     )  # fmt: skip
+    uneven: float | None = Field(
+        None, description="how many mm the copper may lie higher or lower than where Z is set to "
+        "zero; only a number that the user measured or gave",
+    )  # fmt: skip
     source: Literal["check", "build"] | None = Field(
         None, description="'check' for the active design, 'build' for the last built board"
     )
@@ -48,7 +52,7 @@ async def mill_board(agent, args: MillBoard) -> Outcome:
         setup = make_setup(
             machine=args.machine, tool=parse_tool(args.tool, TRACE_TOOLS), bite=args.bite,
             cutter=parse_tool(args.cutter, CUT_TOOLS, args.cutter_length),
-            thickness=args.thickness,
+            thickness=args.thickness, uneven=args.uneven,
         )  # fmt: skip
         made = await asyncio.to_thread(make, design, setup, folder(agent.engine))
     except ValueError as error:
@@ -64,8 +68,10 @@ async def mill_board(agent, args: MillBoard) -> Outcome:
         "never starts a machine.",
     }
     word = "files are ready" if made.clean else "files made, but some nets do not come out right"
+    rough = any(r.level and r.level.warning for r in made.reach)
     return Outcome(
-        f"{MACHINES[args.machine].title}: {word}, {good} of {total} nets separate and whole",
+        f"{MACHINES[args.machine].title}: {word}, {good} of {total} nets separate and whole"
+        + (", but the board is less flat than the cut allows" if rough else ""),
         data,
         _target(agent, args.source),
     )

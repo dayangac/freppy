@@ -29,7 +29,7 @@ Machines with a program in mods: Roland SRM-20, MDX and iModela, GRBL and other 
 
 ## The check
 
-freppy reads each finished trace file back, removes the cut width from a grid with 0.02 mm cells (coarser above 120 x 120 mm) and counts the pieces of copper that are left. The page lists:
+freppy reads each finished trace file back, removes the cut width from a grid with 0.02 mm cells (coarser above 120 x 120 mm) and counts the pieces of copper that are left. Two nets count as separate only if the cut goes through the copper, so this is judged at its underside. Damage to tracks is judged at its surface, where a V-bit cuts widest. The copper is taken as 0.035 mm thick ("Copper", `--copper`). The page lists:
 
 - nets that stay joined, with each gap that is too narrow for the tool,
 - nets that are cut in pieces or milled away,
@@ -43,6 +43,25 @@ A file is thrown away with an error if the tool would move fast below the surfac
 
 Where one layer is not enough, freppy bridges nets with parts of the value "wire link". The check counts such a link as a connection, and the steps say which links to solder in and where. Only a net that stays open even with its links is reported as being in pieces.
 
+## How flat the board must be
+
+The check also says how far the copper may lie from the height where Z was set to zero:
+
+- **Lower:** until more nets stay joined. This is at most the trace depth less the copper, 0.06 mm with the starting values. A V-bit can fail earlier, because its cut gets narrower on the way down.
+- **Higher:** until a V-bit cuts a track thinner than the profile of the machine allows, or through. Tracks that are under that width on a flat board already count only when they are cut through. For each track the worst place on its left and on its right are added. A flat tool cuts no wider on a higher board, so its limit is the greatest trace depth that freppy allows. The number never exceeds the lift, because fast moves would touch the copper.
+
+The net or place that fails first is named. Both numbers stand in the page, the command, the answer in the chat and `<board>-steps.txt`, and are rounded down.
+
+If you know how uneven your board lies, set it ("Height may vary by", `--uneven`). If that is more than the cut allows, you get a warning. The files stay the same, and so does the exit code. For a flat tool the warning names a deeper cut, which is no wider. For a V-bit it says how much wider the deeper cut is and what then fails. freppy names a depth only after it has simulated it. There is no starting value for the unevenness, because no measurement of clamped boards was found that would carry one.
+
+mods and freppy do not probe the surface. If the board is less flat, use a program for sending the file that probes the surface and corrects the depth.
+
+What the numbers leave out:
+
+- Copper threads thinner than the grid of the check are not seen. On two of eight boards a V-bit left such threads at the end of a narrow gap, and a grid of 0.005 mm found them 0.02 mm earlier. Where a thread sets the lower number, it is therefore reduced by the height in which a thread grows to one cell: 0.027 mm for a 40 degree V-bit.
+- Pads and zones that get smaller are not reported, only those that fall apart. The simulation looks for that up to the height where the first track is only three cells wide.
+- The tool is taken as exact. Runout, a worn tip and a wrong Z zero use up the same room.
+
 ## Limits that protect the tool
 
 freppy refuses to write files, and names the allowed range, when a setting or the board does not fit.
@@ -53,7 +72,7 @@ freppy refuses to write files, and names the allowed range, when a setting or th
 - One pass goes at most as deep as the cutter is wide. Without a setting of yours, thin cutters take smaller steps, and flat tools under 1/64 inch a slower feed.
 - Feed and plunge: 0.1 mm/s up to 20 tool widths a second, at most 10 mm/s for a V-bit and 30 mm/s for any tool. If two tools are used, the thinner one counts.
 - Spindle: 1000 to 60000 rpm for G-code. The SRM-20 takes its speed from VPanel.
-- Trace depth: at least 0.035 mm, the usual copper thickness, at most the width of a flat tool and half of the board.
+- Trace depth: at least the thickness of the copper, at most the width of a flat tool and half of the board.
 - Lift: 0.5 to 20 mm above the copper.
 
 The command, the page and the chat use the same check. These limits catch gross mistakes. They do not prove that a value is good for your machine.
@@ -64,7 +83,7 @@ The command, the page and the chat use the same check. These limits catch gross 
 freppy make BOARD --machine srm-20 --tool 1/64 --out DIR
 ```
 
-`--tool` takes `1/64`, `10mil`, `v60`, `v40`, `v30`, `laser`, a diameter in mm such as `0.3`, or a V-bit as `v<angle>/<tip in mm>`. The folder must be new or empty. The exit code is 0 if every net comes out right, 1 if not, and 2 if no files could be made.
+`--tool` takes `1/64`, `10mil`, `v60`, `v40`, `v30`, `laser`, a diameter in mm such as `0.3`, or a V-bit as `v<angle>/<tip in mm>`. The folder must be new or empty. `--uneven 0.1` warns if the copper may not lie 0.1 mm off. The exit code is 0 if every net comes out right, 1 if not, and 2 if no files could be made.
 
 ## What is proven
 
@@ -77,9 +96,15 @@ Measured on 2026-12-29 on 16 single-sided boards of one person and two small two
 - Hand-over to modsproject.org itself, in Chrome: the SRM-20 PCB program opened and took the traces picture of a one-sided board, 857 x 1491 pixels, 21.768 x 37.871 mm at 999.998 dpi. No paths were calculated there. For the other machines only the addresses of the programs were checked.
 - Paths that the local copy of mods made from these pictures: all nets separate on 6 of 6 boards at 1000 dpi. At 2000 dpi two of six boards had two nets joined, so 1000 is the starting value.
 
+Measured on 2026-12-30 on eight two-sided boards made for a board house, with a 1/64 inch mill and a 40 degree V-bit (G-code):
+
+- Tool paths and pictures are the same bytes as before the flatness check.
+- The numbers were checked against KiCad's copper and a cut drawn by librsvg with 0.01 mm pixels. At the lower number no more nets were joined, except on two sides with threads thinner than the grid. The numbers there are now smaller by more than that error, see above. At the higher number the narrowest track was 0.39 to 0.40 mm wide where the limit is 0.4 mm.
+- Making the files takes as long as before with the 1/64 inch mill, 12 % longer with the 40 degree V-bit and 18 % with the 60 degree one, at most 29 % on one board. If the board is less flat than the cut allows, the deeper cut is simulated too. That adds 7 to 17 % for the flat mill and 57 to 80 % for the V-bit, measured on three boards.
+
 ## What is a trial
 
-- No file has run on a real machine yet.
+- No file has run on a real machine yet, and no uneven board was milled to test the flatness numbers.
 - Boards with two sides: nothing checks that the turned board lies in the right place. There are no alignment pins.
 - Lasers: only pictures for mods. The laser settings in mods are yours to choose.
 

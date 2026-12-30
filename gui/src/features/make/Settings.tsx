@@ -22,7 +22,7 @@ export function Settings({ options, setup, used, thickness, onChange }: { option
   const tool = typeof setup.tool === 'string' ? options.tools.find((t) => t.id === setup.tool)! : setup.tool
   const cutter = typeof setup.cutter === 'string' ? options.cutters.find((t) => t.id === setup.cutter)! : setup.cutter
   // No limits here: the server knows them for each tool and says them when it refuses.
-  const num = (label: string, key: 'passes' | 'depth' | 'bite' | 'tabs' | 'hole_step' | 'cut_step' | 'thickness' | 'dpi' | 'feed' | 'plunge' | 'spindle', unit: string | undefined, step: number, start = 0) => {
+  const num = (label: string, key: 'passes' | 'depth' | 'copper' | 'uneven' | 'bite' | 'tabs' | 'hole_step' | 'cut_step' | 'thickness' | 'dpi' | 'feed' | 'plunge' | 'spindle', unit: string | undefined, step: number, start = 0) => {
     const whole = key === 'passes' || key === 'tabs' || key === 'dpi' || key === 'spindle'
     return <NumberField label={label} unit={unit} step={step} value={setup[key] ?? start} onChange={(v) => set({ [key]: whole ? Math.round(v) : v })} />
   }
@@ -41,6 +41,8 @@ export function Settings({ options, setup, used, thickness, onChange }: { option
           {mill && num('Board thickness', 'thickness', 'mm', 0.1, used?.thickness ?? thickness)}
           {mill && num('Trace depth', 'depth', 'mm', 0.01)}
           {mill && tool.kind === 'vbit' && <span className="dim">cuts {cutWidth(tool, setup.depth).toFixed(3)} mm wide</span>}
+          {mill && num('Copper', 'copper', 'mm', 0.005)}
+          {mill && num('Height may vary by', 'uneven', 'mm', 0.01)}
           {num('Cut into tracks', 'bite', 'mm', 0.01)}
           {place.writes && num('Passes', 'passes', undefined, 1)}
           {place.writes && num('Hole step', 'hole_step', 'mm', 0.05, used?.hole_step ?? Math.min(0.254, 0.325 * cutter.diameter))}

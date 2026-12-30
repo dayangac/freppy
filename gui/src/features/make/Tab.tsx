@@ -22,7 +22,7 @@ function Sources({ options, setup }: { options: Options; setup: Setup }) {
   const place = options.machines.find((m) => m.id === setup.machine)!
   const tool = options.tools.find((t) => t.id === setup.tool)
   const cutter = options.cutters.find((t) => t.id === setup.cutter)
-  const label: Record<string, string> = { passes: 'Passes', depth: 'Trace depth', hole_step: 'Hole step', cut_step: 'Outline step', below: 'Depth below the board', tabs: 'Tabs', lift: 'Lift', limits: 'Limits', dpi: 'Picture', laser: 'Beam' }
+  const label: Record<string, string> = { passes: 'Passes', depth: 'Trace depth', copper: 'Copper', hole_step: 'Hole step', cut_step: 'Outline step', below: 'Depth below the board', tabs: 'Tabs', lift: 'Lift', limits: 'Limits', dpi: 'Picture', laser: 'Beam' }
   const rows: [string, string][] = [
     ...(tool ? [[tool.name, tool.source] as [string, string]] : []),
     ...(cutter && place.kind === 'mill' ? [[cutter.name, cutter.source] as [string, string]] : []),

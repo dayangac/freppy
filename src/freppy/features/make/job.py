@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
@@ -18,14 +19,16 @@ from ...machine import get_machine
 from ...models import Design
 from . import pictures
 from .board import Frame, Work
-from .paths import Job, cut_out, drill, isolate
+from .paths import Job, Run, cut_out, drill, isolate
 from .setup import SOURCES, USUAL, Setup
-from .simulate import BadFile, Verdict, dangers, judge, read_gcode, read_rml, removed
+from .simulate import BadFile, Copper, Verdict, dangers, read_gcode, read_rml
+from .uneven import Cuts, Level, Strip, down, higher, lower, sentences
 from .write import SUFFIX, gcode, seconds, write
 
-FORM = 4
+FORM = 5
 KEEP = 30
 CHECK = 0.02
+Seen = tuple[Copper, float]
 WIRE_LINK = "wire link"
 SPECK = 0.1
 CAUTION = (
@@ -69,8 +72,9 @@ class Thin(BaseModel):
 class Reach(BaseModel):
     """One milled side. Counts are conductors, that is nets and pieces without a net.
 
-    `joined`, `split` and `lost` come from a simulation that reads the file back; `bitten` is how
-    deep the tool cuts into copper that should stay. `apart` was in pieces before milling."""
+    `joined`, `split` and `lost` come from a simulation that reads the file back. Nets must be cut
+    free at the underside of the copper, damage counts at its surface. `bitten` is how deep the
+    tool cuts into copper that should stay. `apart` was in pieces before milling."""
 
     layer: str
     side: Literal["top", "bottom"]
@@ -86,6 +90,7 @@ class Reach(BaseModel):
     thin: list[Thin] = []
     limit: float
     bitten: float
+    level: Level | None = None
 
 
 class Shown(BaseModel):
@@ -137,27 +142,25 @@ def _sides(work: Work, setup: Setup) -> list[str]:
     return [s for s in work.sides if s in setup.sides]
 
 
-def reach(work: Work, job: Job, setup: Setup, text: str, form: str, links=()) -> Reach:
+def reach(
+    work: Work, job: Job, setup: Setup, text: str, form: str, links=(), seen: Seen | None = None
+) -> Reach:  # fmt: skip
     """What a simulation of the file `text` leaves of the copper."""
     moves = (read_gcode if form == "gcode" else read_rml)(text)
     frame, copper = work.frame, work.conductors[job.side]
     if wrong := dangers(moves, (frame.width, frame.height), setup.depth,
                         setup.fastest(job.tool)):  # fmt: skip
         raise BadFile(f"the tool path is unsafe and was thrown away: {'; '.join(wrong)}")
-    step = max(CHECK, math.sqrt(frame.width * frame.height / 36_000_000))
-    wide, high = math.floor(frame.width / step), math.floor(frame.height / step)
-    half = step / 2
-    left = frame.x0 + (frame.width - wide * step if job.mirrored else 0) + half
-    top = frame.y0 + frame.height - high * step + half
-    box = left, top, left + (wide - 0.5) * step, top + (high - 0.5) * step
-    seen = copper.sample(box, step)
-    turn = (slice(None, None, -1), slice(None, None, -1 if job.mirrored else 1))
-    near, who = seen.near[turn], seen.who[turn]
-    cut = removed(moves, job.tool, step, (half, half), near.shape)
-    cells = [_cells(frame.place(np.array(ends), job.mirrored), step, near.shape)
+    islands, step = seen or see(work, job)
+    cells = [_cells(frame.place(np.array(ends), job.mirrored), step, islands.mask.shape)
              for _, ends in links]  # fmt: skip
-    verdict = judge(near, who, len(copper.names), cut, step, cells)
+    cuts = Cuts(moves, job.tool, islands, step)
+    laser = setup.place.kind == "laser"
     limit = get_machine(setup.place.profile).min_track
+    thin = _thin(work, job, setup, limit)
+    level = None if laser else _level(work, job, setup, cuts, thin, limit)
+    under = cuts.under(setup.copper)
+    verdict = islands.judge(under, cuts.left(0), cuts.mask(0), cells)
     return Reach(
         layer=job.side, side="bottom" if job.mirrored else "top",
         width=job.tool.width(setup.depth), total=verdict.total, ok=verdict.ok,
@@ -166,8 +169,95 @@ def reach(work: Work, job: Job, setup: Setup, text: str, form: str, links=()) ->
         lost=[copper.names[i] for i in verdict.gone],
         apart=[copper.names[i] for i in verdict.apart],
         places=_places(job, verdict), fits=_fits(job, verdict),
-        thin=_thin(work, job, setup, limit), limit=limit, bitten=round(verdict.bitten, 4),
+        thin=thin, limit=limit, bitten=round(verdict.bitten, 4), level=level,
     )  # fmt: skip
+
+
+def see(work: Work, job: Job) -> Seen:
+    """The copper of one side on the grid of the check, in machine coordinates."""
+    frame, copper = work.frame, work.conductors[job.side]
+    step = max(CHECK, math.sqrt(frame.width * frame.height / 36_000_000))
+    wide, high = math.floor(frame.width / step), math.floor(frame.height / step)
+    half = step / 2
+    left = frame.x0 + (frame.width - wide * step if job.mirrored else 0) + half
+    top = frame.y0 + frame.height - high * step + half
+    box = left, top, left + (wide - 0.5) * step, top + (high - 0.5) * step
+    seen = copper.sample(box, step)
+    turn = (slice(None, None, -1), slice(None, None, -1 if job.mirrored else 1))
+    return Copper(seen.near[turn], seen.who[turn], len(copper.names), step), step
+
+
+def _level(
+    work: Work, job: Job, setup: Setup, cuts: Cuts, thin: list[Thin], limit: float
+) -> Level:  # fmt: skip
+    names, frame = work.conductors[job.side].names, work.frame
+    under = {(t.x1, t.y1, t.x2, t.y2, t.width) for t in thin}
+    strips = []
+    for item in work.conductors[job.side].tracks:
+        t = item.node
+        ends = frame.place(np.array([[t.x1, t.y1], [t.x2, t.y2]]), job.mirrored)
+        strips.append(Strip(item.net or "", ends, t.width,
+                            (t.x1, t.y1, t.x2, t.y2, t.width) in under))  # fmt: skip
+    found = []
+    # The higher board first: it says how wide a cut the simulation needs.
+    high = higher(cuts, setup, work.thickness, strips, limit)
+    for slip, who in (lower(cuts, setup.copper), high):
+        if who:
+            slip = slip.model_copy(update={"nets": [names[i] for i in who]})
+        if slip.x is not None:
+            ((x, y),) = frame.back(np.array([[slip.x, slip.y]]), job.mirrored).tolist()
+            slip = slip.model_copy(update={"x": round(x, 3), "y": round(y, 3)})
+        by = math.floor(slip.by * 10000 + 1e-6) / 10000
+        found.append(slip.model_copy(update={"by": by}))
+    level = Level(lower=found[0], higher=found[1])
+    return level.model_copy(update={"text": sentences(level, setup, limit)})
+
+
+def _advice(work: Work, setup: Setup, job: Job, now: Reach, links, seen: Seen, form: str) -> str:
+    """What helps when the board is less flat than it must be. A depth is named only after it was
+    simulated."""
+    off, tool = setup.uneven, job.tool
+    if off is None or now.level is None:
+        return ""
+    low, high = now.level.lower.by, now.level.higher.by
+    if off <= min(low, high) + 1e-9:
+        return ""
+    out = [f"You expect up to {off:g} mm, more than this cut allows"]
+    # Files round to 0.01 mm, so the next step is the first depth that goes through.
+    need = max(setup.copper + off, setup.depth + off - low)
+    depth = math.floor(need * 100 + 1e-6) / 100 + 0.01
+    if off > low and depth <= min(setup.limits()["depth"][1], work.thickness / 2):
+        tried = setup.model_copy(update={"depth": round(depth, 3), "uneven": None})
+        other, same = work, tried.margin() == setup.margin()
+        if not same:
+            other = Work(work.board, Frame.around(work.board, tried.margin()), work.thickness)
+        if tool.kind == "flat":
+            # The way depends only on the width of the cut, which stays the same.
+            runs = [Run(np.column_stack([r.points[:, :2], np.full(len(r.points), -tried.depth)]))
+                    for r in job.runs]  # fmt: skip
+            path = replace(job, runs=tuple(runs))
+        else:
+            path = isolate(other, job.side, tried)
+        text = (write if setup.place.writes else gcode)(path, tried, "trial")
+        then = reach(other, path, tried, text, form, links, seen if same else None)
+        room = min(then.level.lower.by, then.level.higher.by)
+        whole = then.ok >= now.ok and len(then.thin) <= len(now.thin)
+        cost = "is no wider"
+        if tool.kind == "vbit":
+            cost = f"is {then.width:.2f} mm wide instead of {now.width:.2f} mm"
+        if whole and room >= off - 1e-9:
+            out.append(
+                f"A trace depth of {depth:.2f} mm is enough in the simulation, the cut {cost}"
+            )
+        elif tool.kind == "vbit":
+            fault = f"the copper may lie only {down(then.level.higher.by)} mm higher"
+            if then.ok < now.ok:
+                fault = f"only {then.ok} of {then.total} nets come out right"
+            elif len(then.thin) > len(now.thin):
+                fault = f"{len(then.thin)} tracks are under {now.limit:g} mm, now {len(now.thin)}"
+            out.append(f"A trace depth of {depth:.2f} mm does not help: the cut {cost} and {fault}")
+    out.append("The program that sends the file can probe the surface and correct the depth")
+    return ". ".join(out)
 
 
 def _cells(points: np.ndarray, step: float, shape: tuple[int, int]) -> list[tuple[int, int]]:
@@ -225,6 +315,13 @@ def _thin(work: Work, job: Job, setup: Setup, limit: float) -> list[Thin]:
             found.append(Thin(net=item.net or "", x1=t.x1, y1=t.y1, x2=t.x2, y2=t.y2,
                               width=t.width, left=round(max(left, 0), 4)))  # fmt: skip
     return sorted(found, key=lambda t: t.left)
+
+
+def flatness(r: Reach) -> list[str]:
+    if not r.level:
+        return []
+    lines = [f"  {t}" for t in r.level.text]
+    return lines + ([f"  WARNING, not flat enough: {r.level.warning}"] if r.level.warning else [])
 
 
 def safe_name(text: str) -> str:
@@ -296,7 +393,11 @@ def build(design: Design, setup: Setup, name: str = "") -> tuple[Made, dict[str,
         text = write(job, setup, design.name) if place.writes else gcode(job, setup, design.name)
         deepest = setup.depth if job.kind == "traces" else work.thickness + setup.below
         if job.kind == "traces":
-            checks.append(reach(work, job, setup, text, form, links))
+            seen = see(work, job)
+            found = reach(work, job, setup, text, form, links, seen)
+            if warning := _advice(work, setup, job, found, links, seen, form):
+                found.level.warning = warning
+            checks.append(found)
         else:
             moves = (read_gcode if form == "gcode" else read_rml)(text)
             size = work.frame.width, work.frame.height
@@ -324,7 +425,7 @@ def build(design: Design, setup: Setup, name: str = "") -> tuple[Made, dict[str,
         id=name, title=design.name, setup=setup, margin=margin,
         size=(round(f.width, 3), round(f.height, 3)), frame=(f.x0, f.y0, f.width, f.height),
         used=_used(setup, work), files=files, reach=checks, shown=shown, notes=list(dict.fromkeys(notes)),
-        steps=_steps(jobs, setup, work) + _solder(work, links, jobs[0].mirrored),
+        steps=_steps(jobs, setup, work, checks) + _solder(work, links, jobs[0].mirrored),
     )  # fmt: skip
     data[f"{stem}-steps.txt"] = _sheet(made).encode()
     return made, data
@@ -425,7 +526,7 @@ def _warnings(design: Design, work: Work, setup: Setup):
             )
 
 
-def _steps(jobs: list[Job], setup: Setup, work: Work) -> list[str]:
+def _steps(jobs: list[Job], setup: Setup, work: Work, checks: list[Reach]) -> list[str]:
     laser = setup.place.kind == "laser"
     out = [
         "Fix the copper clad flat, with waste material below it.",
@@ -441,6 +542,11 @@ def _steps(jobs: list[Job], setup: Setup, work: Work) -> list[str]:
         ),
         "Set X and Y zero at the lower left corner of the job. Never change them until the end.",
     ]
+    if levels := [r.level for r in checks if r.level]:
+        low, high = (min(getattr(v, k).by for v in levels) for k in ("lower", "higher"))
+        out.insert(1, f"Check how flat it lies: the copper may be at most {down(low)} mm lower and "
+                      f"{down(high)} mm higher than where you set Z zero. mods and freppy do not "
+                      "probe the surface.")  # fmt: skip
     tool = None
     for n, job in enumerate(jobs):
         if n and job.kind == "traces":
@@ -498,6 +604,7 @@ def _sheet(made: Made) -> str:
         lines += [f"  gap of {p.gap:.3f} mm between {p.a} and {p.b} at {p.x:.2f}, {p.y:.2f}"
                   for p in r.places]  # fmt: skip
         lines += [f"  track of {t.net} is left {t.left:.3f} mm wide" for t in r.thin]
+        lines += flatness(r)
     lines += [f"- {n}" for n in made.notes]
     lines += ["", "Where the starting values come from:"]
     lines += [f"- tool {s.trace_tool.name}: {s.trace_tool.source or 'your own'}",

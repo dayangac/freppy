@@ -45,9 +45,31 @@ def sweep(
 ) -> None:
     """Set every cell whose centre a round tool passes over. `points` is (n, 2) in millimetres,
     `radii` has one value per segment, and cell (r, c) is centred on origin + (c, r) * step."""
+    for box, near, r in _passes(mask.shape, points, radii, step, origin):
+        mask[box] |= near <= r * r
+
+
+def closest(
+    shape: tuple[int, int],
+    points: np.ndarray,
+    radii: np.ndarray,
+    step: float,
+    origin: tuple[float, float],
+) -> np.ndarray:
+    """For every cell the squared distance in cells to the way through `points`. Only cells that a
+    pass of `sweep` covers are filled, the others are infinitely far."""
+    out = np.full(shape, np.inf, np.float32)
+    for box, near, r in _passes(shape, points, radii, step, origin):
+        part = out[box]
+        np.minimum(part, near, out=part, where=near <= r * r)
+    return out
+
+
+def _passes(shape, points, radii, step, origin):
+    """The cells around every segment and their squared distances to it, both in cells."""
     x = (points[:, 0] - origin[0]) / step
     y = (points[:, 1] - origin[1]) / step
-    high, wide = mask.shape
+    high, wide = shape
     for i in range(max(len(points) - 1, 0)):
         r = radii[i] / step
         if not r > 0:
@@ -62,5 +84,4 @@ def sweep(
         ux, uy = bx - ax, by - ay
         size = ux * ux + uy * uy
         t = np.clip((px * ux + py * uy) / size, 0, 1) if size else 0.0
-        near = (px - t * ux) ** 2 + (py - t * uy) ** 2 <= r * r
-        mask[r0 : r1 + 1, c0 : c1 + 1] |= near
+        yield np.s_[r0 : r1 + 1, c0 : c1 + 1], (px - t * ux) ** 2 + (py - t * uy) ** 2, r

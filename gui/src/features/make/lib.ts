@@ -80,6 +80,7 @@ export function headline(reach: Reach[]): { good: boolean; text: string } {
   return bad ? { good: false, text: `${bad} of ${total} nets do not come out right` } : { good: true, text: `All ${total} nets come out separate and whole` }
 }
 
+export const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 export const names = (list: string[], most = 8) => (list.length > most ? `${list.slice(0, most).join(', ')} and ${list.length - most} more` : list.join(', '))
 
 export type Spot = { key: string; side: Reach['side']; box: Bounds; line: [number, number][] }
