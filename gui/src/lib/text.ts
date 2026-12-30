@@ -64,6 +64,18 @@ export function ago(ts: number, now = Date.now() / 1000): string {
   return new Date(ts * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`)
+
+// Reasons with the same explanation behind the colon say it once.
+export function plainReasons(reasons: string[]): { lead: string; more: string[] } {
+  const parts = reasons.map((r) => { const at = r.indexOf(': '); return at < 0 ? [r, ''] : [r.slice(0, at), r.slice(at + 2)] })
+  const tail = parts[0]?.[1] ?? ''
+  const same = reasons.length > 1 && !!tail && parts.every((p) => p[1] === tail)
+  const said = same ? parts.map((p) => sentence(p[0]!)) : reasons.map(sentence)
+  const lead = [said[0], same && sentence(tail)].filter(Boolean).join(' ')
+  return { lead, more: said.slice(1) }
+}
+
 export const compact = (n: number) => (n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`)
 
 export const SEVERITY_LABEL: Record<Severity, string> = { error: 'Error', warning: 'Warning', info: 'Info' }

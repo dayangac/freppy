@@ -7,7 +7,7 @@ import { groupFindings, tally } from '../lib/groups'
 import type { BuildLive, RunLive } from '../lib/live'
 import { isTerminal, pendingIds, spent } from '../lib/run-state'
 import { buildSteps, currentStep, runSteps } from '../lib/steps'
-import { DOUBT, designName, duration, elapsed, isSpent, isUnverified, money, onlyModel, refsOf, shortName } from '../lib/text'
+import { DOUBT, designName, duration, elapsed, isSpent, isUnverified, money, onlyModel, plainReasons, refsOf, shortName } from '../lib/text'
 import { useNow } from '../lib/use-now'
 import { canDeepen, countsText, unmeasured, verdictText } from '../lib/verdict'
 import { BoardThumb } from './BoardThumb'
@@ -169,6 +169,7 @@ export function BuildCard({ id, live, theme, busyChat, show, fallback }: { id: s
   if (!live || !state || !build) return <Line mark={<StepMark state={live?.error ? 'error' : 'idle'} />} label="Build" name="" seconds={0} cost={0}>{live?.error ?? fallback?.action?.summary ?? 'Opening'}</Line>
 
   const { done } = live
+  const why = plainReasons(build.reasons)
   const open = opened ?? !done
   const at = currentStep(steps)
   const winner = done ? state.candidates.find((c) => c.id === build.best) : undefined
@@ -180,7 +181,8 @@ export function BuildCard({ id, live, theme, busyChat, show, fallback }: { id: s
     <div className="card">
       <Line mark={<StepMark state={build.status === 'queued' ? 'idle' : build.status === 'passed' ? 'stale' : build.status} />} label="Build" name={state.title ?? shortName(build.spec)} open={open} onToggle={() => setOpened(!open)} live={!done} seconds={Math.max(0, (build.finished ?? now) - build.created)} cost={totalUsage(state)}>{text}</Line>
       {build.error && <p className="problem">{build.error}</p>}
-      {(build.status === 'failed' || (build.status === 'passed' && build.reasons.length > 0)) && <p className="problem">{!winner && `No layout passed our checks for ${build.config.machine}. `}{build.reasons.map((r) => (/[.!?]$/.test(r) ? r : `${r}.`)).join(' ')}</p>}
+      {(build.status === 'failed' || (build.status === 'passed' && build.reasons.length > 0)) && <p className="problem">{!winner && `No layout passed our checks for ${build.config.machine}. `}{build.status === 'failed' ? why.lead : [why.lead, ...why.more].join(' ')}</p>}
+      {build.status === 'failed' && why.more.length > 0 && <details className="gaps"><summary>{why.more.length} more</summary><ul>{why.more.map((r) => <li key={r}>{r}</li>)}</ul></details>}
       {open && <div className="card-body"><Steps steps={steps} /></div>}
       {done && top.some((c) => c.legal) && (
         <div className="thumbs">

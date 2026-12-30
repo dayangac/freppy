@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readBench, verdict } from '../src/lib/bench'
 import { layoutConnections } from '../src/lib/connections'
 import { focusOf } from '../src/lib/geometry'
-import { citeUrl, safeUrl, sourceOf } from '../src/lib/text'
+import { citeUrl, plainReasons, safeUrl, sourceOf } from '../src/lib/text'
 import { design, finding, part } from './helpers'
 
 describe('links', () => {
@@ -56,4 +56,16 @@ describe('connections layout', () => {
 it('tells ERC and DRC findings apart', () => {
   const from = (rule: string) => sourceOf(finding('x', { origin: 'native', rule }))
   expect([from('erc_wire_dangling'), from('drc_clearance'), from('parity_net_conflict')]).toEqual(['ERC', 'DRC', 'ERC/DRC'])
+})
+
+describe('plainReasons', () => {
+  const why = 'No legal layout in 152 starts. This is a search, not a proof.'
+  it('says a shared explanation once', () => {
+    expect(plainReasons([`R2 is too near: ${why}`, `D1 is outside: ${why}`])).toEqual({ lead: `R2 is too near. ${why}`, more: ['D1 is outside.'] })
+  })
+  it('leaves different reasons as they are', () => {
+    expect(plainReasons(['A: b', 'C: d.'])).toEqual({ lead: 'A: b.', more: ['C: d.'] })
+    expect(plainReasons([`One: ${why}`])).toEqual({ lead: `One: ${why}`, more: [] })
+    expect(plainReasons([])).toEqual({ lead: '', more: [] })
+  })
 })
