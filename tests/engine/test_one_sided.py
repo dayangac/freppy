@@ -2,7 +2,8 @@ import pytest
 from build_helpers import candidate
 
 from freppy.engine import Engine
-from freppy.models import Pad, Track
+from freppy.engine.builds import _copper_layers
+from freppy.models import Board, Pad, Track
 
 
 def board(*, back=False, lead=False):
@@ -32,3 +33,15 @@ def test_copper_on_the_back_is_too_much_for_it(tmp_path):
     mill = builds.modules.get_machine("mill-1-64")
     with pytest.raises(ValueError, match="2 copper layers"):
         builds._as_built(mill, board(back=True))
+
+
+def test_a_board_with_tracks_on_the_back_only_has_one_layer():
+    hole = Pad(
+        ref="J1", number="1", net="A", x=1, y=1, width=1.7, height=1.7, shape="circle",
+        layers=["F.Cu", "B.Cu"], drill=1,
+    )  # fmt: skip
+    back = Track(x1=1, y1=1, x2=9, y2=1, width=0.4, layer="B.Cu", net="A")
+    board = Board(layers=["F.Cu", "B.Cu"], pads=[hole], tracks=[back])
+    assert _copper_layers(board) == 1
+    board.tracks.append(back.model_copy(update={"layer": "F.Cu"}))
+    assert _copper_layers(board) == 2

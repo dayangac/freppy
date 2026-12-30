@@ -569,15 +569,17 @@ def _same_rule(rules: set[str]) -> str:
 
 
 def _copper_layers(board: Board) -> int:
-    """A one-sided board names both outer layers too, so an unused back does not count."""
+    """A one-sided board names both outer layers too, so an unused side does not count."""
     named = sum(n.endswith(".Cu") for n in board.layers)
-    back = (
-        board.vias
-        or any(t.layer == "B.Cu" for t in board.tracks)
-        or any("B.Cu" in z.layers for z in board.zones)
-        or any("B.Cu" in p.layers and not p.drill for p in board.pads)
-    )
-    return named if named != 2 or back else 1
+
+    def used(side: str) -> bool:
+        return (
+            any(t.layer == side for t in board.tracks)
+            or any(side in z.layers and not z.keepout for z in board.zones)
+            or any(side in p.layers and not p.drill for p in board.pads)
+        )
+
+    return named if named != 2 or board.vias or (used("F.Cu") and used("B.Cu")) else 1
 
 
 def _text(finding: Finding) -> str:
