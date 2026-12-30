@@ -1,0 +1,21 @@
+.fw form { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; margin-bottom: 16px; }
+.fw-field { display: grid; gap: 4px; flex: 1 1 220px; min-width: 0; font-size: 13px; }
+.fw-field:first-child { flex-grow: 2; }
+.fw input[type='text'], .fw textarea { width: 100%; min-width: 0; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: none; color: var(--ink); font: 13px var(--mono); }
+.fw input[type='text'] { height: 34px; }
+.fw input::placeholder { color: var(--dim); }
+.fw textarea { padding: 8px 10px; line-height: 1.5; resize: vertical; }
+.fw-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
+.fw-pick button { display: inline-flex; flex-wrap: wrap; gap: 0 8px; height: auto; min-height: 32px; align-items: center; font: 13px var(--mono); overflow-wrap: anywhere; white-space: normal; text-align: left; }
+.fw-why { margin: 0 0 12px; padding: 0; list-style: none; font-size: 14px; }
+.fw-why li { padding: 5px 0 5px 10px; margin: 4px 0; border-left: 2px solid var(--line-strong); overflow-wrap: anywhere; }
+.fw-why li.bad { border-color: var(--err); }
+.fw-why li.open { border-color: var(--accent); }
+.fw-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: middle; align-items: center; }
+.fw-chips code { font: 12px var(--mono); overflow-wrap: anywhere; }
+.fw-chips button { font: 12px var(--mono); padding: 1px 7px; overflow-wrap: anywhere; }
+.fw-table, .fw-left { margin: 10px 0; font-size: 13px; overflow-wrap: anywhere; }
+.fw-left { font-weight: 600; font-size: 14px; }
+.fw details { margin: 12px 0; font-size: 14px; }
+.fw-copy { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
+.fw-state { font-size: inherit; white-space: nowrap; }

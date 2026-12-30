@@ -1,0 +1,183 @@
+{
+ "uno_weather": [
+  "11 output -",
+  "12 output -",
+  "13 output -",
+  "2 both -",
+  "3 output -",
+  "4 output -",
+  "5 output -",
+  "7 output -",
+  "8 input -",
+  "9 output -",
+  "A0 input -",
+  "A1 input -"
+ ],
+ "esp32_greenhouse": [
+  "14 output -",
+  "16 input RX",
+  "17 output TX",
+  "21 both SDA",
+  "22 both SCL",
+  "25 output -",
+  "26 output -",
+  "27 output -",
+  "32 output -",
+  "34 input -",
+  "4 output -"
+ ],
+ "s3_boards": [
+  "1 input -",
+  "2 input -",
+  "38 output -",
+  "7 output -",
+  "8 both SDA",
+  "9 both SCL"
+ ],
+ "idf_sensor": [
+  "12 input MISO",
+  "13 output MOSI",
+  "14 output SCK",
+  "15 output CS",
+  "16 input RX",
+  "17 output TX",
+  "18 output -",
+  "19 output -",
+  "2 output -",
+  "21 both SDA",
+  "22 both SCL",
+  "4 input -"
+ ],
+ "pico_logger": [
+  "15 input -",
+  "16 input MISO",
+  "17 output -",
+  "18 output SCK",
+  "19 output MOSI",
+  "25 output -",
+  "26 input -",
+  "4 output TX",
+  "5 input RX",
+  "8 both SDA",
+  "9 both SCL"
+ ],
+ "stm32duino": [
+  "PA0 input -",
+  "PA1 input -",
+  "PA2 input -",
+  "PA4 output -",
+  "PA5 output SCK",
+  "PA6 input MISO",
+  "PA7 output MOSI",
+  "PB10 output TX",
+  "PB11 input RX",
+  "PB4 input -",
+  "PB5 input -",
+  "PB6 both SCL",
+  "PB7 both SDA",
+  "PC13 output -"
+ ],
+ "cube_g0": [
+  "PA5 output -",
+  "PA6 output -",
+  "PC13 input -"
+ ],
+ "uno_robot": [
+  "10 input RX",
+  "11 output TX",
+  "12 output -",
+  "13 output -",
+  "2 output -",
+  "4 output -",
+  "5 output -",
+  "6 output -",
+  "7 output -",
+  "8 input -",
+  "9 output -",
+  "A3 output -"
+ ],
+ "uno_macros": [
+  "2 input -",
+  "3 output -",
+  "5 output -",
+  "6 output -",
+  "7 output -",
+  "8 output -",
+  "A2 input -"
+ ],
+ "uno_registers": [
+  "PB0 output -",
+  "PB1 output -",
+  "PB5 output -",
+  "PD2 input -"
+ ],
+ "xiao_c3": [
+  "A0 input -",
+  "D10 output -",
+  "D2 both -",
+  "D3 input -",
+  "D6 output TX",
+  "D7 input RX",
+  "SCL both SCL",
+  "SDA both SDA"
+ ],
+ "mpy_pico": [
+  "0 both SDA",
+  "1 both SCL",
+  "10 input -",
+  "11 input -",
+  "12 input -",
+  "14 output -",
+  "15 output -",
+  "22 output -",
+  "26 input -"
+ ],
+ "mpy_esp32": [
+  "12 output MOSI",
+  "13 output SCK",
+  "14 output -",
+  "15 output -",
+  "16 input RX",
+  "17 output TX",
+  "18 input -",
+  "19 input MISO",
+  "21 both SDA",
+  "22 both SCL",
+  "25 output -",
+  "26 output -",
+  "27 output -",
+  "33 output -",
+  "5 output -"
+ ],
+ "mpy_stm32": [
+  "C13 input -",
+  "PA10 input -",
+  "PA5 output -",
+  "PB8 both SCL",
+  "PB9 both SDA"
+ ],
+ "cpy_feather": [
+  "A6 input -",
+  "D10 output -",
+  "D13 output -",
+  "D5 input -",
+  "D6 output -",
+  "MISO input MISO",
+  "MOSI output MOSI",
+  "RX input RX",
+  "SCK output SCK",
+  "SCL both SCL",
+  "SDA both SDA",
+  "TX output TX"
+ ],
+ "cpy_pico": [
+  "0 output TX",
+  "1 input RX",
+  "13 output -",
+  "14 output -",
+  "15 output -",
+  "22 input -",
+  "4 both SDA",
+  "5 both SCL"
+ ]
+}

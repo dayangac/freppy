@@ -1,0 +1,4 @@
+&i2c1 { pinctrl-0 = <&i2c1_scl_pb8 &i2c1_sda_pb9>; status = "okay"; };
+&usart2 { pinctrl-0 = <&usart2_tx_pa2 &usart2_rx_pa3>; };
+/ { leds { compatible = "gpio-leds"; green: led { gpios = <&gpioa 5 GPIO_ACTIVE_HIGH>; }; }; };
+// &spi1 { pinctrl-0 = <&spi1_sck_pa5>; };
