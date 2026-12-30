@@ -21,6 +21,7 @@ from freppy.features.why.model import Case, Cause, Offer, Report
 from freppy.features.why.room import pitch_cause
 from freppy.features.why.words import report_lines, step
 from freppy.machine import get_machine, with_layers
+from freppy.models import Finding, Location, Outline
 from freppy.server.app import create_app
 from tests.features.finish.finish_boards import needs_kicad
 from tests.features.why.failing_boards import BOARDS, FAB, MILL, Bad, R, header
@@ -180,3 +181,85 @@ def test_the_command_names_the_cause_and_the_offer(tmp_path):
     assert got.exit_code == 0, got.output
     assert "J1 does not fit on the board" in got.output and "1. works:" in got.output
     assert CliRunner().invoke(app, ["why", "build:nothing", "-w", str(tmp_path)]).exit_code == 2
+
+
+def told(tmp_path, name="two nets that cross, mill", **more) -> hunt.Hunt:
+    bad = BY_NAME[name]
+    machine, made = failed(bad)
+    case = Case(kind="build", root=str(tmp_path), machine=machine, note="plain", seconds=60,
+                **{"design": made.design, "plan": bad.plan(), "findings": made.findings} | more)  # fmt: skip
+    return hunt.Hunt(case, lambda _: None, lambda *_: None)
+
+
+def bare(tmp_path):
+    design = told(tmp_path).case.design.model_copy(deep=True)
+    design.board.tracks, design.board.vias = [], []
+    return design
+
+
+def test_a_layout_without_any_track_gives_one_line(tmp_path):
+    one = told(tmp_path, design=bare(tmp_path), findings=[])
+    one._diagnose()
+    assert [c.title for c in one.report.causes] == ["No track was laid on this layout"]
+
+
+def test_a_rule_of_the_project_is_not_hidden_by_open_connections(tmp_path):
+    rule = Finding(id="r", rule="house.passive", severity="error", title="J1 is too small", detail="why")
+    one = told(tmp_path, design=bare(tmp_path), findings=[rule])
+    one._diagnose()
+    assert [c.title for c in one.report.causes] == ["J1 is too small"]
+
+
+def test_each_clearance_fault_is_one_line_with_both_nets_and_the_gap():
+    title = "Clearance violation (netclass 'Default' clearance 0.1000 mm; actual 0.0923 mm)"
+    spots = [Location(x=15.4, y=16.125, net="+5V"), Location(x=16.6, y=13.275, net="LDR_TOP")]
+    fault = Finding(id="a", rule="drc_clearance", severity="error", title=title,
+                    detail=f"{title}\n- Track [+5V]", locations=spots)  # fmt: skip
+    lines = report_lines(Report(causes=[hunt.fault_cause(fault)]))
+    assert lines == ["+5V and LDR_TOP are 0.092 mm apart, 0.100 mm is needed (at 15.4, 16.1)"]
+    short = fault.model_copy(update={"rule": "drc_shorting_items", "title": "Items short", "detail": "Items short\n- Via"})
+    assert hunt.fault_cause(short).title == "+5V and LDR_TOP touch"
+    other = fault.model_copy(update={"rule": "drc_x", "title": "Odd", "detail": "Odd\n- Via"})
+    assert (hunt.fault_cause(other).title, hunt.fault_cause(other).detail) == ("Odd", "- Via")
+
+
+def test_faults_that_are_not_listed_are_counted(tmp_path):
+    odd = [Finding(id=str(n), rule="drc_x", severity="error", title=f"Odd {n}", detail="") for n in range(23)]
+    small = Bad("small", FAB, (30, 20), {"J1": header(2), "R1": R}, {"A": "J1.1 R1.1", "B": "J1.2 R1.2"},
+                {}, ("rule",))  # fmt: skip
+    machine = get_machine(FAB)
+    bench = Bench(read_plan(small.plan(), machine), "plain", None, machine, None, [], placed=False)
+    done = attempt(bench.anew("arrange", 0), Toolkit()).candidate
+    assert done.legal
+    case = Case(kind="build", root=str(tmp_path), design=done.design, machine=machine, plan=small.plan(),
+                findings=odd)  # fmt: skip
+    one = hunt.Hunt(case, lambda _: None, lambda *_: None)
+    one._diagnose()
+    assert len(one.report.causes) == 20
+    assert "3 more faults are not listed" in one.report.notes
+
+
+def test_without_a_saved_circuit_the_next_step_is_named(tmp_path):
+    one = told(tmp_path, plan=None)
+    assert one._tries(True) == {}
+    assert "Build it again with a larger board" in one.report.notes[0]
+    assert "layer" not in one.report.notes[0]
+    one = told(tmp_path, plan=None, more=get_machine(FAB))
+    one._tries(True)
+    assert "a larger board or with a second copper layer" in one.report.notes[0]
+
+
+def test_the_size_is_told_against_what_was_asked(tmp_path):
+    asked = Outline(shape="rect", width=8, height=8)
+    one = told(tmp_path, "one part too many, fab", design=None, asked=asked, asked_edge="8 x 8 mm")
+    one._diagnose()
+    one._tries(False)
+    assert (one.bench.now.width, one.bench.now.height) == (8, 8)
+    change = next(one.bench.tries()["larger"])
+    board = attempt(change, Toolkit()).candidate
+    offer = one._offer(change, board, [])
+    wide, high = change.outline.width, change.outline.height
+    assert offer.title == f"Make the board {wide:g} x {high:g} mm"
+    assert offer.gives_up == ["you asked for 8 x 8 mm"]
+    assert not any("instead of" in c for c in offer.costs)
+    assert "wider" in offer.costs[0]

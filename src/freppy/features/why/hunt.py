@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import multiprocessing
+import re
 import shutil
 import tempfile
 import time
@@ -19,6 +20,7 @@ from ...engine.builds import _without_links
 from ...engine.drc import export_and_check
 from ...engine.modules import Modules
 from ...models import Candidate, Design, Finding, Placement
+from ...route import unrouted
 from . import words
 from .builds import Bench, Try, attempt, links, moved, thinner
 from .diagnose import open_causes
@@ -34,6 +36,8 @@ CRAMPED = ("larger", "larger", "arrange", "larger", "layer", "larger", "move", "
 MANY = 3
 DIAGNOSE_SHARE = 0.3
 ENOUGH = 3
+FAULTS = 20
+_GAP = re.compile(r"clearance ([\d.]+) mm; actual ([\d.]+) mm")
 # Once something free of cost works, dearer ways get this many more seconds.
 AFTER_CHEAP = 5.0
 _case: tuple = ()
@@ -105,6 +109,20 @@ def circuit_faults(findings: list[Finding]) -> list[Finding]:
     return [f for f in errors_in(findings) if not f.rule.startswith(LAYOUT)]
 
 
+def fault_cause(f: Finding) -> Cause:
+    """A fault of KiCad or of our checks in one line, with both nets and the gap if it has them."""
+    spot = next((s for s in f.locations if s.x is not None), None)
+    nets = list(dict.fromkeys(s.net for s in f.locations if s.net))
+    title, detail = f.title, f.detail.removeprefix(f.title).strip()[:400]
+    gap = _GAP.search(f.title)
+    if len(nets) == 2 and f.rule == "drc_clearance" and gap:
+        title, detail = f"{nets[0]} and {nets[1]} are {float(gap[2]):.3f} mm apart, {float(gap[1]):.3f} mm is needed", ""
+    elif len(nets) == 2 and f.rule == "drc_shorting_items":
+        title, detail = f"{nets[0]} and {nets[1]} touch", ""
+    return Cause(kind="rule", title=title, detail=detail, refs=[s.ref for s in f.locations if s.ref][:6],
+                 nets=nets[:6], x=spot and spot.x, y=spot and spot.y)  # fmt: skip
+
+
 class Hunt:
     def __init__(self, case: Case, say: Callable[[Report], None], keep: Callable[[Offer, Candidate], None]):
         self.case, self.say, self.keep = case, say, keep
@@ -129,7 +147,7 @@ class Hunt:
         self.tell()
         blocked = case.kind == "build" and circuit_faults(case.findings)
         if blocked:
-            self.hopeless = "No other layout mends a fault of the circuit, so none was tried"
+            self.hopeless = "No other layout mends that, so none was tried"
         if self.hopeless:
             self.report.notes.append(self.hopeless)
         elif self.report.causes and (tries := self._tries(placed)):
@@ -143,7 +161,7 @@ class Hunt:
     def _diagnose(self) -> bool:
         """Fill in the causes. Tells whether the parts have places that can be kept."""
         case, causes = self.case, self.report.causes
-        for f in circuit_faults(case.findings)[:4]:
+        for f in circuit_faults(case.findings)[:FAULTS]:
             spot = f.locations[0] if f.locations else None
             causes.append(Cause(kind="circuit", title=f.title, detail=f.detail[:400],
                                 refs=[s.ref for s in f.locations if s.ref][:6],
@@ -162,16 +180,21 @@ class Hunt:
             if not causes:
                 causes += [Cause(kind="rule", title=r[:300]) for r in case.reasons[:3]]
             return False
+        if not case.design.board.tracks and not any(z.filled for z in case.design.board.zones):
+            if causes:
+                return True
+            # One net alone may be shut; several without a single track were never routed.
+            if len({m[0] for m in unrouted(case.design)}) > 1:
+                causes.append(Cause(kind="search", title="No track was laid on this layout"))
+                return True
         gaps = self._gaps()
         design = self._without_thin(case.design)
         causes += open_causes(design, case.machine, gaps, self._need, DIAGNOSE_SHARE * case.seconds)
         if not causes:
-            for f in errors_in(case.findings)[:4]:
-                spot = next((s for s in f.locations if s.x is not None), None)
-                causes.append(Cause(kind="rule", title=f.title, detail=f.detail[:400],
-                                    refs=[s.ref for s in f.locations if s.ref][:6],
-                                    nets=[s.net for s in f.locations if s.net][:6],
-                                    x=spot and spot.x, y=spot and spot.y))  # fmt: skip
+            faults = errors_in(case.findings)
+            causes += [fault_cause(f) for f in faults[:FAULTS]]
+            if len(faults) > FAULTS:
+                self.report.notes.append(f"{len(faults) - FAULTS} more faults are not listed")
         if not causes and case.kind == "build":
             causes += [Cause(kind="rule", title=r[:300]) for r in case.reasons[:3]]
         return True
@@ -192,7 +215,7 @@ class Hunt:
     def _plan(self):
         from ...author.edge import with_edge
 
-        return with_edge(self.saved.plan, self.saved.outline)
+        return with_edge(self.saved.plan, self.case.asked or self.saved.outline)
 
     def _gaps(self) -> dict:
         if self.saved:
@@ -224,7 +247,7 @@ class Hunt:
     # Ways out
 
     def _tries(self, placed: bool) -> dict[str, Iterator]:
-        suspects = []
+        self.placed, suspects = placed, []
         for c in self.report.causes:
             suspects += [*c.refs, *(p.ref for p in (c.a, c.b) if p)]
         if self.case.kind == "board":
@@ -233,7 +256,11 @@ class Hunt:
             own = OwnBoard(self.case.design, self.case.machine, self.case.more, self.toolkit)
             return own.tries(suspects)
         if not self.saved:
-            self.report.notes.append("The circuit of this build was not saved, so nothing could be tried")
+            layer = f" or with {words.layers_text(self.case.more)}" if self.case.more else ""
+            self.report.notes.append(
+                "The circuit of this build was not saved, so nothing could be tried. "
+                f"Build it again with a larger board{layer}"
+            )
             return {}
         if self.case.more is None and self.case.machine.kind != "fab":
             self.report.notes.append(f"{self.case.machine.name} makes boards with one copper layer only")
@@ -251,7 +278,8 @@ class Hunt:
         self.until = self.case.seconds
         running: dict[Future, object] = {}
         turn, open_ = 0, [c for c in self.report.causes if c.net]
-        turns = CRAMPED if len(open_) >= MANY or self.report.causes[0].kind == "room" else TURNS
+        turns = CRAMPED if len(open_) >= MANY or self.report.causes[0].kind == "room" or not (
+            self.report.causes[0].net or self.report.causes[0].refs) else TURNS  # fmt: skip
         try:
             while self.spent < self.until:
                 while tries and len(running) < self.case.jobs:
@@ -358,10 +386,14 @@ class Hunt:
             was = size_of(_loop(self.bench.now))
         else:
             was = size_of(self.case.design.board.outline[0])
+        more = [f"{d:.3g} mm {w}" for d, w in ((wide - was[0], "wider"), (high - was[1], "higher")) if d > 0.05]
+        if self.case.asked and self.case.asked_edge and not self.placed:
+            costs.append(" and ".join(more))
+            gives_up.append(f"you asked for {self.case.asked_edge}")
+            return f"Make the board {wide:.4g} x {high:.4g} mm"
         costs.append(f"{wide:.4g} x {high:.4g} mm instead of {was[0]:.4g} x {was[1]:.4g} mm")
         if self.case.asked_edge:
             gives_up.append(f"you asked for {self.case.asked_edge}")
-        more = [f"{d:.3g} mm {w}" for d, w in ((wide - was[0], "wider"), (high - was[1], "higher")) if d > 0.05]
         return f"Make the board {' and '.join(more)}"
 
 

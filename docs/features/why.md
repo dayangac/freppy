@@ -20,7 +20,9 @@ For each open connection, up to six, freppy takes one thing at a time away from 
 - **Has to cross another net.** There is one copper layer, and the other net finds no other way either.
 - **No room.** The parts do not fit, or one is longer than the board.
 - **The machine cannot make the pads of a part.** No layout mends that, so none is tried.
-- **A fault of the circuit.** No layout mends that either.
+- **A fault of the circuit, or a part that the project does not allow.** No layout mends that either.
+- **No track was laid on this layout.** It was never routed, so its open connections are not listed one by one.
+- **A fault that KiCad found**, one line each, such as two nets that are too close, with the gap.
 
 If several things shut the way together, all are named.
 

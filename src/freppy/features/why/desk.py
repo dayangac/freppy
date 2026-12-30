@@ -123,7 +123,7 @@ class Desk:
             note=one.note if one else "", findings=one.findings if one else [],
             reasons=[build.error] if build.error else build.reasons,
             asked_edge=told(edge) if edge and edge.shape != "fit" else "",
-            asked_layers=build.config.layers, seconds=seconds,
+            asked=build.config.outline, asked_layers=build.config.layers, seconds=seconds,
         )  # fmt: skip
         if case.plan and "plan" not in case.plan:
             case.plan = None

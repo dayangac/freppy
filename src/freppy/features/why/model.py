@@ -4,7 +4,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ...models import Design, Finding, Machine
+from ...models import Design, Finding, Machine, Outline
 
 SECONDS = 60
 Kind = Literal[
@@ -82,6 +82,7 @@ class Case(Model):
     reasons: list[str] = []
     # The board edge that the user asked for, in words; empty if it is free.
     asked_edge: str = ""
+    asked: Outline | None = None
     asked_layers: int | None = None
     seconds: float = Field(SECONDS, ge=5, le=600)
     jobs: int = Field(4, ge=1, le=4)
