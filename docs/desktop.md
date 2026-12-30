@@ -1,12 +1,12 @@
 # Desktop app
 
-The same page as in the browser, in a window of its own. The app brings Python and freppy with it, so it needs no Python, uv, git or Node.js. KiCad and the programs of the models stay separate, as described in the [README](../README.md#start).
+The same page as in the browser, in a window of its own. The app brings Python and freppy with it, so it needs no Python, uv, git or Node.js. KiCad and the programs of the models stay separate, as described in the [README](../README.md#install).
 
 Proven on a Mac with Apple silicon only. The scripts can also build for Windows and Linux, but nobody has tried that yet.
 
 ## Install and first start
 
-Open the `.dmg` file and drag freppy to Applications.
+Open the `.dmg` file from the [releases page](https://github.com/dayangac/freppy/releases/latest) and drag freppy to Applications.
 
 **The app is not signed by Apple.** After a download, macOS therefore refuses to open it and shows a warning. For an app like this, [Apple describes](https://support.apple.com/en-us/102445) an "alert that the app developer cannot be verified": macOS cannot verify that the app is free of malware. The wording differs between versions of macOS.
 

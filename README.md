@@ -10,6 +10,30 @@ It runs on your own computer with your own AI account, in the browser or as a [d
 
 *A board that freppy built. Each line is 0.4 mm further from the copper.*
 
+## Install
+
+### [Download freppy for Mac](https://github.com/dayangac/freppy/releases/latest/download/freppy-mac-arm64.dmg)
+
+1. Open the file and drag freppy to Applications.
+2. Open freppy. If macOS blocks it, go to System Settings > Privacy & Security and click **Open Anyway**.
+3. Click **Integrations** and sign in with Claude, ChatGPT or Antigravity.
+
+For Macs with an M1 chip or newer. You also need [KiCad 9](https://www.kicad.org/download/), which is free. macOS asks in step 2 because the app is not signed by Apple.
+
+<details>
+<summary>In the browser, on Windows or on Linux</summary>
+
+This needs [uv](https://docs.astral.sh/uv/getting-started/installation/), [git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org) 20.19 or newer. Windows and Linux are not tested yet.
+
+```
+uv tool install git+https://github.com/dayangac/freppy
+freppy gui boards
+```
+
+</details>
+
+freppy is free. The model is not: a finished board cost $0.07 to $0.93 in our tests, and you see an estimate before anything is built. The maker's own program does the sign-in, so freppy never sees your password. [Read this before you use Antigravity](docs/features/integrations.md#antigravity).
+
 ## Why FRep
 
 Each function gives the distance from any point to the copper, negative inside. A whole SOT-23 footprint is this:
@@ -53,32 +77,6 @@ Union((
 | **Bring it to life** | checks your [firmware's pins](docs/features/firmware.md) and [plugs](docs/features/mate.md), and lists [what to measure first](docs/features/bringup.md) |
 | **Convert** parts | [between formats](docs/features/convert.md), and proves that the copper is the same |
 | **Automate** it | checks [on every save](docs/features/watch.md) or [pull request](docs/features/ci.md); nearly everything is also a command |
-
-## Start
-
-```
-uv tool install git+https://github.com/dayangac/freppy
-freppy gui boards
-```
-
-`freppy demo` shows a check without KiCad, a model or any cost.
-
-The [desktop app](docs/desktop.md) is the same page in a window of its own, with Python inside. You build it yourself for now; tried on Macs with Apple silicon only.
-
-| You need | For |
-|---|---|
-| [uv](https://docs.astral.sh/uv/getting-started/installation/), [git](https://git-scm.com/downloads), [Node.js](https://nodejs.org) 20.19 or newer | the install; tried on a Mac, not yet on Windows or Linux |
-| [KiCad 9](https://www.kicad.org/download/), free | parts, final checks, order files |
-| One model from the table below | chat, new boards, finding mistakes |
-
-| Model | Connects through | State |
-|---|---|---|
-| Claude | Claude Code, your own account | ready |
-| ChatGPT | Codex CLI, your own account | ready |
-| Antigravity | `agy`, your own account | in preparation |
-| On your computer | Ollama and similar | trial |
-
-You sign in with the maker's own program, so freppy never sees your password ([more](docs/features/integrations.md)). freppy is free. The model is not: a finished board cost $0.07 to $0.93 in our tests, and you see an estimate before anything is built.
 
 ## Measured
 
