@@ -42,18 +42,21 @@ def _is_schematic(path: Path) -> bool:
         return False
 
 
-def sheet_children(schematic: Path) -> list[Path]:
+def _sheet_names(schematic: Path) -> list[tuple[str, Path]]:
+    """Each sheet file that a schematic names, as written and as a path."""
     try:
         text = schematic.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return []
-    found = []
-    for raw in _SHEET_FILE.findall(text):
-        name = raw.replace('\\"', '"').replace("\\\\", "/")
-        if name.endswith(".kicad_sch"):
-            path = Path(os.path.normpath(schematic.parent / name))
-            if path.is_file() and _is_schematic(path):
-                found.append(path)
+    names = [raw.replace('\\"', '"').replace("\\\\", "/") for raw in _SHEET_FILE.findall(text)]
+    return [(n, Path(os.path.normpath(schematic.parent / n))) for n in dict.fromkeys(names) if n]
+
+
+def sheet_children(schematic: Path) -> list[Path]:
+    found = [
+        path for name, path in _sheet_names(schematic)
+        if name.endswith(".kicad_sch") and path.is_file() and _is_schematic(path)
+    ]  # fmt: skip
     return list(dict.fromkeys(found))
 
 
@@ -62,6 +65,20 @@ def sheet_tree(schematic: Path) -> list[Path]:
     for sheet in seen:
         seen += [p for p in sheet_children(sheet) if p not in seen]
     return seen
+
+
+def _leaves(path: Path, root: Path) -> bool:
+    return path.is_symlink() and not path.resolve().is_relative_to(root)
+
+
+def unread_sheets(schematic: Path) -> list[tuple[str, str]]:
+    """Sheet files that are named but cannot be read, each with the file that names it."""
+    root = schematic.parent.resolve()
+    found = []
+    for sheet in sheet_tree(schematic):
+        read = {p for p in sheet_children(sheet) if not _leaves(p, root)}
+        found += [(name, sheet.name) for name, path in _sheet_names(sheet) if path not in read]
+    return found
 
 
 def root_schematics(folder: Path) -> list[Path]:
@@ -132,5 +149,5 @@ def project_files(source: Path) -> list[Path]:
         extra.update(library for table in tables for library in _table_libraries(table))
     root = folder.resolve()
     # A link in a downloaded project must not pull in files from elsewhere.
-    safe = {p for p in extra if not p.is_symlink() or p.resolve().is_relative_to(root)}
+    safe = {p for p in extra if not _leaves(p, root)}
     return sorted(main | safe)

@@ -246,3 +246,42 @@ Three entries. Little was new after four hours, so this pass looked at older com
 - **First boards that did not work:** searches gave general lists and threads about bring-up, but no recent report with a proven cause that `known_mistakes.md` lacks. The ESP32 forum refused automated reading, and Reddit was not tried.
 - **Releases:** no KiCad tag after 11.0.0-rc1, and kicad-happy has no issue after 2026-12-25. New issues at tscircuit and KiCadRoutingTools since the last pass concern their own code.
 - **Not read:** Bantam's and mods' user forums. A search for complaints about DeepPCB gave only vendor and trade pages.
+
+
+## 2026-12-30, fourth pass
+
+Two entries, for the hours since the third pass and for Quilter's forum posts of 2026-12-24 that entry 17 did not use. "Tested" means freppy's own code on made-up circuits, with KiCad 9.0.7.
+
+### 18. A schematic with a missing sheet passes as complete: built
+
+- **Complaint:** when the file of a child sheet is gone, KiCad's rule check on the main sheet still succeeds, and "the violations of the child are simply gone. No field says that a sheet of the project was not read." Measured there with `kicad-cli` 10.0.9.
+- **Who:** the maintainer of a small board tool, about their own tool, [boardproof #821](https://github.com/TotallyNotAHackerTrustMeIAmADolphin/boardproof/issues/821), 2026-12-30, open. This is one report from testing, not from a lost board.
+- **freppy today:** has the same gap. `sheet_children` in `src/freppy/ingest/kicad_files.py` skips a sheet whose file is not there and says nothing. Tested with `freppy ci` on a main sheet that holds one child sheet, without a board file:
+
+| Project | Result | Exit code |
+|---|---|---|
+| All files present | 2 errors, both in the child sheet | 1 |
+| Child file removed | "0 new", "Passed: 1 design" | 0 |
+
+  When the sheet has pins, KiCad reports "Sheet pin IN has no matching hierarchical label inside the sheet", which does not name the cause. With a board file, some parts can also show up as extra footprints. A review by the model was not run. With `--base`, `docs/features/ci.md` says that a file of a design that went out of sight is noticed; that was not tried here.
+- **Could freppy resolve it:** yes. Name each sheet file that a schematic refers to and that cannot be read, with the sheet that refers to it. `freppy ci` should then answer "not checked", exit code 2, as it does for a broken file. The same list should reach the report of a review.
+- **Cheapest test:** the table above as a failing test, expecting exit code 2 and the file name in the second row. Add one sheet with pins, and one file that is there but is not a schematic. Then run it on the open designs in `bench/corpus`: drop or soften the rule if complete projects trip it.
+- **Built, 2026-12-30:** each sheet file that is missing, is not a schematic, or is a link out of the project is named, and the design counts as not checked (exit code 2, or 1 if there are other new errors). Run on 1,310 schematics, copies included, of which 341 have sheets: 5 were named, and in all 5 the file was really missing.
+
+### 19. The coil of a switching regulator can sit far from its chip: watch
+
+- **Complaint:** on a board with several SEPIC regulators, automatic placement put "an inductor [...] far away from the other parts of the circuit". The user wants the tool to take such rules from the datasheets.
+- **Who:** a Quilter user, [Quilter forum](https://community.quilter.ai/t/406), 2026-12-24, no reply yet. One person, no picture or distance given.
+- **freppy today:** partly. The blocks `buck-5v` and `buck-3v3` place the coil and the capacitors with `near` rules. Without a block, the layout made from the netlist has such rules for capacitors only, and the rest depends on what the model proposes. No check looks at the distance. Tested: a buck converter with its coil and output capacitor about 40 mm from the chip gave no finding from `run_checks`, with and without datasheet facts, the same as with the coil close by.
+- **Could freppy resolve it:** yes. The pin names `SW`, `LX` and `PH` are already known to the checks. Warn when the coil on such a pin is far away, and add the same rule to the layout made from the netlist. The limit has to come from datasheets or finished boards, not from this entry.
+- **Cheapest test:** measure the distance from switch pin to coil on finished open boards and on stored builds that have a converter without a block. Build it if at least one stored build lies clearly outside the range of the finished boards. If blocks already cover nearly all converters, drop it.
+
+### Looked at, no entry
+
+- **Net names:** a tool maker found that 17 of 30 spellings of the same nets hid a fault ([SilkRein #853](https://github.com/gchen19/SilkRein/issues/853), 2026-12-25). Of 12 names from that report, freppy's `names.py` reads 11 as wanted. `VDD33` is not recognised as a supply. Add it when that file is next changed; the idea is already in entry 1.
+- **Order of routing and layers per net:** a Quilter user asks to say which nets go first and on which layers they may run ([forum](https://community.quilter.ai/t/407), 2026-12-24). One request, for an HDMI board, which is outside the plan.
+- **Net ties:** a router crossed the copper drawing of a net tie ([kinection #30](https://github.com/toyoshim-i/kinection/issues/30), 2026-12-30). freppy has a test for this case, `tests/route/test_route_drawings.py`.
+- **KiCad:** the rule check in the window and on the command line gave different results for one project ([#26406](https://gitlab.com/kicad/code/kicad/-/issues/26406), 2026-12-30, closed). There the command line matched the netlist, and freppy uses the command line.
+- **New tools:** several agent skills for EasyEDA Pro appeared between 2026-12-22 and 2026-12-28, for example [huashu-hardware](https://github.com/alchaincyf/huashu-hardware). freppy does not read EasyEDA projects. No user asking for it was looked for. Only the listing was read.
+- **Releases and papers:** KiCadRoutingTools 0.25.4 (2026-12-30), notes not read. No KiCad tag after 11.0.0-rc1, and no new kicad-happy release or issue. An arXiv search for circuit boards gave no new paper on board design agents.
+- **Not read:** Reddit refused access (HTTP 403). The Hacker News search worked, but its results for circuit boards were almost all unrelated. Flux's blog was checked for dates only and showed none after 2026-12-21.

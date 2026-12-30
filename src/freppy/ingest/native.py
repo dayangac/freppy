@@ -21,7 +21,7 @@ from .hidden import (
     uncovered,
 )
 from .kicad_cli import KicadWorkspace, kicad_workspace
-from .kicad_files import KicadProject
+from .kicad_files import KicadProject, unread_sheets
 from .mask_zones import name_mask_zones, show_mask_zones
 from .netlist import compare_board
 from .nets import clean_net, unescape_net
@@ -254,6 +254,18 @@ def _not_run(ids: FindingIds, tool: str, error: IngestError) -> Finding:
     )
 
 
+def _sheet_not_read(ids: FindingIds, name: str, parent: str) -> Finding:
+    return Finding(
+        id=ids.make("erc_not_run", name),
+        rule="erc_not_run",
+        severity=Severity.warning,
+        title=f"The sheet {name} was not read",
+        detail=f"{parent} names the sheet file {name}, but it is missing or not a KiCad schematic. "
+        "Nothing on that sheet was checked, and its parts are not in the design.",
+        origin="native",
+    )
+
+
 def _report(workspace: KicadWorkspace, command: list[str], source: Path, timeout: float) -> Any:
     shown = ["--severity-error", "--severity-warning", "--severity-exclusions"]
     args = [*command, "--format", "json", *shown]
@@ -293,7 +305,8 @@ def kicad_checks(project: KicadProject) -> list[Finding]:
         jobs.append(("drc", command, project.board, DRC_TIMEOUT, convert_drc))
 
     ids = FindingIds()
-    findings: list[Finding] = []
+    unread = unread_sheets(project.schematic) if project.schematic else []
+    findings = [_sheet_not_read(ids, *sheet) for sheet in unread]
     with kicad_workspace(project.source) as workspace, ThreadPoolExecutor(3) as pool:
         base = workspace.copy_of(project.source)
         restored, off = restore(base.with_suffix(".kicad_pro"))

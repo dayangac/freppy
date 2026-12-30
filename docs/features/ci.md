@@ -13,7 +13,7 @@ freppy ci hw --accept all --reason "Before we used freppy"
 |---|---|
 | 0 | passed |
 | 1 | new findings |
-| 2 | not checked: a wrong call, a broken file, a design that went out of sight, or KiCad is missing |
+| 2 | not checked: a wrong call, a broken file, a sheet file that is missing, a design that went out of sight, or KiCad is missing |
 
 | Option | |
 |---|---|

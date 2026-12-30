@@ -9,7 +9,7 @@ from .edits import NEEDS_REFILLING, NEEDS_REROUTING, apply_edits
 from .errors import IngestError, KicadCliMissing
 from .kicad_board import load_board
 from .kicad_cli import kicad_environment, run_kicad_cli
-from .kicad_files import KicadProject, locate
+from .kicad_files import KicadProject, locate, unread_sheets
 from .native import kicad_checks
 from .netlist import compare_board, read_netlist
 from .nets import build_nets
@@ -87,6 +87,10 @@ def load(path: Path | str) -> Design:
             if board:
                 warnings += reconcile(compare_board(found, board), board, parts)
             parts = _merge(schematic, parts)
+            warnings += [
+                f"The sheet {name}, named in {parent}, could not be read, so its parts are missing."
+                for name, parent in unread_sheets(found.schematic)
+            ]
         except KicadCliMissing:
             raise
         except IngestError as error:

@@ -120,6 +120,17 @@ def test_a_check_that_did_not_run_does_not_pass(engine, repo):
     assert "not checked" in done.output
 
 
+def test_a_sheet_that_was_not_read_does_not_pass(engine, repo):
+    gap = Finding(
+        id="g", rule="erc_not_run", severity="warning", title="The sheet b.kicad_sch was not read",
+        detail="gone", origin="native",
+    )  # fmt: skip
+    object.__setattr__(engine, "native_checks", lambda path: [gap])
+    done = ci(repo)
+    assert done.exit_code == 2, done.output
+    assert "not checked: The sheet b.kicad_sch was not read" in done.output
+
+
 def test_wrong_calls_are_not_a_pass(engine, repo, tmp_path_factory):
     assert ci(repo / "nowhere").exit_code == 2
     assert ci(tmp_path_factory.mktemp("empty")).exit_code == 2
