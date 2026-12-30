@@ -5,7 +5,18 @@ from pathlib import Path
 import pytest
 
 from bench import arms, report, run
-from bench.cases import Case, Judgement, Source, Truth, digest, exposures, load_cases, seal, select
+from bench.cases import (
+    CORPUS,
+    Case,
+    Judgement,
+    Source,
+    Truth,
+    digest,
+    exposures,
+    load_cases,
+    seal,
+    select,
+)
 from bench.stats import paired, ratio_gap
 from freppy.models import Finding, Location
 
@@ -265,6 +276,7 @@ def test_a_published_summary_names_no_heldout_fault(bench, monkeypatch, tmp_path
     assert [f["title"] for f in faults if f["split"] == "heldout"] != ["secret"]
 
 
+@pytest.mark.skipif(not (CORPUS / "heldout.json").exists(), reason="needs the secret cases")
 def test_every_exposed_case_exists():
     split = {c.id: c.split for c in load_cases()}
     for record in exposures():

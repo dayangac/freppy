@@ -30,7 +30,7 @@ SLOWEST = 20
 NOTABLE = 0.05
 WORSE = 1.05
 HIGHER_IS_BETTER = {"legal", "complete", "score"}
-# The command from CLAUDE.md, so the suite budget is about what people wait for.
+# The command from README.md, so the suite budget is about what people wait for.
 PARALLEL = ["-n", "4", "--dist", "loadfile"]
 
 STARTUP = {

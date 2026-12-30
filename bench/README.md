@@ -35,7 +35,7 @@ retried, and a changed prompt, model, cap or freppy source starts a new set.
   was worked out from the netlist and covers only the faults that are certain there; it is not the
   publisher's list. The board is a hiring exercise, so `corpus/challenge.json` stays out of git.
 
-`corpus/heldout.json` is not for tuning. Its digest is in `manifest.json`, and loading fails if it
+`corpus/heldout.json` is not for tuning and not in the repository. Without it, `heldout` cases cannot run and the rest can. Its digest is in `manifest.json`, and loading fails if it
 changes. The digest covers the stored JSON, so a new field in the code does not change it. After a
 deliberate change run `uv run python -m bench.corpus seal --reason "..."`, which records the time, the
 digest and the reason under `heldout.changes`. Projects are assigned to dev or held-out as a whole. Do

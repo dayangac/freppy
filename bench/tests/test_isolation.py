@@ -29,7 +29,9 @@ def test_sandbox_blocks_the_benchmark_and_allows_the_case(tmp_path, tmp_path_fac
 
     assert cat(tmp_path / "a.txt").stdout == "inside"
     history = Path.home() / ".claude" / "history.jsonl"
-    for path in (MANIFEST, CORPUS / "heldout.json", history, private / "board.txt"):
+    # The secret cases and the history are not on every computer.
+    here = [p for p in (CORPUS / "heldout.json", history) if p.exists()]
+    for path in (MANIFEST, private / "board.txt", *here):
         assert path.exists()
         assert cat(path).returncode != 0
 
