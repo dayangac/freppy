@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 import sys
@@ -41,8 +40,7 @@ def _python() -> str:
     if sys.platform == "darwin":
         found = app_folder() / "Frameworks/Python.framework/Versions/Current/bin/python3"
     elif sys.platform == "win32":
-        base = Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "KiCad"
-        found = next(iter(sorted(base.glob("*/bin/python.exe"), reverse=True)), base)
+        found = find_kicad_cli().with_name("python.exe")
     else:
         found = Path(shutil.which("python3", path="/usr/bin") or "/usr/bin/python3")
     if not found.is_file():

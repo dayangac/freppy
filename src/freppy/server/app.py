@@ -40,6 +40,8 @@ from .fields import field_router
 from .multipart import parse_files
 
 REPO = Path(__file__).resolve().parents[3]
+# Only an install has this folder; see hatch_build.py.
+PACKED = Path(__file__).resolve().parents[1] / "page"
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 PING_SECONDS = 15.0
 
@@ -164,6 +166,10 @@ def _stream(jobs: Jobs, job_id: str, after: int, last_event_id: str | None) -> R
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache"},
     )
+
+
+def page_folder() -> Path:
+    return PACKED if (PACKED / "index.html").is_file() else REPO / "gui" / "dist"
 
 
 def _bench_summary(root: Path) -> Any:
@@ -361,7 +367,7 @@ def create_app(
     def unknown(rest: str) -> JSONResponse:
         return _error(404, "no such endpoint")
 
-    dist = dist or REPO / "gui" / "dist"
+    dist = dist or page_folder()
     if (dist / "index.html").is_file():
         app.mount("/", StaticFiles(directory=dist, html=True), name="gui")
     else:

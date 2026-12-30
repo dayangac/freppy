@@ -3,7 +3,8 @@ name = "freppy"
 version = "0.1.0"
 description = "Agent harness that finds, fixes and rechecks PCB mistakes that DRC misses"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "NOTICE"]
+readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.9",
@@ -33,6 +34,11 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/freppy"]
+
+[tool.hatch.build.targets.sdist]
+only-include = ["src/freppy", "hatch_build.py"]
+
+[tool.hatch.build.hooks.custom]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "bench/tests", "perf/tests"]

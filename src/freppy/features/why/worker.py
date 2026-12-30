@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import gzip
 import os
-import signal
 import sys
 import threading
 from pathlib import Path
 
 from ...models import Candidate
+from ...system import end_self
 from .hunt import Hunt
 from .model import Case, Offer, Report
 
@@ -15,7 +15,7 @@ from .model import Case, Offer, Report
 def _end_with_parent() -> None:
     """The other end of stdin is the caller. When it goes, so do we, the search and KiCad."""
     sys.stdin.buffer.read()
-    os.killpg(os.getpgrp(), signal.SIGKILL)
+    end_self()
 
 
 def _write(path: Path, data: bytes) -> None:

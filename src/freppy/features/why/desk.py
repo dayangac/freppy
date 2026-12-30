@@ -4,11 +4,9 @@ import asyncio
 import contextlib
 import gzip
 import hashlib
-import os
 import re
 import secrets
 import shutil
-import signal
 import sys
 import time
 from pathlib import Path
@@ -22,6 +20,7 @@ from ...engine.builds import _copper_layers
 from ...engine.modules import supported
 from ...export.source import board_path
 from ...models import Build, Candidate, Design, Machine
+from ...system import kill_tree
 from ..edit.desk import MACHINE
 from ..edit.desk import Desk as EditDesk
 from ..source import Source, load_source
@@ -176,8 +175,7 @@ class Desk:
         finally:
             if process:
                 # Also what the worker left behind, such as a KiCad that still runs.
-                with contextlib.suppress(ProcessLookupError, PermissionError):
-                    os.killpg(process.pid, signal.SIGKILL)
+                kill_tree(process.pid)
                 await process.wait()
             self._save(job)
             self._tasks.pop(job.id, None)

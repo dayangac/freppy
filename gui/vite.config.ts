@@ -5,5 +5,5 @@ export default defineConfig({
   plugins: [react()],
   // The API checks Origin: start it with `freppy gui <workspace> --dev-origin http://localhost:5173`.
   server: { proxy: { '/api': 'http://127.0.0.1:8000' } },
-  test: { include: ['tests/**/*.test.ts'] },
+  test: { include: ['tests/**/*.test.{ts,mjs}'] },
 })

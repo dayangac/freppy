@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import os
-import signal
 import sys
 import threading
 from pathlib import Path
 
+from ...system import end_self
 from .model import Limits, Options
 from .run import finish
 
@@ -13,7 +12,7 @@ from .run import finish
 def _end_with_parent() -> None:
     """The other end of stdin is the server. When it goes, so do we and KiCad."""
     sys.stdin.buffer.read()
-    os.killpg(os.getpgrp(), signal.SIGKILL)
+    end_self()
 
 
 def main(folder: Path, source: Path) -> int:

@@ -6,6 +6,7 @@ import re
 import signal
 import socket
 import sys
+import threading
 import time
 import webbrowser
 from pathlib import Path
@@ -74,6 +75,15 @@ async def read_line() -> str:
         if not line.done():
             line.set_result(sys.stdin.readline())
 
+    if sys.platform == "win32":
+        # Windows cannot watch a terminal; a daemon thread does not hold up the exit.
+        def wait() -> None:
+            text = sys.stdin.readline()
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(lambda: line.done() or line.set_result(text))
+
+        threading.Thread(target=wait, daemon=True).start()
+        return await line
     loop.add_reader(sys.stdin, ready)
     try:
         return await line
@@ -171,7 +181,9 @@ async def heed_ctrl_c(builds: Builder, build_id: str, follower: asyncio.Task) ->
 async def follow_build(builds: Builder, build: Build, *, quiet: bool) -> Build:
     after = len(builds.events(build.id))
     builds.start(build.id, build.config)
-    keys = asyncio.create_task(heed_ctrl_c(builds, build.id, asyncio.current_task()))
+    keys = None
+    if sys.platform != "win32":
+        keys = asyncio.create_task(heed_ctrl_c(builds, build.id, asyncio.current_task()))
     try:
         async for event in builds.subscribe(build.id, after):
             if not quiet:
@@ -179,7 +191,8 @@ async def follow_build(builds: Builder, build: Build, *, quiet: bool) -> Build:
     except asyncio.CancelledError:
         return await builds.cancel(build.id)
     finally:
-        keys.cancel()
+        if keys:
+            keys.cancel()
     return await builds.wait(build.id)
 
 
@@ -190,16 +203,28 @@ def say_places(config: RunConfig | BuildConfig | ChatConfig) -> None:
         typer.echo(plain(place), err=True)
 
 
+def missing(engine: Engine, config: RunConfig | BuildConfig) -> bool:
+    """Say what this computer lacks for a job, and whether its model surely cannot run."""
+    from .needs import say_needs
+
+    # A model that a test or a demo brings along needs nothing here.
+    if engine.modules.workers() == ["fake"]:
+        return False
+    return any(need.blocks for need in asyncio.run(say_needs(config)))
+
+
 def execute_build(builds: Builder, build: Build, as_json: bool) -> typer.Exit:
     say_places(build.config)
     # A terminal sends Ctrl-C to every child too; blocked here, it cannot kill KiCad or a worker.
-    before = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
+    masks = sys.platform != "win32"
+    before = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT}) if masks else None
     try:
         build = asyncio.run(follow_build(builds, build, quiet=as_json))
     except (Conflict, ValueError) as exc:
         return fail(exc)
     finally:
-        signal.pthread_sigmask(signal.SIG_SETMASK, before)
+        if masks:
+            signal.pthread_sigmask(signal.SIG_SETMASK, before)
     if as_json:
         typer.echo(build.model_dump_json(indent=2))
         return typer.Exit(EXIT.get(build.status, 2))
@@ -315,6 +340,7 @@ def check(
         run = engine.create_run(path.expanduser().absolute(), config, confine=False)
     except (ValueError, OSError) as exc:
         raise fail(exc) from None
+    missing(engine, run.config)
     raise execute(engine, run, as_json)
 
 
@@ -352,7 +378,8 @@ def author(
     spec: str, workspace: Path, as_json: bool, *, outline: str | None, corner: float | None,
     margin: float | None, plan: Path | None = None, **options,
 ) -> typer.Exit:  # fmt: skip
-    builds, approved = make_engine(workspace).builds, None
+    engine = make_engine(workspace)
+    builds, approved = engine.builds, None
     try:
         options["outline"] = reshape(None, None, **edge(outline, corner, margin))
         config = BuildConfig(**{k: v for k, v in options.items() if v is not None})
@@ -360,6 +387,8 @@ def author(
             from .features.plan.command import open_plan
 
             spec, config, approved = open_plan(plan, config)
+        if missing(engine, engine.modules.settle(config)):
+            return fail("the chosen model is not ready, so nothing was started")
         build = builds.create(spec, config, approved=approved)
     except (ValueError, OSError) as exc:
         return fail(exc)
@@ -542,7 +571,9 @@ def bind(port: int | None) -> socket.socket:
     """A listening loopback socket; without an explicit port a busy default is replaced."""
     for candidate in (port,) if port is not None else (DEFAULT_PORT, 0):
         sock = socket.socket()
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        # On Windows this option would let two servers share one port.
+        if sys.platform != "win32":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             sock.bind(("127.0.0.1", candidate))
             sock.listen()
@@ -594,7 +625,12 @@ def gui(
     """Serve the GUI for a workspace."""
     if not workspace.is_dir():
         raise fail(f"not a folder: {workspace}")
-    serve(make_engine(workspace), port, browser, origins=dev_origin or ())
+    from .needs import say_needs
+
+    checks = set()
+    # The page is up at once; what is missing follows when KiCad and the model have answered.
+    serve(make_engine(workspace), port, browser, origins=dev_origin or (),
+          on_start=lambda: checks.add(asyncio.create_task(say_needs())))  # fmt: skip
 
 
 @app.command()

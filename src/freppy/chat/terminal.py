@@ -92,7 +92,9 @@ async def talk(engine: Engine, chats: Chats, chat: Chat) -> None:
         stops.add(task)
         task.add_done_callback(stops.discard)
 
-    loop.add_signal_handler(signal.SIGINT, interrupt)
+    # Windows has no such handler: there Ctrl-C ends the chat.
+    with contextlib.suppress(NotImplementedError):
+        loop.add_signal_handler(signal.SIGINT, interrupt)
     follower = asyncio.create_task(follow())
     typer.echo("> ", nl=False)
     try:
@@ -124,7 +126,8 @@ async def talk(engine: Engine, chats: Chats, chat: Chat) -> None:
             # Piped input ends at once, but its last answer should still be seen.
             await chats.settled(chat.id)
     finally:
-        loop.remove_signal_handler(signal.SIGINT)
+        with contextlib.suppress(NotImplementedError):
+            loop.remove_signal_handler(signal.SIGINT)
         await chats.shutdown()
         await asyncio.wait({follower}, timeout=2)
         await engine.shutdown()

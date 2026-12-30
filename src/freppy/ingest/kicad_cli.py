@@ -6,6 +6,7 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -23,6 +24,15 @@ _PROTECTED = re.compile(r"\((?:capping|filling|front|back) yes\)")
 _TEXT_OUTPUT = {".json", ".xml", ".net", ".rpt", ".txt", ".csv"}
 
 
+def _windows_folders() -> list[Path]:
+    """Installed KiCad versions, newest first."""
+    bases = [Path(os.environ.get("PROGRAMFILES", r"C:\Program Files"))]
+    if local := os.environ.get("LOCALAPPDATA"):
+        bases.append(Path(local) / "Programs")
+    found = [p for base in bases for p in base.glob("KiCad/*") if re.fullmatch(r"\d+\.\d+", p.name)]
+    return sorted(found, key=lambda p: tuple(map(int, p.name.split("."))), reverse=True)
+
+
 def find_kicad_cli() -> Path:
     override = os.environ.get("KICAD_CLI")
     if override:
@@ -34,8 +44,13 @@ def find_kicad_cli() -> Path:
         return Path(found)
     if _MAC_APP.is_file():
         return _MAC_APP
+    if sys.platform == "win32":
+        for folder in _windows_folders():
+            if (cli := folder / "bin/kicad-cli.exe").is_file():
+                return cli
     raise KicadCliMissing(
-        "kicad-cli was not found. Install KiCad 8 or newer, add kicad-cli to PATH, "
+        "kicad-cli was not found. Install KiCad 9 (https://www.kicad.org/download/), "
+        "add kicad-cli to PATH, "
         "or set KICAD_CLI to its full path."
     )
 
@@ -68,6 +83,8 @@ def _shipped(name: str) -> Path | None:
         return None
     if platform.system() == "Darwin":
         folders = [app_folder() / "SharedSupport/template"]
+    elif sys.platform == "win32":
+        folders = [p / "share/kicad/template" for p in _windows_folders()]
     else:
         folders = [Path("/usr/share/kicad/template"), Path("/usr/local/share/kicad/template")]
     return next((f / name for f in folders if (f / name).is_file()), None)

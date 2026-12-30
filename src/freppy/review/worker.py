@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import os
 import shutil
-import signal
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -16,6 +14,7 @@ from pydantic import BaseModel, ValidationError
 
 from ..interfaces import Worker, WorkerError
 from ..models import Usage
+from ..system import kill_tree
 from .schema import errors
 
 # Variables that tie a child to an enclosing CLI session. Login variables must stay.
@@ -171,7 +170,7 @@ class ClaudeCliWorker(RetryingWorker):
     ) -> Reply:
         exe = shutil.which(self.executable)
         if exe is None:
-            raise CallFailed(f"{self.executable} is not installed or not on PATH")
+            raise CallFailed(f"{self.executable} is not installed or not on PATH. See: freppy workers")
         env = {
             k: v
             for k, v in os.environ.items()
@@ -197,8 +196,7 @@ class ClaudeCliWorker(RetryingWorker):
 async def _kill(proc: asyncio.subprocess.Process) -> None:
     if proc.returncode is not None:
         return
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(proc.pid, signal.SIGKILL)
+    kill_tree(proc.pid)
     await asyncio.shield(proc.wait())
 
 

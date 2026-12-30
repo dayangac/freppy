@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import os
@@ -14,6 +13,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from ..models import Event, Run, RunStatus, StageName
+from ..system import lock_file
 from .errors import Conflict, NotFound
 from .fills import swap
 
@@ -163,7 +163,7 @@ class RunStore:
         # A locked() probe elsewhere can hold the lock for an instant.
         for _ in range(5):
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock_file(fd)
                 self._lock_fd = fd
                 return
             except BlockingIOError:
@@ -183,7 +183,7 @@ class RunStore:
         except FileNotFoundError:
             return False
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_file(fd)
         except BlockingIOError:
             return True
         finally:

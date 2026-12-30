@@ -1,0 +1,17 @@
+freppy contains material from another project:
+
+src/freppy/parts/legacy_parts.json (in a wheel: freppy/parts/legacy_parts.json)
+was converted from the parts in pcb.py, functional representation PCB template,
+by Neil Gershenfeld, 10/4/24. The notice of that file:
+
+  This work may be reproduced, modified, distributed,
+  performed, and displayed for any purpose, but must
+  acknowledge this project. Copyright is retained and
+  must be preserved. The work is provided as is; no
+  warranty is provided, and users accept all liability.
+
+The files legacy/pcb.py and legacy/frep.py, which are not part of a wheel, carry
+their own notices.
+
+The page in freppy/page contains fonts and libraries of others. Their licences
+are in freppy/page/licences.txt.

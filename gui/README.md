@@ -11,6 +11,10 @@ A local chat workspace over `docs/API.md`: React, TypeScript and Vite. `freppy g
 | `npm run dev` | dev server on a real backend; start that with `uv run freppy gui <workspace> --port 8000 --dev-origin http://localhost:5173` |
 | `npm run mock` | dev server with example chats and no backend; options in the query string: `?speed=6`, `?empty`, `?bench` |
 
+`npm run build` also writes `dist/licences.txt`, the licences of the fonts and libraries in the page, from the installed packages (`scripts/licences.mjs`). It stops if one has no licence file.
+
+`uv build --wheel` packs `dist` into the wheel as `freppy/page`. If `dist` is missing or older than its sources, `hatch_build.py` builds it first with npm; without npm there is no wheel. A checkout always serves `gui/dist`.
+
 ## Layout
 
 - `src/screens/Workspace.tsx`: chat list, conversation and side panel. `#/run/<id>` and `#/build/<id>` open one job that no chat started; the first message there starts a chat about it.

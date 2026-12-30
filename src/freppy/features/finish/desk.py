@@ -5,11 +5,9 @@ import contextlib
 import hashlib
 import io
 import json
-import os
 import re
 import secrets
 import shutil
-import signal
 import sys
 import zipfile
 from pathlib import Path
@@ -19,6 +17,7 @@ from pydantic import BaseModel
 
 from ...engine import Conflict, NotFound
 from ...models import Candidate
+from ...system import kill_tree
 from ..edit.clean import rated
 from ..edit.desk import Desk as EditDesk
 from ..edit.save import _unfinished
@@ -135,8 +134,7 @@ class Desk:
             job.state, job.error = "failed", str(exc)[:600]
         finally:
             if process and process.returncode is None:
-                with contextlib.suppress(ProcessLookupError, PermissionError):
-                    os.killpg(process.pid, signal.SIGKILL)
+                kill_tree(process.pid)
                 await process.wait()
             self._save(job)
             self._tasks.pop(job.id, None)
