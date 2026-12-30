@@ -2,6 +2,8 @@
 
 Draws a KiCad schematic for a board that has none, and shows the sheets of a design that has its own. Code decides the drawing. No model is called, and the same design always gives the same files.
 
+![A schematic that freppy drew for a fan controller](../pictures/schematic.jpg)
+
 ## Use
 
 - Page: the tab "Schematic" beside a build, a check or a design. Drag to pan, scroll or `+` and `-` to zoom, `0` to fit. Click a part or a net to mark it, or type its name under "Part or net". The choice stays when you open the tab "Board". "KiCad project" downloads the project.

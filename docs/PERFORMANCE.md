@@ -4,7 +4,7 @@
 
 - `--check` exits 1 on a problem: a benchmark that no longer runs, a budget exceeded, a regression, a worse board, or a test that fails, disappears or becomes skipped.
 - `--save-baseline` updates `perf/baseline.json` for the benchmarks just run. Look at the printed problems first: a removed or renamed test shows up there once and should have a reason.
-- `--repeat-tests N` runs the test suite N times. The default is one, because the suite is long. It uses the parallel command from `README.md`.
+- `--repeat-tests N` runs the test suite N times. The default is one, because the suite is long. It uses the parallel command from `CONTRIBUTING.md`.
 - `FREPPY_PERF_BOARD=<file.kicad_pcb>` measures ingest on another board. The default is the Arduino Mega template that ships with KiCad.
 - A benchmark that is over 3 times faster than its baseline is pointed out, because it often hits a new cache or does less work.
 

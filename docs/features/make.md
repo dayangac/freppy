@@ -2,6 +2,8 @@
 
 The tab Make, the command `freppy make` and the chat action `mill_board` write the files for a board that is milled or lasered at home. freppy only writes files. It never talks to a machine and never changes the design.
 
+![The tool paths for a small mill, and what the check says about them](../pictures/mill.jpg)
+
 Feeds, speeds and depths are starting values. Check them for your own machine, tool and material before you cut.
 
 ## What you get
