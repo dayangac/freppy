@@ -197,3 +197,52 @@ Three entries, for about 2026-12-26 to 2026-12-30. All three start from one sour
 - **New tools:** [PCBL](https://github.com/dberget/pcbl) (2026-12-21), a language for boards with a separate checker that its maker calls proved; [fabPlane](https://forum.kicad.info/t/72956) (2026-12-25), KiCad tools for coding agents. Neither was run.
 - **Releases and papers:** kicad-tools reached 0.40.0; its notes were read only up to 0.39.0. kicad-happy is still at 3.0.3. An arXiv listing for circuit boards showed no new paper on board design agents after GUARD (entry 4).
 - **Not reached:** a search for Reddit threads gave none, and Reddit itself was not tried. Searches for new complaints about Flux, Quilter and DeepPCB gave only older or vendor pages.
+
+
+## 2026-12-30, third pass
+
+Three entries. Little was new after four hours, so this pass looked at older complaints in places that were not read before: Quilter's own user forum, Elektor, and the forums and trackers of people who mill boards. "Tested" means freppy's own code on made-up boards. No outside tool was run.
+
+### 15. A milled board that is not flat passes the check and comes out with joined nets: build
+
+- **Complaint:** "raw PCB material is almost always warped by as much as a 1mm", even when clamped. The user cuts deeper to be sure of getting through the copper, and the V-bit then cuts the tracks narrower than wanted.
+- **Who:** the owner of a Shapeoko 5 Pro, [Carbide 3D forum](https://community.carbide3d.com/t/107767), 2026-10-19. Another Shapeoko owner cannot reach fine detail and asks about probing ([FlatCAM Evo #108](https://github.com/MariusAdrian88/FlatCAM_Evo/issues/108), 2026-12-19). For the Carvera, a contributor proposes showing the measured heights before the first cut ([#986](https://github.com/Carvera-Community/Carvera_Controller/pull/986), 2026-12-24, open).
+- **freppy today:** assumes a flat board. The steps say "Fix the copper clad flat", and nothing in `make` mentions probing or how flat is flat enough. The check asks only whether the surface of the copper is cut, not whether the cut goes through it. Tested with `one_sided` from the tests of `make`, GRBL and the standard depth of 0.1016 mm, by moving the copper up or down in the simulation. The copper is 0.035 mm thick:
+
+| Tool, gap between tracks | Report today | Copper 0.05 mm lower | 0.07 mm lower | 0.1 mm higher |
+|---|---|---|---|---|
+| 1/64 inch flat, 0.4 mm | 3 of 3 nets right | 3 of 3 | 0 of 3, all joined | 3 of 3 |
+| 40° V-bit, 0.3 mm | 3 of 3 | 3 of 3 | 0 of 3, all joined | 3 of 3, cuts 0.04 mm into tracks |
+| 60° V-bit, 0.4 mm | 3 of 3 | 3 of 3 | 0 of 3, all joined | 3 of 3, cuts 0.06 mm into tracks |
+
+  The room for error is the depth less the copper, here 0.067 mm. The warp that the user describes is fifteen times that.
+- **Could freppy resolve it:** yes, without driving a machine. Judge the cut at the bottom of the copper, and repeat the check for a board that lies lower and higher by an amount the user sets. Say in the steps how far the copper may be off, and that above this the program that sends the file has to probe the surface. For a flat tool a deeper cut gives more room and does not widen the gap; for a V-bit it does.
+- **Cheapest test:** the table above as a failing test. Then mill one board with a measured low corner, and compare the nets that stay joined with those that were named. The second part needs a person with a mill.
+
+### 16. Two connectors side by side leave no room for the plugs: build
+
+- **Complaint:** Quilter placed two SMA connectors so close "that one cannot be used properly" once cables are attached.
+- **Who:** an engineer at Elektor, in a demonstration in which they left the connectors free on purpose ([Elektor](https://www.elektormagazine.com/news/ai-pcb-layout-quilter), 2026-11-03). They now place connectors by hand. This is one board.
+- **freppy today:** has the same gap. It turns connectors to face the edge, but no code was found that knows the size of a plug. Tested with the placement solver alone: two USB-C sockets with the size of KiCad's courtyard (10.64 mm wide) on one 50 mm edge, sharing two nets, 20 seeds. Their centres were 11.0 to 11.1 mm apart every time, with room to spare on the edge. `run_checks` said nothing. The scoring of a full build was not run.
+- **How wide a plug is:** not settled. One user's product takes USB-C plugs of up to 12.5 mm, and their cable fitted with less than 1 mm to spare ([DigiKey forum](https://forum.digikey.com/t/70874), 2026-07-27). If that is its width, two such cables do not fit at 11.0 mm. The USB specification was not opened.
+- **Could freppy resolve it:** yes for common families such as USB, SMA and barrel jacks: a short table of plug widths, each with its source, used as extra room between neighbours on an edge and as a warning on boards brought in. Where the family is unknown, say nothing.
+- **Cheapest test:** read the widths for USB-C, micro USB and SMA from the standard or a maker's drawing. Then count neighbours that are too close on the boards of stored builds and on boards that people finished themselves. Build only if finished boards rarely trip it, since a designer may accept one plug at a time.
+
+### 17. The sense line of a current shunt shares copper with the load: watch
+
+- **Complaint:** Quilter has "no knowledge of Kelvin connections and no way to express that, so any current measurement stuff has to be done by hand".
+- **Who:** a self-described advanced hobbyist, [Quilter forum](https://community.quilter.ai/t/408), 2026-12-24, no reply yet. They finished two boards and call it "an open question" whether the tool saves time.
+- **freppy today:** has no notion of it either; a search for Kelvin found nothing in the code. Tested with freppy's router on 20 made-up boards, each with a shunt, two terminals and an amplifier with two sense pins. On 6 of 40 nets the sense line shared 3.1 to 8.1 mm of track with the load. By calculation, 8.1 mm of 0.2 mm track in 0.035 mm copper is about 20 mΩ, a fifth of a 100 mΩ shunt. Load tracks in a real build are wider when the current is known, so the error is smaller there. No check reported it.
+- **Could freppy resolve it:** yes. Where a low-value resistor sits between a load and the sense pins of a chip, route the sense lines from the pad of the resistor by themselves, and warn when they share copper with the load.
+- **Cheapest test:** count the designs in stored builds that measure current through a resistor. Build it when the block for current measurement (number 23 in `next_features.md`) is made, because none of the present blocks has a shunt.
+
+### Looked at, no entry
+
+- **Net classes and project files at Quilter:** users say that net classes are ignored, on one board so badly that it "would result in a fire" ([2026-08-29](https://community.quilter.ai/t/396)), and that the returned project file had lost all global buses ([2026-08-05](https://community.quilter.ai/t/388)). According to `docs/features/finish.md`, `finish` reads the net classes. Keep that promise tested; there is nothing new to build.
+- **kicad-tools 0.40.0** (2026-12-28, [changelog](https://github.com/2AMLogic/kicad-tools/blob/main/CHANGELOG.md)): needs Python 3.11.5, checks solder mask openings on boards with custom rules, no longer reports overlaps between pads with the same number, and can add test headers to a schematic. No entry here depends on it.
+- **Milling programs:** a user of CopperCAM cannot get hatched areas right with KiCad's files ([2026-07-16](https://forum.kicad.info/t/70449)). pcb2gcode cut a line between tracks where the tool should have been lifted ([#961](https://github.com/pcb2gcode/pcb2gcode/issues/961), 2026-12-26, closed). freppy reads each trace file back and compares the nets, which is the right kind of check for the second. Another tool left out slots on 6 of 12 boards, mostly for USB-C and barrel jacks ([makera-pcb #12](https://github.com/sthamann/makera-pcb/issues/12), 2026-12-24); `make` mills slots.
+- **More programs from KiCad to G-code:** [K2G](https://forum.kicad.info/t/71613) (2026-09-12), FlatCAM Evo, a revived FlatCAM ([2026-11-11](https://forum.kicad.info/t/72366)), and import of Gerber files in LightBurn 2.2 ([2026-10-19](https://forum.lightburnsoftware.com/t/193274)). These are their makers' descriptions. Making tool paths alone is no longer rare; the check of what the tool leaves is the part to keep strong.
+- **From the comparison behind entries 12 to 14:** foreign tracks between the pads of 24% of crystals, against 2% on the designers' boards ([#2316](https://github.com/drandyhaas/KiCadRoutingTools/issues/2316)), and tracks closer than 0.2 mm to 34% of soldered pins, against 4% ([#2319](https://github.com/drandyhaas/KiCadRoutingTools/issues/2319)). The figures are the owner's. freppy's router was not measured on either; do that before the next work on it.
+- **First boards that did not work:** searches gave general lists and threads about bring-up, but no recent report with a proven cause that `known_mistakes.md` lacks. The ESP32 forum refused automated reading, and Reddit was not tried.
+- **Releases:** no KiCad tag after 11.0.0-rc1, and kicad-happy has no issue after 2026-12-25. New issues at tscircuit and KiCadRoutingTools since the last pass concern their own code.
+- **Not read:** Bantam's and mods' user forums. A search for complaints about DeepPCB gave only vendor and trade pages.
