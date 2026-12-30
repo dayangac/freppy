@@ -142,3 +142,49 @@ Three entries, for about 2026-12-20 to 2026-12-30. "Tested" means freppy's own c
 - **Older format from KiCad 11:** `kicad-cli project downgrade` could feed version 11 boards to freppy later. In rc1 it [breaks library paths](https://gitlab.com/kicad/code/kicad/-/issues/26402) and still exits with 0 (2026-12-29, open).
 - **New tool:** [PCB/DC](https://news.ycombinator.com/item?id=51018192) (2026-12-23) turns Python into a placed and routed KiCad board and lets KiCad check it. Its maker calls the examples "definitely not professional-grade". No results were given.
 - **Releases:** no KiCad tag after 11.0.0-rc1. atopile's tracker showed no new issue since 2026-12-20. Flux's blog shows one later post, a model update (2026-12-21). No later dated post was seen for Quilter. The JITX, DeepPCB and tscircuit blog pages gave no dates that could be read. Reddit was not tried again.
+
+## 2026-12-30, second pass
+
+Three entries, for about 2026-12-26 to 2026-12-30. All three start from one source: the owner of the router [KiCadRoutingTools](https://github.com/drandyhaas/KiCadRoutingTools/issues/2321) routed 650 boards and compared 639 of them with the designers' own (2026-12-29). By their count 175 could go to a fab as they were, and 232 had a place that an engineer would redraw. The figures are theirs, about their own tool, and were not repeated here. "Tested" means freppy's own code on made-up boards. No outside tool was run.
+
+### 12. A capacitor sits beside its pin, but the copper takes a long way round: build
+
+- **Complaint:** a signal is laid between a capacitor and the pin it serves, so the supply reaches the capacitor "8 to 21 mm round or through two vias". Between 18.2% of the capacitors and their pins lay a foreign track, against 3.8% on the designers' boards. This covers 264 capacitors on supplies without a poured area.
+- **Who:** the router's owner, [KiCadRoutingTools #2314](https://github.com/drandyhaas/KiCadRoutingTools/issues/2314), 2026-12-29. They report 5% instead of 16% on 44 boards after the short piece was reserved before the signals.
+- **freppy today:** has the same gap, and does not see it. `decoupling-far` and the `decoupling` term in `src/freppy/author/score.py` both measure a straight line. Entry 3 was about distance, not about the way the copper takes. On two layers freppy pours ground, but supplies are tracks. Tested with freppy's router on 24 made-up boards, each with a 32-pin chip, four capacitors 3 to 4 mm from their pins and three 8-pin headers:
+
+| Copper from capacitor to its pin | Capacitors |
+|---|---|
+| All, on 24 complete boards | 96 |
+| Longer than 10 mm | 6, on 6 boards |
+| Longest | 23.4 mm, at 3.7 mm in a straight line |
+
+  On that worst board the pin's nearest capacitor by copper is another one, 17.0 mm away. `run_checks` gave no decoupling finding on any of the six boards. The boards are crowded on purpose and did not go through the scoring of a build, so 6 of 96 is not a rate for real builds.
+- **Could freppy resolve it:** yes. Measure the way along tracks and vias, use it in the check and in the score, and name the capacitor. After that, let the router lay the short piece from pin to capacitor first.
+- **Cheapest test:** two boards with the same placement, one with a direct track and one with a 20 mm detour. The second must get the finding and the lower score. Then count the finding on the winners of existing builds before touching the router.
+
+### 13. A high voltage gets no more room than any other net: build the check
+
+- **Complaint:** the same router laid a 180 V net 0.13 mm from other copper where the designer's net class asks for 0.75 mm ([#2312](https://github.com/drandyhaas/KiCadRoutingTools/issues/2312), 2026-12-29). Ground was poured across isolation barriers: 0.13 mm from the other side on a board with 600 V relays, where the designer keeps 13.6 mm ([#2311](https://github.com/drandyhaas/KiCadRoutingTools/issues/2311)). The owner asks people not to use such boards without checking them.
+- **Who:** the router's owner. No accident and no complaint about freppy was found.
+- **freppy today:** partly. The plan warns about mains, and about supplies above 60 V, that "freppy does not check the distances and insulation it needs". `finish` keeps the net classes of a KiCad project. A build knows the volts of a net (`Plan.volts`), but no use of them for spacing was found, and `pour.py` sets one clearance for all nets. Tested: on a small board with a net named `+180V`, freppy's router laid ground 0.20 mm from it. The router, the machine check and the circuit checks gave no finding.
+- **Could freppy resolve it:** the check, yes: compare the smallest gap around a net of known voltage with a published table, and say "not checked" when the voltage is unknown. A pass must not be called safe, because insulation also depends on the parts, dirt and the standard that applies. Mains boards stay a case for an expert.
+- **Cheapest test:** the board above as a failing test, the same board with `+5V` as the clean case, and a relay with its contacts on mains and its coil on 5 V. Expected: a finding, none, and a finding. Take the distances from the standard itself, not from this entry.
+
+### 14. One tiny via can make the whole board dearer: watch
+
+- **Complaint:** 223 of 603 routed boards had holes under 0.2 mm where the designer had none, and on 45 of them it was a single via. "A fab prices the whole board by its finest feature."
+- **Who:** the router's owner, [KiCadRoutingTools #2320](https://github.com/drandyhaas/KiCadRoutingTools/issues/2320), closed 2026-12-29. No bill or quote is shown.
+- **freppy today:** its own router is not affected, because its vias start at a 0.3 mm hole. For a board brought in from KiCad, `order` does not mention it. Tested: one via with a 0.15 mm hole passes the check for `jlcpcb-2layer` without a remark, although the source note in that profile says that such holes cost more.
+- **Could freppy resolve it:** yes, with a line under Look: how many holes are in the dearer range, and where. The limits have to become numbers in the machine profiles first. No price should be named.
+- **Cheapest test:** count such holes on the KiCad boards that people bring in. Build the line if at least one board in ten has five or fewer of them. If boards have none or hundreds, nobody gains.
+
+### Looked at, no entry
+
+- **Other points from the same comparison:** thin supply tracks ([#2310](https://github.com/drandyhaas/KiCadRoutingTools/issues/2310)), missing ground vias ([#2317](https://github.com/drandyhaas/KiCadRoutingTools/issues/2317)) and pours that join plated pins solid ([#2318](https://github.com/drandyhaas/KiCadRoutingTools/issues/2318)). freppy's code already has widths from known currents, joining vias and thermal spokes. How well they do was not measured again.
+- **New benchmark:** [28 agent layouts of one six-layer module](https://github.com/mfiumara/pcb-routing-benchmark) (created 2026-12-15). All 20 made with KiCad scripts or a KiCad tool server passed KiCad's rule check, and 3 of 8 made with tscircuit did. The author says that the tscircuit group had stricter rules and an extra conversion. The judges were two models, there is one design, and nothing was built. Six layers are outside the plan.
+- **tscircuit:** [core #6442](https://github.com/tscircuit/core/issues/6442) puts ground vias through a 3.3 V inner plane, and [core #6445](https://github.com/tscircuit/core/issues/6445) shorts a hand-drawn track to a pour (both 2026-12-30, one user, open). In both, one of its own checks misses what another finds. Not tried on freppy.
+- **Repeated references:** a user's order stopped because three logos were all called `REF**`, and the message did not say which ([kicad-jlcpcb-tools #986](https://github.com/Bouni/kicad-jlcpcb-tools/issues/986), 2026-12-29). `order` also names only the reference, not the place or the footprint. Add that when the file is next changed.
+- **New tools:** [PCBL](https://github.com/dberget/pcbl) (2026-12-21), a language for boards with a separate checker that its maker calls proved; [fabPlane](https://forum.kicad.info/t/72956) (2026-12-25), KiCad tools for coding agents. Neither was run.
+- **Releases and papers:** kicad-tools reached 0.40.0; its notes were read only up to 0.39.0. kicad-happy is still at 3.0.3. An arXiv listing for circuit boards showed no new paper on board design agents after GUARD (entry 4).
+- **Not reached:** a search for Reddit threads gave none, and Reddit itself was not tried. Searches for new complaints about Flux, Quilter and DeepPCB gave only older or vendor pages.
