@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from '../api'
 import type { OwnTab, Tab } from '../api/chat-types'
 import type { Build } from '../api/build-types'
@@ -179,6 +179,7 @@ function Report({ id, name, version }: { id: string; name: string; version: numb
   return <div className="scroll report"><button type="button" className="save" onClick={save}><Icon name="save" size={14} />Download report</button><Markdown text={text} /></div>
 }
 
+const WhyShort = lazy(() => import('../features/why/Short'))
 const whyNot = (b: Build) => b.error ?? b.reasons.map((r) => (/[.!?]$/.test(r) ? r : `${r}.`)).join(' ')
 
 function BuildBody({ id, live, view, go, memory, machines, edit, onEdit }: BodyProps & { id: string; live: BuildLive; machines: Machine[]; edit: EdgeEdit | null; onEdit: (f: (e: EdgeEdit | null) => EdgeEdit | null) => void }) {
@@ -244,7 +245,7 @@ function BuildBody({ id, live, view, go, memory, machines, edit, onEdit }: BodyP
     ? <EdgeEditor edit={edit} design={design} tight={tight!} clearance={clearance} onEdit={patch} onLeave={() => onEdit(() => null)} onRelayout={() => void relayout()} onCancel={() => { if (edit.child) void api.cancelBuild(edit.child).catch(() => {}) }}>{body}</EdgeEditor>
     : body)
   const isBest = done && !!selected && selected.id === build.best
-  const none = <><Blank>{done ? whyNot(build) || 'No layouts were tried' : 'The first layout will show here'}</Blank>{strip}</>
+  const none = <><Blank>{done ? whyNot(build) || 'No layouts were tried' : 'The first layout will show here'}</Blank>{done && build.status === 'failed' && <Suspense fallback={null}><WhyShort build={id} /></Suspense>}{strip}</>
   const caption = selected && (
     <div className="caption">
       {net || chosen.part ? <Choice of={chosen} />
@@ -254,7 +255,7 @@ function BuildBody({ id, live, view, go, memory, machines, edit, onEdit }: BodyP
     </div>
   )
   const Extra = featureOf(view.tab)?.Tab
-  if (Extra) return !selected ? none : design ? <Extra key={selected.id} source={{ kind: 'build', id, candidate: selected.id }} design={design} machine={build.config.machine} run={null} build={build} /> : <Blank>{missing.has(selected.id) ? 'The drawing of this layout was not kept' : 'Loading the drawing'}</Blank>
+  if (Extra) return !selected ? none : design ? <Extra key={selected.id} source={{ kind: 'build', id, candidate: selected.id }} design={design} machine={build.config.machine} run={null} build={build} /> : missing.has(selected.id) ? none : <Blank>Loading the drawing</Blank>
   switch (view.tab) {
     case 'board': return !selected ? none : (
       <>

@@ -195,6 +195,7 @@ export function BuildCard({ id, live, theme, busyChat, show, fallback }: { id: s
       {winner && <p className="facts">{winner.legal && !winner.unrouted.length ? 'Fully routed' : 'Not fully routed'}. {KICAD[kicadResult(build)]}. <b>Circuit not proven.</b></p>}
       <div className="card-actions">
         {winner && <button type="button" aria-expanded={taking} onClick={() => setTaking(!taking)}>{taking ? 'Hide download' : 'Use this board'}</button>}
+        {build.status === 'failed' && <button type="button" onClick={() => show({ tab: 'x-why', build_id: id })}>Why it failed</button>}
         {done && state.candidates.length > 0 && <button type="button" className="quiet" onClick={() => show({ tab: 'layouts', build_id: id })}>Compare layouts</button>}
         {!stopping && canStop(state) && <button type="button" onClick={() => { setStopping(true); void act(() => api.stopBuild(id).catch(async (e: unknown) => { setStopping(false); if (!isTerminal((await api.build(id)).status)) throw e })) }}>Stop and keep layouts</button>}
         {!done && !busyChat && !canStop(state) && !stopping && <button type="button" disabled={busy} onClick={() => act(() => api.cancelBuild(id))}>Cancel build</button>}

@@ -222,15 +222,23 @@ class Builder(Jobs[Build]):
         self._store(build.id).save_plan(plan)
         return build
 
-    def adopt(self, parent_id: str, made: Candidate) -> Build:
-        """A child build that holds one ready board, such as one edited by hand. KiCad judges it."""
+    def adopt(
+        self, parent_id: str, made: Candidate, *, outline: Any = None, layers: int | None = None
+    ) -> Build:
+        """A child build that holds one ready board, such as one edited by hand. KiCad judges it.
+
+        `outline` and `layers` are given if the board has others than its parent was asked for.
+        """
         parent_store = self._store(parent_id)
         parent = parent_store.load_run(full=False)
         if parent_id in self._active or parent_store.locked():
             raise Conflict("the build has not ended yet")
         if made.design is None or not made.legal or made.unrouted:
             raise Conflict("only a finished board can become a version")
-        build = Build(id=new_run_id(), spec=parent.spec, parent=parent.id, config=parent.config,
+        given = {"outline": outline, "layers": layers}
+        given = {name: value for name, value in given.items() if value is not None}
+        config = BuildConfig.model_validate(dict(parent.config) | given)
+        build = Build(id=new_run_id(), spec=parent.spec, parent=parent.id, config=config,
                       created=time.time(), status=RunStatus.running)  # fmt: skip
         self._as_built(self.check_shape(build.config), made)
         self._create(build)

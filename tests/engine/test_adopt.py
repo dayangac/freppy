@@ -21,6 +21,16 @@ async def test_an_edited_board_becomes_a_version_without_a_search(tmp_path):
     assert again.parent == new.id
 
 
+async def test_a_version_keeps_the_layers_and_size_that_it_was_made_with(tmp_path):
+    _, builds, old = await made(tmp_path)
+    same = await builds.wait(builds.adopt(old.id, candidate("e1")).id)
+    assert same.config == old.config
+    other = builds.adopt(old.id, candidate("e2"), outline={"width": 50, "height": 40}, layers=2)
+    other = await builds.wait(other.id)
+    assert (other.config.layers, other.config.outline.width) == (2, 50)
+    assert builds.get(old.id).config == old.config
+
+
 async def test_an_edited_board_that_kicad_rejects_fails(tmp_path):
     author, builds, old = await made(tmp_path)
     author.rejects = {"e1"}
