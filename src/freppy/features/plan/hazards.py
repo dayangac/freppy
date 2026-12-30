@@ -50,6 +50,26 @@ MAINS = Hazard(
     ("On this board, and an expert checks it",),
     "Whether mains reaches this board at all",
 )
+SWITCH = Hazard(
+    "switch",
+    _p(r"\b(?:relay|contactor|triac|ssr)s?\b"),
+    _p(
+        r"\b(?:no|without) (?:a |any )?relays?\b|\brelay (?:module|board)s?(?= off\b)"
+        r"|\b(?:for|to|drives?) (?:an? |the )?(?:external|separate|finished) relays?(?: module| board)?s?\b"
+    ),
+    "Contacts of a relay are planned for low voltage. Mains on them needs an expert, because freppy "
+    "does not check the distances and insulation it needs.",
+    "What will the relay switch?",
+    "Low voltage, up to 30 V",
+    ("Something else, and an expert checks it",),
+    "The distances around the contacts, and whether an expert has to check the board",
+    # The voltage of the load, not that of the coil; mains has its own question.
+    _p(
+        r"\b(?:switch\w*|control\w*|turn\w*|power\w*|loads?|contacts?)\b[^.;,]{0,40}?"
+        r"\b(?:[1-9]|[12]\d|30)(?:[.,]\d+)?\s*v(?:olts?|dc)?\b(?!\s*(?:relay|coil|dc relay))"
+        rf"|{MAINS.words.pattern}"
+    ),
+)
 CAR = Hazard(
     "car",
     _p(
@@ -99,7 +119,7 @@ CABLE = Hazard(
     "The parts between that connector and the chip",
     _p(r"\b(?:esd|tvs|rs-?485|can bus|surge)\b"),
 )
-HAZARDS = (MAINS, CAR, LITHIUM, MOTOR, CABLE)
+HAZARDS = (MAINS, SWITCH, CAR, LITHIUM, MOTOR, CABLE)
 # Highest voltage that is safe to touch in dry rooms.
 TOUCH_VOLTS = 60
 

@@ -55,6 +55,7 @@ _RULES: dict[str, set[str]] = {
     "track-too-thin": {"layout"},
     "transceiver-in-standby": {"floating_pin", "missing_pull"},
     "uart-not-crossed": {"swapped_signals"},
+    "contact-spacing": {"layout"},
     "mains-not-checked": {"layout"},
     "voltage-not-known": {"layout"},
     "voltage-spacing": {"layout"},

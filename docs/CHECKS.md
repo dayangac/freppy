@@ -1,6 +1,6 @@
 # Electrical checks
 
-`freppy.checks.run_checks(design, facts)` runs 37 rules that need no model. "Severity" is the highest one; a rule reports less when its proof is weaker. A warning is something a careful engineer would act on; the rest is info. "Facts" are cited datasheet facts, "names" are net names, and "pins" are pin names or types.
+`freppy.checks.run_checks(design, facts)` runs 38 rules that need no model. "Severity" is the highest one; a rule reports less when its proof is weaker. A warning is something a careful engineer would act on; the rest is info. "Facts" are cited datasheet facts, "names" are net names, and "pins" are pin names or types.
 
 | Rule | Finds | Severity | Needs |
 |---|---|---|---|
@@ -40,6 +40,7 @@
 | `usb-c-cc` | USB-C CC pin without a valid resistor | error | pins, values |
 | `usb-data-swapped` | USB D+ and D- swapped | error | pins |
 | `voltage-not-known` | copper of unknown voltage, or an unfilled area, beside a net above 30 V; one info for the board | info | board, names or the plan |
+| `contact-spacing` | contacts of a relay, triac, optotriac or mains switch whose voltage nobody stated, with the voltage that the smallest gap beside them is good for | warning | board and pins |
 | `voltage-spacing` | copper closer than the voltage between two nets asks for | warning | board, names or the plan |
 
 ## Gaps beside high voltages
@@ -63,6 +64,14 @@
 - The table is about function. No finding does not mean that a board is safe.
 
 A build keeps the gap of the outer layers: parts on such a net stand that far from the others, the router lays the net first, and a poured area stays away. If the router finds no way, the board is finished with ordinary gaps and gets the finding and a lower score. The exported project has a net class with the gap, so KiCad's rule check judges it too. A class knows no difference between pads and tracks, so it asks for no more than the closest pads of one part on that net leave; a poured area is cut back to the full gap there. Projects that come from elsewhere keep their own classes.
+
+### Contacts of relays and other load switches
+
+People put mains on relay contacts, so `contact-spacing` reads the table backwards from the smallest gap beside them: "The contacts of K1 are 0.20 mm from GND: only for up to 30 V". It is a warning up to 50 V and info above, and always says that mains needs an expert. It is silent where the voltage is known, also when a contact is on a supply of the board such as `+12V`. A contact on ground says nothing about the load, so the finding stays.
+
+- **Which pins:** all pins of a relay but its coil, both ends of a triac, the output side of an optotriac or solid state relay, and a switch whose value names 125 V or 230 to 250 V. A coil is known by its pin names (`A1`, `A2`), else by the diode or the driver at it; if neither helps, the relay is skipped without a finding.
+- **When it is silent:** a voltage is known for one of the contacts, or all of them are on supply or ground nets.
+- **In a build** such nets keep 2.5 mm from other copper where that fits, else as much as fits: other placements, then 1.25 mm and 0.64 mm are tried, and last the ordinary gap. 2.5 mm is what the table asks for up to 500 V, so for function also at the peak of 230 V. It is not a safety distance for mains. Ground and supply areas keep the 2.5 mm in any case on outer layers, and on inner layers unless a pin or via of the plane stands nearer, or the plane would be cut into pieces or too narrow for its current. The finding then names the smaller gap. Pads of one part stay where its footprint has them. The exported project has no net class for this gap.
 
 ## When names are not understood
 

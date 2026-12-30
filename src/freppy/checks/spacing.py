@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -68,6 +68,13 @@ def wanted(volts: float, column: int) -> float:
         if volts <= limit:
             return gaps[column]
     return round(TABLE[-1][1 + column] + (volts - TABLE[-1][0]) * PER_VOLT[column], 4)
+
+
+def allowed(gap: float, column: int) -> float:
+    """The highest voltage for which the table asks for no more than this gap; 0 if there is none."""
+    if gap >= TABLE[-1][1 + column]:
+        return TABLE[-1][0] + (gap - TABLE[-1][1 + column]) / PER_VOLT[column]
+    return max((limit for limit, *gaps in TABLE if gaps[column] <= gap + SLACK), default=0.0)
 
 
 def _words(net: str) -> list[str]:
@@ -186,9 +193,14 @@ def class_gaps(design: Design) -> dict[str, float]:
     return gaps
 
 
-def search_gaps(design: Design) -> dict[tuple[str, str], float]:
-    """`net_gaps` as the router takes them: ("", net), and less at pads that would shut in a neighbour."""
+def search_gaps(design: Design, more: dict[str, float] | None = None) -> dict[tuple[str, str], float]:
+    """`net_gaps` as the router takes them: ("", net), and less at pads that would shut in a neighbour.
+
+    `more` gives nets that want room for another reason.
+    """
     gaps = net_gaps(design)
+    for net, gap in (more or {}).items():
+        gaps[net] = max(gap, gaps.get(net, 0))
     found = {("", net): gap for net, gap in gaps.items()}
     for pad, other, _ in _own_pads(design, gaps) if gaps else ():
         centre = np.array([other.at])
@@ -260,21 +272,33 @@ def _column(a: Shape, b: Shape, shared: frozenset[str]) -> int:
     return LEAD if a.kind == b.kind == "pad" and a.ref == b.ref else OUTSIDE
 
 
+def _copper(design: Design) -> list[Shape]:
+    board, stack = design.board, copper_layers(design.board)
+    shapes = [s for s in board_shapes(design) + drawings(design) + fills(board) if s.kind != "hole"]
+    # An area without saved copper reaches as far as its outline.
+    return shapes + [
+        Shape("area", z.net, tuple(map(tuple, z.polygon)), 0.0, frozenset([name]), index=i, at=tuple(z.polygon[0]))
+        for i, z in enumerate(board.zones)
+        if z.net and not z.keepout and len(z.polygon) > 2
+        for name in sorted(on_layers(z.layers, stack)) if not z.filled.get(name)
+    ]  # fmt: skip
+
+
+def _pads(shapes: list[Shape]) -> dict[tuple, list[Shape]]:
+    found: dict[tuple, list[Shape]] = {}
+    for shape in shapes:
+        if shape.kind == "pad":
+            found.setdefault((shape.ref, shape.net), []).append(shape)
+    return found
+
+
 def tight_places(design: Design, known: dict[str, Level]) -> tuple[list[Tight], list[str], list[str]]:
     """Places nearer than the table asks, nets of unknown voltage and unfilled areas beside a high one."""
     high = {n for n, x in known.items() if x.volts is not None and abs(x.volts) > LOW_VOLTS / 2}
     most = max((abs(known[n].volts) for n in high), default=0)
     if most <= LOW_VOLTS / 2 or not design.board:
         return [], [], []
-    board, stack = design.board, copper_layers(design.board)
-    shapes = [s for s in board_shapes(design) + drawings(design) + fills(board) if s.kind != "hole"]
-    # An area without saved copper reaches as far as its outline.
-    shapes += [
-        Shape("area", z.net, tuple(map(tuple, z.polygon)), 0.0, frozenset([name]), index=i, at=tuple(z.polygon[0]))
-        for i, z in enumerate(board.zones)
-        if z.net and not z.keepout and len(z.polygon) > 2
-        for name in sorted(on_layers(z.layers, stack)) if not z.filled.get(name)
-    ]  # fmt: skip
+    stack, shapes = copper_layers(design.board), _copper(design)
 
     def need(a: Shape, b: Shape) -> tuple[float, float] | None:
         """Volts and wanted gap, with NaN volts if one side is unknown."""
@@ -288,10 +312,7 @@ def tight_places(design: Design, known: dict[str, Level]) -> tuple[list[Tight], 
             return (math.nan, wanted(rest, column)) if rest > LOW_VOLTS else None
         return (volts, wanted(volts, column)) if volts > LOW_VOLTS else None
 
-    pads: dict[tuple, list[Shape]] = {}
-    for shape in shapes:
-        if shape.kind == "pad":
-            pads.setdefault((shape.ref, shape.net), []).append(shape)
+    pads = _pads(shapes)
     tight: dict[tuple[str, str], Tight] = {}
     unknown, unfilled = set(), set()
     reach = wanted(2 * most, OUTSIDE)
@@ -321,6 +342,39 @@ def tight_places(design: Design, known: dict[str, Level]) -> tuple[list[Tight], 
             new = Tight(*(getattr(old, k) for k in list(old.__dataclass_fields__)[:-1]), count)
         tight[a.net, b.net] = new
     return [tight[k] for k in sorted(tight)], sorted(unknown), sorted(unfilled)
+
+
+@dataclass(frozen=True)
+class Weakest:
+    """The place that limits the voltage of some nets most, and an unfilled area beside them."""
+
+    volts: float
+    gap: float
+    column: int
+    shapes: tuple[Shape, Shape]
+    unfilled: tuple[str, ...] = ()
+
+
+def weakest(design: Design, nets: set[str]) -> Weakest | None:
+    """The least voltage that the table allows between these nets and all others within 3 mm."""
+    shapes = _copper(design)
+    pads = _pads(shapes)
+    best, unfilled = None, set()
+    for i, j, gap in close_pairs(shapes, 3.0, lambda a, b: (a.net in nets) != (b.net in nets)):
+        a, b = shapes[i], shapes[j]
+        if b.net in nets:
+            a, b = b, a
+        column = _column(a, b, a.layers & b.layers)
+        if b.kind == "area":
+            if gap < TABLE[-1][1 + column]:
+                unfilled.add(b.net)
+            continue
+        if gap <= 0 or b.net is None or _in_own_pad(a, b, pads) or _in_own_pad(b, a, pads):
+            continue
+        volts = allowed(gap, column)
+        if best is None or (volts, gap) < (best.volts, best.gap):
+            best = Weakest(volts, gap, column, (a, b))
+    return replace(best, unfilled=tuple(sorted(unfilled))) if best else None
 
 
 def mains_nets(known: dict[str, Level]) -> Iterator[str]:

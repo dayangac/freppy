@@ -4,11 +4,14 @@ from dataclasses import replace
 
 import numpy as np
 
+from ..checks.circuit import Circuit
+from ..checks.contacts import contact_nets
 from ..checks.names import is_ground
 from ..checks.spacing import class_gaps, net_gaps
 from ..machine.shapes import Shape, board_shapes
 from ..models import Board, Design, Machine, Via, Zone
 from .edge import inwards
+from .gaps import CONTACT_GAPS
 from .plan import Plan
 from .raster import FAR, RELIEF, STEP, THIN, Grid, cut_out, pieces_of, ring, spokes
 from .tabs import Tab, find_tabs, grow, joined_area
@@ -57,6 +60,9 @@ class Ground:
         self.reach = self.via / 2 + max(self.clear, HOLE_ROOM) + 0.3
         self.shapes = board_shapes(design)
         self.gaps = class_gaps(design)
+        self.room = net_gaps(design)
+        for net in set().union(*contact_nets(Circuit(design, {})).values()):
+            self.room[net] = max(self.room.get(net, 0), CONTACT_GAPS[0])
         self.grid = Grid(*frame)
         x, y = np.meshgrid(self.grid.xs, self.grid.ys)
         self.rim = inwards(x, y, design.board.outline[0]) - copper_room(machine)
@@ -76,15 +82,22 @@ class Ground:
         return max(0.0, self.gaps.get(net, 0) - self.clear)
 
     def keep_off(self, net: str) -> None:
-        """Cut out what a net class cannot say, because parts on that net have closer pads."""
-        for other, gap in net_gaps(self.design).items():
-            if other == net or gap <= max(self.gaps[other], self.clear):
+        """Cut out the room that no net class asks KiCad for."""
+        for layer, cuts in self.cuts.items():
+            cuts += self.boxes(layer, net)
+
+    def boxes(self, layer: str, net: str, ref: str | None = None) -> list[Box]:
+        """The room around copper on this layer that an area on `net` has to leave; `ref` is its own part."""
+        found = []
+        for shape in self.shapes:
+            if layer not in shape.layers or shape.net == net or shape.kind == "hole" or ref and shape.ref == ref:
                 continue
-            for shape in self.shapes:
+            near = [n for n in (net, shape.net) if self.room.get(n, 0) > max(self.gaps.get(n, 0), self.clear)]
+            if near:
+                gap = max(self.room[n] for n in near)
                 x0, y0, x1, y1 = shape.box
-                if shape.net == other and shape.kind != "hole":
-                    for layer in shape.layers & self.cuts.keys():
-                        self.cuts[layer].append((x0 - gap, y0 - gap, x1 + gap, y1 + gap))
+                found.append((x0 - gap, y0 - gap, x1 + gap, y1 + gap))
+        return found
 
     def pads(self, net: str) -> list[Shape]:
         return [s for s in self.shapes if s.kind == "pad" and s.net == net]
@@ -176,6 +189,8 @@ def _tab_area(state: Ground, tab: Tab, ground: str | None) -> list[Zone]:
         if not pads:
             continue
         free = state.free(layer, tab.net, solid=True)
+        for x in state.boxes(layer, tab.net, tab.ref):
+            free &= ~state.inside(x)
         crowded = state.grid.far()
         for shape in state.pads(ground) if ground else ():
             if layer in shape.layers:
@@ -188,7 +203,7 @@ def _tab_area(state: Ground, tab: Tab, ground: str | None) -> list[Zone]:
         grid = state.grid
         box = [float(v) for v in (grid.xs[i0], grid.ys[j0], grid.xs[i1 - 1], grid.ys[j1 - 1])]
         box = [round(v, 3) for v in box]
-        gap = state.clear + state.extra(tab.net)
+        gap = max(state.clear + state.extra(tab.net), state.room.get(tab.net, 0))
         state.cuts[layer].append((box[0] - gap, box[1] - gap, box[2] + gap, box[3] + gap))
         return [Zone(net=tab.net, layers=[layer], polygon=ring(*box), solid=True)]
     return []
@@ -207,6 +222,8 @@ def _ground(state: Ground, net: str, tabs: list[Tab]) -> tuple[list[Zone], list[
             [state.distance(n, net, same=False) - around for n in layers]
             + [state.distance(n, net, same=True) - HOLE_ROOM for n in layers] + [state.rim]
         ) >= state.via / 2 + STEP  # fmt: skip
+        for box in (b for name in layers for b in state.boxes(name, net)):
+            safe &= ~state.inside(tuple(v + s * state.via / 2 for v, s in zip(box, (-1, -1, 1, 1), strict=True)))
         spots = _stitch(grid, safe & free["F.Cu"] & free["B.Cu"], pieces, (x1 - x0) * (y1 - y0))
     good = [name for name in layers if state.holds(name, net, pieces[name], spots)]
     if len(good) < 2:

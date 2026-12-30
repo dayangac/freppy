@@ -3,14 +3,15 @@ from __future__ import annotations
 import logging
 
 from ..checks.names import is_ground
+from ..checks.spacing import net_gaps
 from ..models import Candidate, Design, Finding, Machine, Model, Severity
 from . import copper
 from .ampacity import route_wide, thin_copper, unsure_copper, widths_for
 from .edge import body, centred, fit, nearest_pad, slide
 from .errors import finding
-from .gaps import crowded, own_gaps, with_volts
+from .gaps import CONTACT_GAPS, contact_distance, crowded, own_gaps, with_volts
 from .labels import label, under_parts
-from .plan import Plan
+from .plan import Plan, load_contacts
 from .planes import add_planes, set_planes, split_planes
 from .pour import pour
 from .schemas import Idea
@@ -24,6 +25,8 @@ log = logging.getLogger(__name__)
 ROUTE_SECONDS = 30
 # Finding wire links takes longer, and a busy machine must not make a board look impossible.
 ONE_LAYER_SECONDS = 120
+# The router works on a grid.
+GAP_SLACK = 0.01
 
 
 class Job(Model):
@@ -45,6 +48,35 @@ def evaluate(
     plan: Plan, ideas: list[Idea], machine: Machine, toolkit: Toolkit, job: Job
 ) -> Candidate:
     """Place, route and check one variant. Never raises: a crash is an illegal candidate."""
+    contacts = load_contacts(plan)
+    if not contacts:
+        return _one(plan, ideas, machine, toolkit, job)
+    widest = CONTACT_GAPS[0]
+
+    def tried(place: float, gap: float) -> Candidate:
+        now = job.model_copy(update={"variant": job.variant.model_copy(update={"contact_gap": place})})
+        return _one(plan, ideas, machine, toolkit, now, contacts, gap)
+
+    best = tried(0, widest)
+    if not best.legal and best.step != "place":
+        best = tried(0, 0)
+    # What fails without the room too costs no more tries.
+    if not best.legal:
+        return best
+    # More room between the parts first, then less room around the contacts.
+    for place, gap in ((widest, widest), *((0, g) for g in CONTACT_GAPS[1:])):
+        if best.metrics["contact_gap"] >= gap - GAP_SLACK:
+            break
+        done = tried(place, gap)
+        if done.legal and done.metrics["contact_gap"] > best.metrics["contact_gap"]:
+            best = done
+    return best
+
+
+def _one(
+    plan: Plan, ideas: list[Idea], machine: Machine, toolkit: Toolkit, job: Job,
+    contacts: dict[str, set[str]] | None = None, gap: float = 0,
+) -> Candidate:
     idea = ideas[job.variant.idea]
     done = Candidate(id=job.id, parent=job.parent, note=idea.name)
     if missing := unpublished(machine):
@@ -57,7 +89,7 @@ def evaluate(
             )
         )  # fmt: skip
     try:
-        return _evaluate(plan, idea, machine, toolkit, job, done)
+        return _evaluate(plan, idea, machine, toolkit, job, done, contacts or {}, gap)
     except Exception as e:
         log.exception("candidate %s failed", job.id)
         done.legal, done.score = False, None
@@ -69,7 +101,8 @@ def evaluate(
 
 
 def _evaluate(
-    plan: Plan, idea: Idea, machine: Machine, toolkit: Toolkit, job: Job, done: Candidate
+    plan: Plan, idea: Idea, machine: Machine, toolkit: Toolkit, job: Job, done: Candidate,
+    contacts: dict[str, set[str]], gap: float,
 ) -> Candidate:
     known = list(done.findings)
     program = toolkit.make_program(plan, idea, job.variant, machine)
@@ -112,7 +145,8 @@ def _evaluate(
         limits = machine.model_copy(update={"edge_clearance": max(edge_room(machine), near)})
     options: dict = {"seed": job.variant.seed, "timeout": ROUTE_SECONDS}
     gaps = own_gaps(plan, machine, toolkit.find_gaps)
-    apart = with_volts(placed, gaps)
+    room = {n: gap for nets in contacts.values() for n in nets if gap}
+    apart = with_volts(placed, gaps, room)
     if apart:
         options["own_gaps"] = apart
     joined: set[str] = set()
@@ -131,14 +165,18 @@ def _evaluate(
         fixed = any(r.kind == "fixed" for r in idea.rules)
         design = fit(plan, design, facing, edge_room(machine), ("left", "top") if fixed else ())
     if machine.max_layers >= 4:
-        design = set_planes(design)
+        apart = set_planes(design, machine)
+        weak = {x.net for f in thin_copper(plan, apart, machine, toolkit) for x in f.locations}
+        design = set_planes(design, machine, weak) if weak else apart
     done.design = design
+    # Nobody asked for the room around contacts, so only what is left of it matters.
+    unasked = room.keys() - net_gaps(design).keys()
     found = [
         # The planes are filled at the end, so tracks that cut them now mean nothing.
-        *(f for f in routed.findings if f.rule != "route.refill"),
+        *(f for f in routed.findings if f.rule != "route.refill" and not _is_room(f, unasked)),
         *split_planes(design, machine),
         *under_parts(plan, design),
-        *narrow,
+        *(f for f in narrow if not _is_room(f, unasked)),
         *judge(plan, design, machine, toolkit),
         *toolkit.circuit_check(design, plan.facts),
     ]
@@ -149,6 +187,8 @@ def _evaluate(
     done.metrics["unrouted"] = len(routed.unrouted)
     if tight := sum(f.rule == "voltage-spacing" for f in found):
         done.metrics["voltage_gaps"] = tight
+    if contacts:
+        done.metrics["contact_gap"] = contact_distance(design, contacts, toolkit.pairs)
     done.unrouted = list(routed.unrouted)
     if routed.complete:
         done.step = "check"
@@ -191,6 +231,10 @@ def _evaluate(
         )  # fmt: skip
     done.findings += measured(plan, done.design)
     return done
+
+
+def _is_room(found: Finding, nets: set[str]) -> bool:
+    return found.rule == "route.close" and any(x.net in nets for x in found.locations)
 
 
 def _routed(plan: Plan, placed: Design, limits: Machine, toolkit: Toolkit, joined: set[str], options: dict):

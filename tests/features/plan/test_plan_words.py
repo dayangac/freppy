@@ -80,3 +80,29 @@ def test_only_the_users_own_words_count_as_said():
     assert not said(0.3, "A", "300 mA as the user said", text)
     assert not said(0.5, "A", "gives 300 mA", text)
     assert not said(0.3, "A", "", text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["two 5 V relays with screw terminals", "an ESP32 that switches a 5 V relay", "a triac dimmer",
+     "a relay with contacts for 48 V", "switches a relay, runs from 12 V"],
+)  # fmt: skip
+def test_what_the_contacts_switch_is_asked(text):
+    asked = [q for q in hazards.asks(text) if q.id == "switch"]
+    assert asked and asked[0].text == "What will the relay switch?" and "30 V" in asked[0].proposal
+    assert "What will the relay switch? Low voltage, up to 30 V" in hazards.told_to_model(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Two 5 V relays, each one switches a 12 V garden pump", "a relay for a 230 V lamp", "no relay, a MOSFET",
+     "a push button and an LED", "a relay whose contacts carry 24 V"],
+)  # fmt: skip
+def test_what_the_contacts_switch_is_not_asked(text):
+    assert "switch" not in [q.id for q in hazards.asks(text)]
+
+
+def test_mains_on_a_relay_keeps_its_own_question_and_warning():
+    assert [q.id for q in hazards.asks("a relay that switches 230 V")] == ["mains"]
+    assert "freppy does not check the distances and insulation it needs" in hazards.SWITCH.warning
+    assert "freppy does not check the distances and insulation it needs" in hazards.MAINS.warning

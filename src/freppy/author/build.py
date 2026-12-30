@@ -36,6 +36,7 @@ from .plan import (
     check_ideas,
     check_mouths,
     describe,
+    load_contacts,
     size_problem,
     with_demands,
 )
@@ -570,7 +571,7 @@ class _Build:
                 ]
             if not faults:
                 c.design = design
-                if net_gaps(design):
+                if net_gaps(design) or load_contacts(plan):
                     kept = [f for f in c.findings if f.rule not in VOLTAGE_RULES]
                     c.findings = kept + voltage_findings(design, plan.facts, self.toolkit)
                 return

@@ -7,6 +7,7 @@ from ..checks.names import is_ground, is_power_pin
 from ..models import Design, Machine
 from .copper import WIRE_LINK
 from .edge import area_of
+from .gaps import CONTACT_GAPS
 from .plan import Plan, part_area
 from .toolkit import Toolkit, gap_limit
 
@@ -102,7 +103,8 @@ def terms(plan: Plan, metrics: dict[str, float]) -> dict[str, float]:
 
 def score(plan: Plan, metrics: dict[str, float]) -> float:
     value = 100 * sum(WEIGHTS[k] * v for k, v in terms(plan, metrics).items())
-    return round(max(0.0, value - TIGHT_COST * metrics.get("voltage_gaps", 0)), 3)
+    lost = 1 - metrics.get("contact_gap", CONTACT_GAPS[0]) / CONTACT_GAPS[0]
+    return round(max(0.0, value - TIGHT_COST * (metrics.get("voltage_gaps", 0) + lost)), 3)
 
 
 _WHY = {

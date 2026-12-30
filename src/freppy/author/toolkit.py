@@ -15,7 +15,16 @@ from ..checks.spacing import net_gaps
 from ..machine import edge_limit
 from ..models import Design, Finding, Machine, Model, Pad, PartFacts, Placement
 from .edge import corner_depth, depth, loop_of
-from .plan import Plan, PlanPart, box, design_part, leaded, netlist_design, resolve_pin
+from .plan import (
+    Plan,
+    PlanPart,
+    box,
+    design_part,
+    leaded,
+    load_contacts,
+    netlist_design,
+    resolve_pin,
+)
 from .schemas import Idea, Rule
 
 
@@ -30,6 +39,8 @@ class Variant(Model):
     height: float
     rotations: dict[str, float] = Field(default_factory=dict)
     bottom: list[str] = Field(default_factory=list)
+    # Room in mm around the contacts of relays and other load switches.
+    contact_gap: float = 0
 
 
 class _Late:
@@ -323,7 +334,7 @@ def program_data(plan: Plan, idea: Idea, variant: Variant, machine: Machine) -> 
     constraints += [
         {"kind": "side", "part": ref, "side": "bottom"} for ref in sorted(sides)
     ]
-    constraints += _voltage_room(plan)
+    constraints += _voltage_room(plan) + _contact_room(plan, variant.contact_gap)
     return {
         "name": plan.title or "board",
         "outline": loop if loop and (len(loop) > 4 or plan.outline.shape != "rect")
@@ -357,6 +368,24 @@ def _voltage_room(plan: Plan) -> list[dict]:
         if room:
             found.append({"kind": "keep_apart", "a": a, "b": b, "distance": room})
     return found
+
+
+def _contact_room(plan: Plan, gap: float) -> list[dict]:
+    """Parts that only carry switched contacts, such as their terminals, keep away from all other parts."""
+    if not gap:
+        return []
+    nets = {p.ref: set() for p in plan.parts}
+    for net, pins in plan.nets.items():
+        for ref, _ in pins:
+            nets[ref].add(net)
+    switched = load_contacts(plan)
+    every = set().union(*switched.values())
+    return [
+        {"kind": "keep_apart", "a": a, "b": b, "distance": gap}
+        for a, b in itertools.combinations(sorted(nets), 2)
+        for one, two in [(a, b) if nets[a] and nets[a] <= every else (b, a)]
+        if nets[one] and nets[one] <= every and not nets[one] & nets[two]
+    ]
 
 
 _FLIP = {"F": "B", "B": "F"}

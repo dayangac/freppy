@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Collection
 
 import numpy as np
 
+from ..checks.circuit import Circuit
+from ..checks.contacts import contact_nets
 from ..checks.names import is_ground, supply
 from ..machine.current import drill_for
 from ..models import Design, Machine, Track, Via, Zone
@@ -11,8 +14,8 @@ from .ampacity import NECK_MM, inner_width, is_light
 from .copper import INNER, planes_of
 from .errors import finding
 from .plan import Plan
-from .pour import Ground, inset
-from .raster import FAR, SPOKE, STEP, pieces_of
+from .pour import Box, Ground, inset
+from .raster import FAR, SPOKE, STEP, cut_out, pieces_of
 
 STACK = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
 WIDTH = 0.3
@@ -176,17 +179,49 @@ def bare(design: Design) -> Design:
     return design.model_copy(update={"board": design.board.model_copy(update={"zones": zones})})
 
 
-def set_planes(design: Design) -> Design:
-    """The board with its planes reaching to its present edge, unfilled."""
+def set_planes(design: Design, machine: Machine | None = None, whole: Collection[str] = ()) -> Design:
+    """The board with its planes reaching to its present edge, unfilled.
+
+    With a machine they also stay away from switched contacts, but for the nets in `whole`.
+    """
     loop = [(float(x), float(y)) for x, y in design.board.outline[0]]
-    zones = [
-        z.model_copy(update={"polygon": loop}) if set(z.layers) <= set(INNER) else z
-        for z in bare(design).board.zones
-    ]
+    cuts = _cuts(design, machine) if machine else {}
+    zones, seen = [], set()
+    for z in bare(design).board.zones:
+        if not set(z.layers) <= set(INNER):
+            zones.append(z)
+            continue
+        key = (z.net, tuple(z.layers))
+        if key in seen:
+            continue
+        seen.add(key)
+        holes = [c for name in z.layers for c in cuts.get((name, z.net), []) if z.net not in whole]
+        (xs, ys) = zip(*loop, strict=True)
+        loops = cut_out((min(xs), min(ys), max(xs), max(ys)), holes) if holes else [loop]
+        zones += [z.model_copy(update={"polygon": x}) for x in loops]
     return design.model_copy(update={"board": design.board.model_copy(update={"zones": zones})})
 
 
-def split_planes(design: Design, machine: Machine) -> list:
+def _cuts(design: Design, machine: Machine) -> dict[tuple[str, str], list[Box]]:
+    """What each plane leaves out around switched contacts, unless that would cut it into pieces."""
+    board, frame = design.board, inset(design.board, machine)
+    if frame is None or not contact_nets(Circuit(design, {})) or len(board.outline) != 1:
+        return {}
+    ground = Ground(design, machine, frame, list(INNER))
+    cuts = {}
+    for net, layers in planes_of(board).items():
+        spots = [s.at for s in ground.shapes if s.net == net and s.kind in ("via", "pad")]
+        for layer in layers:
+            # Where the plane's own pin or via stands that near, the plane has to reach it.
+            cuts[layer, net] = [
+                b for b in ground.boxes(layer, net)
+                if not any(b[0] < x < b[2] and b[1] < y < b[3] for x, y in spots)
+            ]  # fmt: skip
+    split = {x.net for f in split_planes(design, machine, cuts) for x in f.locations}
+    return {(layer, net): boxes for (layer, net), boxes in cuts.items() if net not in split}
+
+
+def split_planes(design: Design, machine: Machine, cuts: dict[tuple[str, str], list[Box]] | None = None) -> list:
     """Planes that holes of other nets cut into pieces, so that they do not join their net."""
     planes, frame = planes_of(design.board), inset(design.board, machine)
     if not planes or frame is None:
@@ -201,6 +236,8 @@ def split_planes(design: Design, machine: Machine) -> list:
         whole = False
         for layer in layers:
             free = (ground.distance(layer, net, same=False) >= ground.clear + 0.1) & (ground.rim >= 0.1)
+            for box in (cuts or {}).get((layer, net), ()):
+                free &= ~ground.inside(box)
             pieces = pieces_of(free)
             ids = {int(pieces[c]) if (c := ground.grid.cell(*at)) else 0 for at in spots}
             whole |= len(ids) < 2 and 0 not in ids

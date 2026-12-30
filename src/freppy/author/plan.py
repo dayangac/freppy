@@ -8,6 +8,8 @@ from typing import Literal
 
 from pydantic import Field
 
+from ..checks.circuit import Circuit
+from ..checks.contacts import contact_nets
 from ..models import (
     Design,
     Machine,
@@ -239,6 +241,11 @@ def apply_netlist(plan: Plan, reply: NetlistReply) -> tuple[Plan, list[str]]:
                 "volts": volts}
     )  # fmt: skip
     return done, errors
+
+
+def load_contacts(plan: Plan) -> dict[str, set[str]]:
+    """The nets that each relay, triac or mains switch of the plan switches."""
+    return contact_nets(Circuit(netlist_design(plan), {}))
 
 
 def netlist_design(plan: Plan) -> Design:

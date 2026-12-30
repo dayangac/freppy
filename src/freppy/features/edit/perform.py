@@ -226,12 +226,11 @@ def _edge(state: State, op: Edge, ctx: Context) -> Done:
     # Cut-outs stay where they are.
     new = state.with_board(outline=[ring, *state.board.outline[1:]])
     if len(new.board.layers) > 2:
-        flat = set_planes(new.design).board.zones
-        zones = [
-            b if set(a.layers) <= set(INNER) and not a.keepout else a
-            for a, b in zip(new.board.zones, flat, strict=True)
-        ]
-        new = new.with_board(zones=zones)
+        def inner(zone):
+            return set(zone.layers) <= set(INNER) and not zone.keepout
+
+        planes = [z for z in set_planes(new.design, ctx.machine).board.zones if inner(z)]
+        new = new.with_board(zones=[*(z for z in new.board.zones if not inner(z)), *planes])
     keys = past_edge(new.design, ctx.edge)
     nets = nets_of(new.design, keys)
     return _finish(cut_out(new, keys), nets, ctx, "Board edge changed", areas=True)

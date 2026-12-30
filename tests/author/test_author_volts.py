@@ -70,7 +70,8 @@ async def test_a_build_keeps_the_gap_and_kicad_agrees(tmp_path, volts, gap):
 @pytest.mark.parametrize("layers", [1, 2, 4])
 async def test_a_poured_area_stays_away_though_a_part_has_closer_pads(layers):
     machine = with_layers(FAB, layers)
-    found = await build("A lamp on a feed, 40x30 mm", machine, worker(400), candidates=4, jobs=0, toolkit=OFFLINE)
+    found = await build("A lamp on a feed, 40x30 mm", machine, worker(400), candidates=4, jobs=0, toolkit=OFFLINE,
+                        layers=layers)  # fmt: skip
     assert found[0].legal and (layers == 1 or any(z.filled for z in found[0].design.board.zones))
     tight = [x for x in found[0].findings if x.rule == "voltage-spacing"]
     assert not [x.detail for x in tight if "fill" in x.detail]

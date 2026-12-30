@@ -11,8 +11,11 @@ from ..parts.kicad import find_footprint
 from .errors import finding
 from .plan import Plan
 
+# Tried in turn around switched contacts whatever they carry, as people put mains on them. The first is
+# what the table asks for up to 500 V, so for function at the peak of 230 V; the last for up to 150 V.
+CONTACT_GAPS = (2.5, 1.25, 0.64)
 OwnGaps = dict[tuple[str, str], float]
-VOLTAGE_RULES = ("voltage-spacing", "voltage-not-known", "mains-not-checked")
+VOLTAGE_RULES = ("contact-spacing", "voltage-spacing", "voltage-not-known", "mains-not-checked")
 
 
 def _value(node) -> float:
@@ -52,14 +55,28 @@ def own_gaps(plan: Plan, machine: Machine, find) -> OwnGaps:
     }  # fmt: skip
 
 
-def with_volts(design: Design, gaps: OwnGaps) -> OwnGaps:
-    """The gaps of footprints and those that known voltages ask for, the larger one where both do."""
-    wide = search_gaps(design)
+def with_volts(design: Design, gaps: OwnGaps, more: dict[str, float] | None = None) -> OwnGaps:
+    """The gaps of footprints and those that known voltages ask for, the larger one where both do.
+
+    `more` gives nets that keep a gap for another reason.
+    """
+    wide = search_gaps(design, more)
     return wide | {k: max(gap, wide.get(k, wide.get(("", _net(design, k)), 0))) for k, gap in gaps.items()}
 
 
 def _net(design: Design, pin: tuple[str, str]) -> str | None:
     return next((p.net for p in design.board.pads if (p.ref, p.number) == pin), None)
+
+
+def contact_distance(design: Design, contacts: dict[str, set[str]], pairs) -> float:
+    """How near other copper comes to switched contacts, up to CONTACT_GAPS[0]; pads of one part do not count."""
+    nets = set().union(*contacts.values())
+    shapes, close = pairs(design, CONTACT_GAPS[0])
+    return round(min((
+        gap for i, j, gap in close
+        if "hole" not in (shapes[i].kind, shapes[j].kind) and (shapes[i].net in nets) != (shapes[j].net in nets)
+        and not (shapes[i].ref and shapes[i].ref == shapes[j].ref)
+    ), default=CONTACT_GAPS[0]), 3)  # fmt: skip
 
 
 def voltage_findings(design: Design, facts: dict, toolkit) -> list[Finding]:

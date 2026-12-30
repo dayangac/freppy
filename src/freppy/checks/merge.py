@@ -41,6 +41,7 @@ _KINDS = {
     "track-too-thin": "current layout",
     "transceiver-in-standby": "enable strap_or_reset pull_resistor",
     "uart-not-crossed": "swapped_signal",
+    "contact-spacing": "high_voltage",
     "mains-not-checked": "high_voltage",
     "voltage-not-known": "high_voltage",
     "voltage-spacing": "high_voltage layout",
