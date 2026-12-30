@@ -1,8 +1,10 @@
 # freppy
 
-**Say what your circuit board should do. freppy designs it, checks it and writes the files to order or mill it.**
+**Say what your circuit board should do. freppy calculates it, checks it and writes the files to order or mill it.**
 
-It runs on your own computer, in your browser or as a [desktop app](docs/desktop.md). A model picks the parts and connections. Code does the geometry. KiCad has the last word.
+**What makes it different: your board is maths. With FRep (functional representation), every pad and track is a function. So every gap is exact, a model can write a part in three lines, and the same functions place, route, check and mill the board.**
+
+It runs on your own computer with your own AI account, in the browser or as a [desktop app](docs/desktop.md), and you get an ordinary KiCad project. A model picks the parts, code does the geometry, and KiCad has the last word.
 
 ![The copper of a board that freppy built, drawn as distances](docs/pictures/frep.jpg)
 
@@ -10,7 +12,7 @@ It runs on your own computer, in your browser or as a [desktop app](docs/desktop
 
 ## Why FRep
 
-freppy does not draw copper, it calculates it. In FRep (functional representation) every pad and track is a function that gives the distance to its edge, negative inside. A whole SOT-23 footprint is this:
+Each function gives the distance from any point to the copper, negative inside. A whole SOT-23 footprint is this:
 
 ```python
 Union((
