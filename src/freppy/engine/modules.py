@@ -5,13 +5,13 @@ import functools
 import importlib
 import inspect
 import re
-import shutil
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from ..interfaces import Worker
 from ..models import BuildConfig, ChatConfig, Design, Finding, Machine, RunConfig
+from ..system import find_program
 
 MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]*")
 WORKERS = {"claude-cli": "claude", "codex-cli": "codex"}
@@ -124,7 +124,7 @@ class Modules:
     def workers(self) -> list[str]:
         if self._overrides["make_worker"] is not make_worker:
             return ["fake"]
-        return [name for name, exe in WORKERS.items() if shutil.which(exe)]
+        return [name for name, exe in WORKERS.items() if find_program(exe)]
 
     def kicad(self) -> bool:
         from ..ingest.kicad_cli import KicadCliMissing, find_kicad_cli

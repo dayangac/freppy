@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import shutil
@@ -14,7 +15,7 @@ from pydantic import BaseModel, ValidationError
 
 from ..interfaces import Worker, WorkerError
 from ..models import Usage
-from ..system import kill_tree
+from ..system import beside, find_program, kill_tree
 from .schema import errors
 
 # Variables that tie a child to an enclosing CLI session. Login variables must stay.
@@ -114,6 +115,41 @@ class RetryingWorker:
         raise NotImplementedError
 
 
+MAX_OUTPUT = 50_000_000
+# Seconds that the pipes may stay open after a program has ended.
+GRACE = 3.0
+
+
+class _Output:
+    """What a program has written so far. It is ended if that is too much."""
+
+    def __init__(self) -> None:
+        self.parts: list[bytes] = []
+        self.size = 0
+
+    @property
+    def too_much(self) -> bool:
+        return self.size > MAX_OUTPUT
+
+    async def read(self, stream: asyncio.StreamReader, pid: int) -> None:
+        while part := await stream.read(65536):
+            if self.too_much:
+                continue
+            self.size += len(part)
+            self.parts.append(part)
+            if self.too_much:
+                self.parts.clear()
+                kill_tree(pid)
+
+
+async def _feed(stream: asyncio.StreamWriter, text: bytes) -> None:
+    # A program may end before it has read everything.
+    with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+        stream.write(text)
+        await stream.drain()
+    stream.close()
+
+
 async def run_program(
     args: list[str], prompt: str, *, cwd: str, env: dict[str, str], limit: float, label: str,
     lost: Usage,
@@ -128,14 +164,26 @@ async def run_program(
         env=env,
         start_new_session=True,
     )
+    out, err = _Output(), _Output()
+    pipes = asyncio.gather(
+        _feed(proc.stdin, prompt.encode(errors="replace")),
+        out.read(proc.stdout, proc.pid), err.read(proc.stderr, proc.pid),
+    )  # fmt: skip
     try:
         async with asyncio.timeout(limit):
-            out, err = await proc.communicate(prompt.encode(errors="replace"))
+            await _ended(proc)
+        # A helper that the program left behind may hold the pipes open for good.
+        await asyncio.wait([pipes], timeout=GRACE)
     except TimeoutError:
         raise CallFailed(f"{label or 'call'}: timed out after {limit:g} s", lost) from None
     finally:
         await _kill(proc)
-    return out, err, proc.returncode
+        pipes.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await pipes
+    if out.too_much or err.too_much:
+        raise CallFailed(f"{label or 'call'}: the program wrote too much", lost)
+    return b"".join(out.parts), b"".join(err.parts), proc.returncode
 
 
 class ClaudeCliWorker(RetryingWorker):
@@ -168,7 +216,7 @@ class ClaudeCliWorker(RetryingWorker):
     async def _once(
         self, prompt: str, schema: dict[str, Any], system: str, files: list[Path], label: str
     ) -> Reply:
-        exe = shutil.which(self.executable)
+        exe = find_program(self.executable)
         if exe is None:
             raise CallFailed(f"{self.executable} is not installed or not on PATH. See: freppy workers")
         env = {
@@ -188,16 +236,21 @@ class ClaudeCliWorker(RetryingWorker):
             limit = self.timeout * (3 if files else 1)
             out, err, code = await run_program(
                 self._args(exe, schema, system, bool(files)), prompt,
-                cwd=tmp, env=env, limit=limit, label=label, lost=Usage(calls=1, unpriced=1),
+                cwd=tmp, env=beside(exe, env), limit=limit, label=label, lost=Usage(calls=1, unpriced=1),
             )  # fmt: skip
         return _parse(out, err, code, schema, label)
 
 
 async def _kill(proc: asyncio.subprocess.Process) -> None:
-    if proc.returncode is not None:
-        return
-    kill_tree(proc.pid)
-    await asyncio.shield(proc.wait())
+    if proc.returncode is None:
+        kill_tree(proc.pid)
+        await asyncio.shield(_ended(proc))
+
+
+async def _ended(proc: asyncio.subprocess.Process) -> None:
+    # `wait` may also wait for the pipes, which a helper can hold open.
+    while proc.returncode is None:
+        await asyncio.sleep(0.02)
 
 
 def _copy_files(files: list[Path], target: Path) -> list[str]:
