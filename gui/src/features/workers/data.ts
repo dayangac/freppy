@@ -1,13 +1,16 @@
 export type Job = 'review' | 'facts' | 'verify' | 'build' | 'chat'
 export interface Choice { worker: string; model: string }
 export interface Endpoint { address: string; key_env: string | null; price_in: number | null; price_out: number | null; timeout: number }
-export interface Settings { default: Choice | null; jobs: Partial<Record<Job, Choice>>; endpoints: Record<string, Endpoint>; max_calls: number | null; max_tokens: number | null; revision?: string }
+export interface Settings { default: Choice | null; jobs: Partial<Record<Job, Choice>>; endpoints: Record<string, Endpoint>; max_calls: number | null; max_tokens: number | null; antigravity?: boolean; revision?: string }
 export interface Worker {
   worker: string; title: string; kind: 'program' | 'address'; installed: boolean; signed_in: boolean | null; reachable: boolean | null
   models: string[]; price: 'known' | 'unknown'; model_runs: string; address: string | null; key_env: string | null; problem: string; ready: boolean
   state: string; version: string | null; too_old: boolean; off: string
 }
-export interface Program { worker: string; through: string; sign_in: string; install: string; install_page: string; terms: string; terms_page: string; terms_read: string }
+export interface Program {
+  worker: string; through: string; sign_in: string; another: string[]; install: string; shell: string; install_page: string
+  terms: string; terms_page: string; terms_read: string; optional: boolean; notes: string[]
+}
 export interface View { workers: Worker[]; settings: Settings; shipped: Choice; presets: { name: string; address: string }[]; programs: Program[] }
 export interface Rules {
   file: string; found: boolean; error: string | null; limits: { name: string; value: string; from: string }[]
@@ -18,11 +21,13 @@ export interface Rules {
 export const SENT = 'Your words, the circuit, its parts and datasheet text go to'
 export const same = (a: Choice | null | undefined, b: Choice | null | undefined) => a?.worker === b?.worker && a?.model === b?.model
 
+const COMPANY: Record<string, string> = { 'codex-cli': 'at OpenAI, ', 'agy-cli': 'at Google, ' }
+
 export function whom(c: Choice, v: Pick<View, 'workers' | 'settings'>): string {
   const w = v.workers.find((x) => x.worker === c.worker)
   const address = v.settings.endpoints[c.worker.replace(/^http:/, '')]?.address
   if (c.worker.startsWith('http:')) return `${c.model} at ${address ?? 'an address that was removed'}${w ? ` (${w.model_runs})` : ''}`
-  return `${c.model} ${c.worker === 'codex-cli' ? 'at OpenAI, ' : ''}through ${c.worker} (internet)`
+  return `${c.model} ${COMPANY[c.worker] ?? ''}through ${c.worker} (internet)`
 }
 
 export const JOBS: readonly (readonly [Job, string])[] = [
@@ -56,15 +61,16 @@ export function readDraft(d: Draft, taken: string[]): { endpoint: Endpoint } | {
   return { endpoint: { address: d.address.trim(), key_env: key || null, price_in, price_out, timeout: 600 } }
 }
 
-export function withoutEndpoint(s: Settings, name: string): Settings {
-  const gone = `http:${name}`
-  return {
-    ...s,
-    default: s.default?.worker === gone ? null : s.default,
-    jobs: Object.fromEntries(Object.entries(s.jobs).filter(([, c]) => c.worker !== gone)),
-    endpoints: Object.fromEntries(Object.entries(s.endpoints).filter(([n]) => n !== name)),
-  }
-}
+export const withoutWorker = (s: Settings, gone: string): Settings => ({
+  ...s,
+  default: s.default?.worker === gone ? null : s.default,
+  jobs: Object.fromEntries(Object.entries(s.jobs).filter(([, c]) => c.worker !== gone)),
+})
+
+export const withoutEndpoint = (s: Settings, name: string): Settings => ({
+  ...withoutWorker(s, `http:${name}`),
+  endpoints: Object.fromEntries(Object.entries(s.endpoints).filter(([n]) => n !== name)),
+})
 
 export const readLimit = (text: string): number | null | undefined => {
   const v = number(text)

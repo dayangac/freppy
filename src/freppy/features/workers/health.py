@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-import shutil
 import tempfile
 import time
 from typing import Any
@@ -13,13 +12,15 @@ from pydantic import Field
 
 from ...models import BuildConfig, ChatConfig, Model, RunConfig, Usage, WorkerChoice
 from ...review.worker import CallFailed, run_program
+from ...system import beside, find_program
 from .choose import SHIPPED
 from .http import Refused, fetch
-from .programs import PROGRAMS, environment, version_in
+from .programs import PROGRAMS, SWITCHED_OFF, environment, older, version_in
 from .settings import HTTP, Endpoint, Place, Settings, load_settings
 
 PROBE_SECONDS = 15
 KEPT_SECONDS = 60
+WAITING_SECONDS = 3
 MAX_MODELS = 300
 _seen: dict[str, tuple[float, WorkerState]] = {}
 
@@ -72,7 +73,7 @@ class WorkerState(Model):
 async def _output(worker: str, args: list[str]) -> tuple[bytes, int | None]:
     with tempfile.TemporaryDirectory(prefix="worker-") as tmp:
         out, err, code = await run_program(
-            args, "", cwd=tmp, env=environment(worker), limit=PROBE_SECONDS, label="health",
+            args, "", cwd=tmp, env=beside(args[0], environment(worker)), limit=PROBE_SECONDS, label="health",
             lost=Usage(),
         )  # fmt: skip
         return out or err, code
@@ -82,14 +83,15 @@ async def _program(name: str, signed_in: Any, **more: Any) -> WorkerState:
     program = PROGRAMS[name]
     state = WorkerState(
         worker=name, title=program.title, kind="program", model_runs="internet",
-        off=program.off, problem=program.off, **more,
+        **more,
     )  # fmt: skip
-    if (exe := shutil.which(program.exe)) is None:
-        state.installed = False
-        state.problem = program.off or "The program is not on this computer."
+    exe = find_program(program.exe)
+    state.installed = exe is not None
+    if program.optional and not load_settings().antigravity:
+        state.off = state.problem = SWITCHED_OFF
         return state
-    if program.off:
-        # Starting it, even for its version, can make it update itself.
+    if exe is None:
+        state.problem = "The program is not on this computer."
         return state
     try:
         out, code = await _output(name, [exe, "--version"])
@@ -98,7 +100,8 @@ async def _program(name: str, signed_in: Any, **more: Any) -> WorkerState:
             raise ValueError("no version")
         text, _ = await _output(name, [exe, *program.help_args])
         options = set(re.findall(rb"--[a-z][a-z-]*", text))
-        if any(need.encode() not in options for need in program.needs):
+        lacking = any(need.encode() not in options for need in program.needs)
+        if lacking or older(state.version, program.oldest):
             state.too_old, state.problem = True, "Update it, then check again."
             return state
         # Its own command, so that nobody here has to open its credential files.
@@ -134,7 +137,54 @@ async def _codex() -> WorkerState:
 
 
 async def _agy() -> WorkerState:
-    return await _program("agy-cli", None)
+    async def signed_in(exe: str, state: WorkerState) -> None:
+        _, code = await _output("agy-cli", [exe, "login", "--status"])
+        if code not in (0, 1):
+            raise ValueError("no login status")
+        state.signed_in = code == 0
+        if state.signed_in:
+            out, _ = await _output("agy-cli", [exe, "models"])
+            state.models = re.findall(
+                r"^([a-z0-9][\w.-]{2,80})\s", out.decode(errors="replace"), re.MULTILINE
+            )
+
+    return await _program("agy-cli", signed_in)
+
+
+async def account(worker: str) -> str:
+    """The plan or account that a program tells about itself. For the page only, never kept."""
+    state = _seen[worker][1] if worker in _seen else None
+    exe = find_program(PROGRAMS[worker].exe) if worker in PROGRAMS else None
+    if exe is None or state is None or not state.ready:
+        return ""
+    ask = {"claude-cli": ["auth", "status"], "codex-cli": ["login", "status"],
+           "agy-cli": ["usage", "--json"]}  # fmt: skip
+    try:
+        out, _ = await _output(worker, [exe, *ask[worker]])
+        told = _TOLD[worker](out.decode(errors="replace"))
+    except (CallFailed, OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
+        return ""
+    return re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", told).strip()[:120]
+
+
+def _claude_told(text: str) -> str:
+    said = json.loads(text)
+    plan = said.get("subscriptionType")
+    return ", ".join(str(x) for x in (said.get("email"), plan and f"plan {plan}") if x)
+
+
+def _codex_told(text: str) -> str:
+    # With a key, its line also holds a part of the key.
+    return "an API key" if "API key" in text else "ChatGPT" if "ChatGPT" in text else ""
+
+
+def _agy_told(text: str) -> str:
+    group = json.loads(text)["command"]["data"]["groups"][0]
+    left = [f"{b['name']} {b['remaining_fraction']:.0%}" for b in group["buckets"]]
+    return ", ".join([group["name"], *left])
+
+
+_TOLD = {"claude-cli": _claude_told, "codex-cli": _codex_told, "agy-cli": _agy_told}
 
 
 def _endpoint(name: str, endpoint: Endpoint) -> WorkerState:
@@ -155,14 +205,21 @@ async def probe(name: str) -> WorkerState:
     return state
 
 
-async def list_workers(settings: Settings, *, fresh: bool = False) -> list[WorkerState]:
-    """Every worker. Programs are asked for their state; addresses are not contacted."""
+async def list_workers(
+    settings: Settings, *, fresh: bool = False, waiting: bool = False
+) -> list[WorkerState]:
+    """Every worker. Programs are asked for their state; addresses are not contacted.
+
+    `waiting` asks again soon, but only those that are not ready yet.
+    """
 
     async def kept(name: str) -> WorkerState:
         at, state = _seen.get(name, (0.0, None))
-        if fresh or state is None or time.monotonic() - at > KEPT_SECONDS:
+        if fresh or state is None:
             return await probe(name)
-        return state
+        switched = PROGRAMS[name].optional and bool(state.off) == settings.antigravity
+        limit = WAITING_SECONDS if waiting and not state.ready else KEPT_SECONDS
+        return await probe(name) if switched or time.monotonic() - at > limit else state
 
     programs = await asyncio.gather(*(kept(name) for name in PROGRAMS))
     return [*programs, *(_endpoint(n, e) for n, e in sorted(settings.endpoints.items()))]
@@ -201,7 +258,7 @@ def where(choice: WorkerChoice, settings: Settings) -> str:
     if choice.worker.startswith(HTTP) and endpoint:
         place: Place = endpoint.place
         return f"{choice.model} at {endpoint.address} ({place})"
-    company = "at OpenAI, " if choice.worker == "codex-cli" else ""
+    company = {"codex-cli": "at OpenAI, ", "agy-cli": "at Google, "}.get(choice.worker, "")
     return f"{choice.model} {company}through {choice.worker} (internet)"
 
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useLoad } from '../../lib/use-load'
 import { featureJson, featureUrl } from '../api'
 import type { Settings, View, Worker } from './data'
@@ -42,6 +42,11 @@ export function useWorkers() {
     setAsked((a) => ({ ...a, [w.worker]: found }))
   })
   const checkAgain = () => attempt(async () => setSaved(await featureJson<View>(url('', { fresh: 'true' }))))
+  // Quietly, for a page that waits until something is installed or signed in.
+  const lookAgain = useCallback(async (all = false) => {
+    const found = await featureJson<View>(url('', { [all ? 'fresh' : 'waiting']: 'true' })).catch(() => null)
+    if (found) setSaved((old) => (old && old.settings.revision !== found.settings.revision ? old : found))
+  }, [])
   const workers = (view?.workers ?? []).map((w) => { const a = asked[w.worker]; return a && a.address === w.address ? a : w })
-  return { view, workers, error, retry, busy, problem, save, contact, checkAgain }
+  return { view, workers, error, retry, busy, problem, save, contact, checkAgain, lookAgain }
 }

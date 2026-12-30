@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import shutil
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -11,6 +10,7 @@ from typing import Any
 from ...models import Usage
 from ...review.schema import errors
 from ...review.worker import CallFailed, InvalidOutput, Reply, RetryingWorker, run_program
+from ...system import beside, find_program
 from .answers import NotStrict, extract, strict, without_nulls
 from .attach import with_files
 
@@ -81,7 +81,7 @@ class CodexCliWorker(RetryingWorker):
         self, prompt: str, schema: dict[str, Any], system: str, files: list[Path], label: str
     ) -> Reply:
         prompt = await asyncio.to_thread(with_files, prompt, files)
-        exe = shutil.which(self.executable)
+        exe = find_program(self.executable)
         if exe is None:
             raise CallFailed(f"{self.executable} is not installed or not on PATH")
         system = (
@@ -97,8 +97,8 @@ class CodexCliWorker(RetryingWorker):
                 shape = None
                 system += f" It must follow this JSON schema:\n{json.dumps(schema)}"
             out, err, code = await run_program(
-                self._args(exe, system.strip(), shape), prompt, cwd=str(work), env=child_env(),
-                limit=self.timeout, label=label, lost=Usage(calls=1, unpriced=1),
+                self._args(exe, system.strip(), shape), prompt, cwd=str(work),
+                env=beside(exe, child_env()), limit=self.timeout, label=label, lost=Usage(calls=1, unpriced=1),
             )  # fmt: skip
         return _parse(out, err, code, schema, label or "call")
 

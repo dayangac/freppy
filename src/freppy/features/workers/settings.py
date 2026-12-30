@@ -90,13 +90,17 @@ class Endpoint(Model):
 
 
 class Settings(Model):
-    """`default` does every job that `jobs` does not name."""
+    """`default` does every job that `jobs` does not name.
+
+    `antigravity` is the user's word that freppy may use their Antigravity account.
+    """
 
     default: WorkerChoice | None = None
     jobs: dict[ModelJob, WorkerChoice] = Field({})
     endpoints: dict[str, Endpoint] = Field({})
     max_calls: int | None = Field(None, ge=1, le=1_000_000)
     max_tokens: int | None = Field(None, ge=1)
+    antigravity: bool = False
 
     @field_validator("endpoints")
     @classmethod

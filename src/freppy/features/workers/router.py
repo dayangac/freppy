@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from pydantic import ValidationError
 
 from ...engine.errors import Conflict
 from ...engine.modules import check_model
 from ...models import Model
 from .choose import SHIPPED, maker_applies, open_worker
-from .health import check_endpoint, list_workers
+from .health import account, check_endpoint, list_workers
 from .kicad import kicad_state
 from .programs import PROGRAMS, view_of
 from .rules import FILE, Rules, RulesError, read_rules
@@ -85,9 +85,14 @@ def make_router(engine: Any) -> APIRouter:
         }
 
     @router.get("")
-    async def listing(fresh: bool = False) -> dict[str, Any]:
+    async def listing(fresh: bool = False, waiting: bool = False) -> dict[str, Any]:
         settings = load_settings()
-        return view(settings, await list_workers(settings, fresh=fresh))
+        return view(settings, await list_workers(settings, fresh=fresh, waiting=waiting))
+
+    @router.get("/account")
+    async def told(worker: str, response: Response) -> dict[str, str]:
+        response.headers["cache-control"] = "no-store"
+        return {"account": await account(worker)}
 
     @router.post("/check")
     async def check(body: Check) -> dict[str, Any]:

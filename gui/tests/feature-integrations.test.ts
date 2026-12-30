@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { doesAll, firstModel, forAllJobs, jobsReplaced, nothingConnected } from '../src/features/integrations/data'
+import { doesAll, firstModel, forAllJobs, jobsReplaced, nothingConnected, switched, waitsFor } from '../src/features/integrations/data'
 import type { Settings, Worker } from '../src/features/workers/data'
 
 const worker = (over: Partial<Worker>): Worker => ({ worker: 'codex-cli', title: 'x', kind: 'program', installed: true, signed_in: true, reachable: null, models: ['m1'], price: 'unknown', model_runs: 'internet', address: null, key_env: null, problem: '', ready: true, state: 'Connected', version: '1.0', too_old: false, off: '', ...over })
@@ -28,5 +28,16 @@ describe('integrations', () => {
     expect(firstModel(worker({}), view)).toBe('own')
     expect(firstModel(worker({ worker: 'http:a' }), view)).toBe('m1')
     expect(firstModel(worker({ worker: 'http:a', models: [] }), view)).toBe('')
+  })
+  it('takes Antigravity out of every job when it is switched off, and nothing else', () => {
+    const agy = { worker: 'agy-cli', model: 'g' }
+    const on = switched({ ...settings, default: agy, jobs: { chat: agy, facts: mine } }, true)
+    expect(on).toMatchObject({ antigravity: true, default: agy })
+    expect(switched(on, false)).toMatchObject({ antigravity: false, default: null, jobs: { facts: mine }, max_calls: 7 })
+  })
+  it('looks again only while a program can still become ready', () => {
+    expect(waitsFor([worker({}), worker({ worker: 'agy-cli', ready: false, off: 'off' })])).toBe(false)
+    expect(waitsFor([worker({ ready: false, installed: false })])).toBe(true)
+    expect(waitsFor([worker({ worker: 'http:a', kind: 'address', ready: false })])).toBe(false)
   })
 })

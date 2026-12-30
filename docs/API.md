@@ -143,12 +143,13 @@ A feature is an add-on in its own folder. Nothing else has to be edited to add o
 
 | Method | Path | Body | Answer |
 |---|---|---|---|
-| GET | `/api/x/workers` | | `{workers, settings, shipped, presets, programs}`; contacts no address. Each worker has `state`, the words that the page shows; `programs` has the install page, sign-in command and terms of each program |
+| GET | `/api/x/workers` | `?fresh=true` asks every program again, `?waiting=true` only those that are not ready | `{workers, settings, shipped, presets, programs}`; contacts no address. Each worker has `state`, the words that the page shows; `programs` has the install and sign-in commands, the commands for another account, notes and terms of each program |
+| GET | `/api/x/workers/account` | `?worker=` | `{account}`: what the program itself reports about its account or plan, or an empty text; never saved or logged |
 | POST | `/api/x/workers/check` | `{worker, address}` | the worker's state; asks the address, which must equal the saved one |
 | GET | `/api/x/workers/kicad` | | `{state, version, path, problem}` of KiCad on this computer |
-| GET | `/api/x/workers/signin` | | `{worker, running, problem}` of the last sign-in |
-| POST | `/api/x/workers/signin` | `{worker}` | starts the program's own sign-in command if nobody is signed in; 409 if another one is open. Its output is not read |
+| GET | `/api/x/workers/signin` | | `{worker, running, problem, address}` of the last sign-in; `address` is the maker's own sign-in page, only while it is open and only for `codex-cli` |
+| POST | `/api/x/workers/signin` | `{worker}` | starts the program's own sign-in command if nobody is signed in; 409 if another one is open. Of its output only `address` is used |
 | POST | `/api/x/workers/signin/cancel` | | like GET; stops it |
-| POST | `/api/x/workers/settings` | `{default, jobs, endpoints, max_calls, max_tokens, revision}` | like GET; replaces all settings. `revision` is the one from GET; 409 if the settings changed since. `key_env` is the name of a variable, never a key |
+| POST | `/api/x/workers/settings` | `{default, jobs, endpoints, max_calls, max_tokens, antigravity, revision}` | like GET; replaces all settings. `antigravity` is the user's consent to use `agy`. `revision` is the one from GET; 409 if the settings changed since. `key_env` is the name of a variable, never a key |
 | GET | `/api/x/workers/rules` | | the active rules of `freppy.toml`, their source, and what was ignored |
 | GET | `/api/x/watch` | | the states of all watched designs; `gone` is true if the file is no longer there |

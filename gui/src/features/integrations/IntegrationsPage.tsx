@@ -6,7 +6,7 @@ import { featureJson } from '../api'
 import { AddAddress } from '../workers/AddAddress'
 import { placeOf, SENT, whom, withoutEndpoint, type Program, type View, type Worker } from '../workers/data'
 import { url, useWorkers } from '../workers/use-workers'
-import { doesAll, firstModel, forAllJobs, jobsReplaced, type Kicad, type SignIn } from './data'
+import { doesAll, firstModel, forAllJobs, jobsReplaced, switched, waitsFor, type Kicad, type SignIn } from './data'
 import './integrations.css'
 
 const Out = ({ href, children }: { href: string; children: ReactNode }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>
@@ -51,8 +51,9 @@ function UseForAll({ w, view, busy, onUse }: { w: Worker; view: View; busy: bool
 
 const Install = ({ program, old }: { program: Program; old?: boolean }) => (
   <div className="link-next">
-    <p>{old ? 'Update it' : 'Install it'} as its maker describes, then check again. <Out href={program.install_page}>Install page</Out></p>
-    {program.install && <Command text={program.install} />}
+    <p>{old ? 'Update it' : 'Install it'}: run this in {program.shell}. This page sees by itself when it is done.</p>
+    <Command text={program.install} />
+    <p><Out href={program.install_page}>Install page of the maker</Out></p>
   </div>
 )
 
@@ -60,20 +61,76 @@ function Next({ w, program, signing, busy, onSignIn, onCancel }: { w: Worker; pr
   if (w.off) return null
   if (!w.installed) return <Install program={program} />
   if (w.too_old) return <Install program={program} old />
-  if (w.signed_in !== false) return w.ready ? null : <p className="link-next">{w.problem} Start it once in a terminal, then check again.</p>
+  if (w.signed_in !== false) return w.ready ? null : <p className="link-next">{w.problem} Start it once in a terminal.</p>
+  const terminal = <p className="link-or">In a terminal <Command text={program.sign_in} /></p>
   const mine = signing?.worker === w.worker ? signing : null
-  if (mine?.running) return <div className="link-next" role="status"><p>Finish the sign-in on the page that opens in your browser.</p><button type="button" onClick={onCancel}>Cancel</button></div>
+  if (mine?.running) {
+    return (
+      <div className="link-next" role="status">
+        <p>Finish the sign-in on the page that opens in your browser.</p>
+        <button type="button" onClick={onCancel}>Cancel</button>
+        {mine.address
+          ? <p className="link-or">No page? <Out href={mine.address}>Open the sign-in page</Out></p>
+          : <details className="link-or"><summary>No page, or it shows a code?</summary><p>Cancel, then sign in with the program itself. Only the program may take the code.</p>{terminal}</details>}
+      </div>
+    )
+  }
   return (
     <div className="link-next">
       {mine?.problem && <p className="problem" role="alert">{mine.problem}</p>}
       <button type="button" className="primary" disabled={busy || signing?.running} aria-label={`Sign in: ${w.title}`} onClick={onSignIn}>Sign in</button>
       <p className="dim">Opens the maker's own page. freppy sees no password or key.</p>
-      <p className="link-or">Or in a terminal <Command text={program.sign_in} /></p>
+      {mine?.problem && terminal}
     </div>
   )
 }
 
-const Terms = ({ program, off }: { program: Program; off: string }) => <p className="link-terms">{program.terms}{off && ` ${off}`} <Out href={program.terms_page}>Terms</Out>, read {program.terms_read}</p>
+// Asked for only here, and gone with the page.
+function Account({ w, program, turn }: { w: Worker; program: Program; turn: number }) {
+  const { data } = useLoad(`account ${w.worker} ${turn}`, () => featureJson<{ account: string }>(url('/account', { worker: w.worker })))
+  const exe = program.sign_in.split(' ')[0]
+  return (
+    <div className="link-account">
+      {data?.account && <p>{exe} reports: {data.account}</p>}
+      <details>
+        <summary>Use another account</summary>
+        <p>Run these in {program.shell}. This changes {exe} everywhere on this computer, not only in freppy.</p>
+        {program.another.map((c) => <Command key={c} text={c} />)}
+      </details>
+    </div>
+  )
+}
+
+function Consent({ program, on, busy, onSwitch }: { program: Program; on: boolean; busy: boolean; onSwitch: (on: boolean) => void }) {
+  const notes = <ul className="link-notes">{program.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+  if (!on) return <div className="link-next">{notes}<button type="button" className="primary" disabled={busy} onClick={() => onSwitch(true)}>Switch on</button></div>
+  return <details className="link-account"><summary>What to know, and how to switch it off</summary>{notes}<button type="button" disabled={busy} onClick={() => onSwitch(false)}>Switch off</button></details>
+}
+
+const Terms = ({ program }: { program: Program }) => <p className="link-terms">{program.terms} <Out href={program.terms_page}>Terms</Out>, read {program.terms_read}</p>
+
+const EVERY = 5000
+const AT_MOST = 20 * 60_000
+
+// Looks again while something is missing and the page is in sight, and at everything when the user comes back.
+function useWatch(busy: boolean, waiting: boolean, look: (all?: boolean) => Promise<void>) {
+  const [turn, setTurn] = useState(0)
+  useEffect(() => {
+    if (busy) return
+    const until = Date.now() + AT_MOST
+    let asking = false
+    const ask = (all: boolean) => {
+      if (asking) return
+      asking = true
+      void look(all).finally(() => { asking = false; if (all) setTurn((n) => n + 1) })
+    }
+    const back = () => ask(true)
+    const timer = waiting ? setInterval(() => { if (!document.hidden && Date.now() < until) ask(false) }, EVERY) : undefined
+    window.addEventListener('focus', back)
+    return () => { clearInterval(timer); window.removeEventListener('focus', back) }
+  }, [busy, waiting, look, turn])
+  return turn
+}
 
 function useSignIn(onEnd: () => void) {
   const [now, setNow] = useState<SignIn | null>(null)
@@ -110,8 +167,9 @@ function KicadRow() {
 }
 
 export function IntegrationsPage() {
-  const { view, workers, error, retry, busy, problem, save, contact, checkAgain } = useWorkers()
+  const { view, workers, error, retry, busy, problem, save, contact, checkAgain, lookAgain } = useWorkers()
   const signing = useSignIn(() => void checkAgain())
+  const turn = useWatch(busy || (signing.now?.running ?? false), waitsFor(workers), lookAgain)
   const fault = problem ?? signing.problem
   const body = () => {
     if (error) return <Failed error={error} onRetry={retry} />
@@ -128,7 +186,9 @@ export function IntegrationsPage() {
               <Row key={w.worker} title={w.title} about={`${program.through}${w.version ? ` ${w.version}` : ''}`} state={w.state} good={w.ready} busy={busy} onCheck={w.off ? undefined : () => void checkAgain()}>
                 <Next w={w} program={program} signing={signing.now} busy={busy} onSignIn={() => signing.start(w.worker)} onCancel={signing.cancel} />
                 {w.ready && use(w)}
-                <Terms program={program} off={w.off} />
+                {w.ready && <Account w={w} program={program} turn={turn} />}
+                <Terms program={program} />
+                {program.optional && <Consent program={program} on={!w.off} busy={busy} onSwitch={(on) => void save(switched(s, on))} />}
               </Row>
             )
           })}

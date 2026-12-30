@@ -87,6 +87,12 @@ def test_a_program_without_a_sign_in_gets_a_message_too(kicad):
     assert "agy" in found.problem and found.steps
 
 
+def test_a_program_that_is_switched_off_says_where_to_switch_it_on(kicad):
+    (found,) = ask("agy-cli", [state(worker="agy-cli", off="It is off.", problem="It is off.")])
+    assert "It is off." in found.problem and found.blocks
+    assert "Switch it on" in found.steps[0]
+
+
 def test_a_job_asks_for_its_own_models(kicad, capsys):
     config = RunConfig(worker="http:a", jobs={"facts": WorkerChoice(worker="codex-cli", model="m")})
     assert len(asyncio.run(needs.say_needs(config))) == 1

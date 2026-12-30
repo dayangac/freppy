@@ -1,7 +1,7 @@
-import { same, type Choice, type Settings, type View, type Worker } from '../workers/data'
+import { same, withoutWorker, type Choice, type Settings, type View, type Worker } from '../workers/data'
 
 export interface Kicad { state: string; version: string | null; path: string | null; problem: string }
-export interface SignIn { worker: string | null; running: boolean; problem: string }
+export interface SignIn { worker: string | null; running: boolean; problem: string; address: string }
 
 export const PAGE = '#/x/integrations'
 
@@ -21,3 +21,9 @@ export const firstModel = (w: Worker, v: Pick<View, 'settings' | 'shipped'>) => 
   const now = currentOf(v)
   return now.worker === w.worker ? now.model : (w.models[0] ?? '')
 }
+
+export const ANTIGRAVITY = 'agy-cli'
+export const switched = (s: Settings, on: boolean): Settings => (on ? { ...s, antigravity: true } : { ...withoutWorker(s, ANTIGRAVITY), antigravity: false })
+
+// Whether something may still change outside this page: an install, an update or a sign-in in a terminal.
+export const waitsFor = (workers: Worker[]) => workers.some((w) => w.kind === 'program' && !w.off && !w.ready)

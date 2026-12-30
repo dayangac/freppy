@@ -8,12 +8,13 @@ freppy works with the model of your choice, and a project can bring its own limi
 |---|---|---|---|
 | `claude-cli` | the Claude CLI, signed in by you | known | proven in daily use |
 | `codex-cli` | the Codex CLI, signed in by you | unknown | proven with 5 short live calls, one of them a whole check |
+| `agy-cli` | the Antigravity CLI, signed in by you; off until you switch it on | unknown | trial: 4 short live calls, never a whole check |
 | `http:<name>` | any server that speaks the OpenAI chat protocol, such as Ollama, LM Studio or vLLM | unknown, unless you give it | trial: tested only against a small fake server, never with a real model |
 
-Every worker keeps the same promises: no tools, no shell, no file writes, answers checked against a schema, a time limit, a bounded number of retries, and usage counted for failed calls too.
+Every worker keeps the same promises: no tools, no shell, no file writes, answers checked against a schema, a limit on time and output, a bounded number of retries, and usage counted for failed calls too.
 
 - freppy never opens a credential file. It asks the program for its state, and can start the program's own sign-in for you.
-- `agy-cli` (Antigravity) is switched off; [Integrations](integrations.md) says why.
+- `agy-cli` (Antigravity) can put your Antigravity access at risk, and starts the MCP servers that you added to it. Read [Integrations](integrations.md#antigravity) before you switch it on.
 - The Codex CLI runs with its tools, plugins, skills, memories and your personal instructions switched off, and keeps no session. Should a tool get through, its sandbox has no writing, no network and no home folder, and the answer is thrown away.
 - An HTTP address gets one kind of request, `POST <address>/chat/completions`. Redirects and proxies from the environment are not followed, so texts go only to the address you see.
 - Workers without tools get datasheets as text in the prompt, up to about 80,000 tokens. Longer ones are cut to the pages that tell the most, and the model is told which pages are missing. Set `--context` for a model that takes less.

@@ -71,12 +71,14 @@ def _model(state: WorkerState) -> Need:
                     blocks=state.signed_in is False)  # fmt: skip
     program = PROGRAMS[state.worker]
     steps = [] if state.installed else [f"Install it: {program.install_page}"]
-    if program.sign_in and (not state.installed or state.signed_in is False):
+    if state.off:
+        steps.insert(0, "Switch it on: page Integrations.")
+    if not state.installed or state.signed_in is False:
         steps.append(f"Sign in with the program itself: {' '.join(program.sign_in)}. "
                      "freppy never asks for a password or key.")  # fmt: skip
     steps += [AGAIN, "Or choose another model: page Integrations, or freppy workers."]
     problem = f"The chosen model needs {program.title} ({program.exe}). {state.problem}".strip()
-    sure = not state.installed or state.signed_in is False or state.too_old
+    sure = not state.installed or state.signed_in is False or state.too_old or bool(state.off)
     return Need(name=state.title, problem=problem, works=WITHOUT_MODEL, steps=steps, blocks=sure)
 
 
