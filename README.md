@@ -8,7 +8,7 @@ It runs on your own computer with your own AI account, in the browser or as a [d
 
 ![The copper of a board that freppy built, drawn as distances](docs/pictures/frep.jpg)
 
-*A board that freppy built. Each line is 0.4 mm further from the copper.*
+*A real design by freppy: 8 LEDs that an Arduino controls with three wires. Orange is the copper. The thin lines show that freppy knows the distance to it at every point, so nothing ends up too close.*
 
 ## Install
 
