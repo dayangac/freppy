@@ -147,7 +147,7 @@ Three entries, for about 2026-12-20 to 2026-12-30. "Tested" means freppy's own c
 
 Three entries, for about 2026-12-26 to 2026-12-30. All three start from one source: the owner of the router [KiCadRoutingTools](https://github.com/drandyhaas/KiCadRoutingTools/issues/2321) routed 650 boards and compared 639 of them with the designers' own (2026-12-29). By their count 175 could go to a fab as they were, and 232 had a place that an engineer would redraw. The figures are theirs, about their own tool, and were not repeated here. "Tested" means freppy's own code on made-up boards. No outside tool was run.
 
-### 12. A capacitor sits beside its pin, but the copper takes a long way round: build
+### 12. A capacitor sits beside its pin, but the copper takes a long way round: watch
 
 - **Complaint:** a signal is laid between a capacitor and the pin it serves, so the supply reaches the capacitor "8 to 21 mm round or through two vias". Between 18.2% of the capacitors and their pins lay a foreign track, against 3.8% on the designers' boards. This covers 264 capacitors on supplies without a poured area.
 - **Who:** the router's owner, [KiCadRoutingTools #2314](https://github.com/drandyhaas/KiCadRoutingTools/issues/2314), 2026-12-29. They report 5% instead of 16% on 44 boards after the short piece was reserved before the signals.
@@ -162,6 +162,15 @@ Three entries, for about 2026-12-26 to 2026-12-30. All three start from one sour
   On that worst board the pin's nearest capacitor by copper is another one, 17.0 mm away. `run_checks` gave no decoupling finding on any of the six boards. The boards are crowded on purpose and did not go through the scoring of a build, so 6 of 96 is not a rate for real builds.
 - **Could freppy resolve it:** yes. Measure the way along tracks and vias, use it in the check and in the score, and name the capacitor. After that, let the router lay the short piece from pin to capacitor first.
 - **Cheapest test:** two boards with the same placement, one with a direct track and one with a 20 mm detour. The second must get the finding and the lower score. Then count the finding on the winners of existing builds before touching the router.
+- **Counted on real builds, 2026-12-30:** the way along tracks, vias and filled areas, centre to centre, from each capacitor to the nearest supply pin of a chip on its net. A long way is over 10 mm, or over three times the straight line and at least 3 mm more. Trial circuits and swapped parts were left out, and so were three boards that KiCad had rejected as not connected.
+
+| Best layout of stored builds | Capacitors | Long way | Supply pins without a capacitor near by copper |
+|---|---|---|---|
+| One board per circuit, 22 circuits | 22, on 14 boards | 1 (4.5%) | 0 of 14 |
+| All 81 boards of these circuits | 134 | 17 (12.7%) | 0 of 70 |
+
+  The one case is the second capacitor of an LED board, 18.4 mm by copper and already 13.5 mm in a straight line; its pin has another one at 7.6 mm. Of the 17, 15 are the second capacitor of one night light, laid out again and again (57.9 mm at most, on one layer). Another capacitor was near by copper each time, so the planned finding would not have fired on any of these boards.
+- **Verdict:** watch. Nothing was built. The sample is small, and one board per circuit is just under the limit of 1 in 20 that was set before the count; other layouts of the same circuits give more. Count again when there are builds with larger chips and several supply pins, where the made-up boards above showed the fault.
 
 ### 13. A high voltage gets no more room than any other net: build the check
 
