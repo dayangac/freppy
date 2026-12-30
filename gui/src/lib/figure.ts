@@ -1,5 +1,6 @@
 import type { Box } from '../api/field-types'
 import type { Design, Pad, Part, Point } from '../api/types'
+import { printedOf } from '../features/point/lib'
 import type { Geo } from './board-paint'
 import { boundsOf, grow, onLayer, padCorners, type Bounds, type View } from './geometry'
 
@@ -11,7 +12,7 @@ const LINE = 1.15
 const SIZES = [1.5, 1.15, 0.85, 0.6]
 
 export interface Name { x: number; y: number; size: number; turn: number; lines: string[]; halo?: boolean }
-export interface Names { pins: Name[]; parts: Name[] }
+export interface Names { pins: Name[]; parts: Name[]; printed: Name[] }
 
 const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}\u2026` : s)
 
@@ -60,8 +61,9 @@ function pinName(pad: Pad, text: string): Name | null {
 }
 
 export function boxOf(n: Name): Bounds {
-  const w = (Math.max(...n.lines.map((l) => l.length)) * LETTER * n.size) / 2
-  const h = (n.lines.length * LINE * n.size) / 2
+  const along = (Math.max(...n.lines.map((l) => l.length)) * LETTER * n.size) / 2
+  const across = (n.lines.length * LINE * n.size) / 2
+  const [w, h] = Math.abs(n.turn) > 45 ? [across, along] : [along, across]
   return { x0: n.x - w, y0: n.y - h, x1: n.x + w, y1: n.y + h }
 }
 
@@ -84,7 +86,8 @@ export function placeNames(design: Design): Names {
     return Array.from({ length: n }, (_, i): Bounds => grow(boundsOf([[t.x1 + (dx * i) / n, t.y1 + (dy * i) / n], [t.x1 + (dx * (i + 1)) / n, t.y1 + (dy * (i + 1)) / n]])!, r))
   })
   const parts: Name[] = []
-  const used: Bounds[] = []
+  const printed = design.parts.flatMap(printedOf)
+  const used: Bounds[] = printed.map(boxOf)
   // Large parts first: they have the fewest places to choose from.
   const order = [...mine].map(([ref, list]) => ({ ref, box: boundsOf(list.flatMap((p) => padCorners(p)))! })).sort((a, b) => (b.box.x1 - b.box.x0) * (b.box.y1 - b.box.y0) - (a.box.x1 - a.box.x0) * (a.box.y1 - a.box.y0))
   for (const { ref, box } of order) {
@@ -115,7 +118,7 @@ export function placeNames(design: Design): Names {
     parts.push(n)
     used.push(boxOf(n))
   }
-  return { pins, parts }
+  return { pins, parts, printed }
 }
 
 export function paintNames(ctx: CanvasRenderingContext2D, names: Names, v: View, font: string, least = 7) {
@@ -142,6 +145,7 @@ export function paintNames(ctx: CanvasRenderingContext2D, names: Names, v: View,
     }
   }
   write(names.pins, FIGURE.pin)
+  write(names.printed, FIGURE.pin)
   write(names.parts, FIGURE.part)
 }
 

@@ -14,6 +14,7 @@ from ..engine.budget import limits_for, used_up
 from ..engine.inputs import design_files, hash_files
 from ..engine.outlines import reshape, smaller
 from ..features.plan import chat as planning
+from ..features.source import load_source
 from ..interfaces import WorkerError
 from ..models import (
     Build,
@@ -28,9 +29,10 @@ from ..models import (
     Target,
     Usage,
 )
-from . import describe, prompts
+from . import describe, pointed, prompts
 from .actions import ACTIONS, EXPECTED, ActionError, Outcome, Relayout, Show, guide, problems
 from .jobs import Job
+from .pointed import Look, Pointed
 from .session import Session, add, clean, spent, title_from
 from .store import Plan
 
@@ -106,16 +108,60 @@ class Agent:
         self._notices: list[str] = []
         self._designs: dict[str, tuple[str, Design]] = {}
         self._checks: dict[str, str | None] = {}
+        self._pointed: Pointed | None = None
+        self._look: Look | None = None
+        self._doubted: list[tuple[str, dict[str, Any]]] = []
 
     @property
     def chat(self):
         return self.session.chat
 
-    def receive(self, text: str, plan: str | None = None) -> None:
+    def receive(self, text: str, plan: str | None = None, about: Pointed | None = None) -> None:
         self.pressed = plan
-        self.session.add("user", text)
+        self._pointed, self._look, self._doubted = about, None, []
+        self.session.add("user", text, targets=[about.target()] if about else None)
+        if about:
+            self._turn_to(about)
         self._inbox.append(text)
         self._wake.set()
+
+    def _turn_to(self, about: Pointed) -> None:
+        """Make the board that the user pointed at the one that every action works on."""
+        if path := pointed.path_of(self.engine, about.source):
+            return self.activate(path)
+        build_id, ids = about.source.build_id, self.chat.build_ids
+        if build_id not in ids:
+            used = self.engine.builds.get(build_id, full=False).usage
+            self.session.state.before[build_id] = used
+        self.session.state.focus = "build"
+        self.session.store.save_state(self.session.state)
+        self.session.touch(build_ids=[*(i for i in ids if i != build_id), build_id])
+        return None
+
+    async def _look_at(self, about: Pointed) -> dict[str, Any]:
+        """The facts about what the user pointed at, read once for each message."""
+        if self._look is None:
+            source, text = about.source, self._last_words()
+            run = self.engine.get(source.run_id) if source.run_id else None
+            if source.design_path:
+                design, run = (
+                    await self.load(source.design_path),
+                    self.last_check(source.design_path),
+                )
+            else:
+                design = await load_source(self.engine, source)
+            self._look = pointed.look(design, about, text, run, self.facts(run))
+            if source.build_id and (best := self.engine.builds.get(source.build_id).best) not in (
+                None, source.candidate_id,
+            ):  # fmt: skip
+                self._look.data["note"] = (
+                    f"The user looks at layout {source.candidate_id}, but actions work on the best "
+                    f"layout {best}. The circuit is the same, the places differ."
+                )
+        return describe.clip(self._look.data)
+
+    def _last_words(self) -> str:
+        return next((i.text for i in reversed(self.chat.items) if i.kind == "user"), "")
 
     def needs_user(self) -> bool:
         """Whether only the user's decision on a repair can move this turn on."""
@@ -275,6 +321,7 @@ class Agent:
             results,
             MAX_STEPS - self._steps + 1,
             self._notices,
+            pointing=self._pointed is not None,
         )
         system = prompts.SYSTEM.replace("{actions}", guide())
         return await self._ask_model(prompt, Reply, system, "chat.step")
@@ -345,6 +392,11 @@ class Agent:
                 "waits_for_approval_of": job.approval[0] if job.approval else None,
             }  # fmt: skip
         state["talking_about"] = self.focus()
+        if about := self._pointed:
+            try:
+                state["user_points_at"] = await self._look_at(about)
+            except EXPECTED as exc:
+                state["user_points_at"] = {"error": clean(exc, 300)}
         config = self.chat.config
         state["machine_for_builds"] = config.machine
         if config.outline:
@@ -412,19 +464,32 @@ class Agent:
 
     async def _act(self, call: Call, asked: bool = False) -> dict[str, Any]:
         """Validate and execute one action; what went wrong goes back to the model."""
-        name = call.name
+        name, seen = call.name, self._look
 
         def refused(why: str) -> dict[str, Any]:
-            return {"action": clean(name, 40), "ok": False, "error": clean(why, 600)}
+            found = {"action": clean(name, 40), "ok": False, "error": clean(why, 600)}
+            if seen and seen.label:
+                found["user_points_at"] = clean(seen.label, 300)
+            return found
 
         action = ACTIONS.get(name)
         if action is None:
             return refused(f"unknown action; known: {', '.join(ACTIONS)}")
+        filled = pointed.fill(name, action.args, call.args, seen) if seen else {}
         try:
-            args = action.args.model_validate(call.args)
+            args = action.args.model_validate(call.args | filled)
         except ValidationError as exc:
             return refused(f"wrong arguments: {problems(exc)}")
         given = args.model_dump(exclude_defaults=True)
+        if seen and (name, given) not in self._doubted and (
+            others := pointed.strays(name, given, seen)
+        ):  # fmt: skip
+            self._doubted.append((name, given))
+            return refused(
+                f"not done yet: the user points at something else than {', '.join(others[:5])} and "
+                "wrote no name. Use what the user points at, or ask which one is meant. Only if the "
+                "message clearly describes the other one, ask for the same action again"
+            )
         if action.job:
             if self._job:
                 return refused("a job is still running; only one can run at a time")
@@ -468,12 +533,13 @@ class Agent:
         self._put(
             item.id, targets=outcome.targets, status=RunStatus.passed, summary=outcome.summary
         )
-        return {
+        done = {
             "action": name,
             "ok": True,
             "seen": outcome.seen,
             "data": describe.clip(outcome.data),
         }
+        return done | ({"filled_in_from_pointing": filled} if filled else {})
 
     async def _consent(self, name: str, args: dict[str, Any]) -> Consent:
         """A second look that sees the user's words but no state, reports or design text."""
@@ -572,9 +638,15 @@ class Agent:
         return None
 
     async def build(
-        self, description: str, changes: list[str], layouts: int, old: str | None = None, *,
+        self,
+        description: str,
+        changes: list[str],
+        layouts: int,
+        old: str | None = None,
+        *,
         settle: Callable[[BuildConfig], BuildConfig] | None = None,
-        approved: dict[str, Any] | None = None, started: Callable[[str], None] = lambda _: None,
+        approved: dict[str, Any] | None = None,
+        started: Callable[[str], None] = lambda _: None,
         blocks: list[str] | None = None,
     ) -> Outcome:
         """Show a plan, or build at once if it is `approved`, names blocks or needs no plan."""
@@ -599,7 +671,9 @@ class Agent:
             options = settle(options)
             cap = options.max_cost_usd
             plan.outline, plan.layers, plan.machine = (
-                options.outline, options.layers, options.machine
+                options.outline,
+                options.layers,
+                options.machine,
             )
         unfinished = None if approved else self._unfinished_build(spec, options)
         build = unfinished or builds.create(spec, options, approved=approved)

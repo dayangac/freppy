@@ -4,6 +4,7 @@ import type { ChatConfig } from '../api/chat-types'
 import type { DesignEntry, Machine, Usage } from '../api/types'
 import { picked, type Picked } from '../lib/files'
 import { choiceIn, keyOf, nameOf, sentLine, unique, useModelChoices } from '../features/workers/choices'
+import { PointChip } from '../features/point/Chip'
 import { designName, isSpent, money } from '../lib/text'
 import type { Layers } from '../api/build-types'
 import { BoardPill } from './BoardPill'
@@ -47,6 +48,11 @@ export function Composer(p: ComposerProps) {
   }, [p.text])
   useEffect(() => area.current?.focus(), [p.focusKey])
   useEffect(() => {
+    const ask = (e: Event) => { e.preventDefault(); area.current?.focus() }
+    window.addEventListener('freppy-ask', ask)
+    return () => window.removeEventListener('freppy-ask', ask)
+  }, [])
+  useEffect(() => {
     if (!attach) return
     api.designs().then(setDesigns, () => setDesigns([]))
     const away = (e: Event) => { if (e instanceof globalThis.KeyboardEvent ? e.key === 'Escape' : !menu.current?.contains(e.target as Node)) setAttach(false) }
@@ -83,6 +89,7 @@ export function Composer(p: ComposerProps) {
     <div className="composer">
       <div className="box">
         {p.design && <span className="chip"><Icon name="clip" size={12} />{designName(p.design)}<button type="button" aria-label={`Remove ${designName(p.design)}`} onClick={() => p.onDesign(null)}><Icon name="close" size={12} /></button></span>}
+        <PointChip />
         <textarea ref={area} rows={1} value={p.text} placeholder={p.placeholder} aria-label="Message" onChange={(e) => p.onText(e.target.value)} onKeyDown={onKey} />
         <button type="button" className="send" disabled={!ready || p.working} onClick={p.onSend} aria-label="Send" title={p.working ? 'Wait until freppy is done, or stop it' : 'Send'}><Icon name="send" size={18} /></button>
       </div>

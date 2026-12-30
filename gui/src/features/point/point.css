@@ -1,0 +1,11 @@
+.point-chip b { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.point-chip .icon, .point-sent .icon { flex: none; fill: none; stroke: var(--accent); stroke-width: 1.4; }
+.point-chip button .icon { stroke: currentColor; }
+.point-bar { position: absolute; z-index: 2; left: 12px; right: 12px; top: 46px; display: flex; justify-content: flex-end; gap: 2px; pointer-events: none; }
+.point-bar button { pointer-events: auto; border: 0; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: 13px; padding: 6px 10px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.point-bar button:hover { background: var(--accent-high); }
+.point-bar button + button { flex: none; background: var(--panel); color: var(--soft); }
+.point-bar b { font: 600 12px var(--mono); }
+.user:has(.point-sent) { flex-direction: column; align-items: flex-end; gap: 4px; }
+.point-sent { display: inline-flex; gap: 6px; align-items: center; max-width: 85%; border: 0; background: none; padding: 2px 4px; font: 12px var(--mono); color: var(--soft); }
+.board-tools button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }

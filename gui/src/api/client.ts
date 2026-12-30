@@ -1,3 +1,4 @@
+import type { About } from '../features/point/lib'
 import { openStream, type StreamHandlers } from './stream'
 import type { Picked } from '../lib/files'
 import type { Build, BuildEvent, BuildRequest, RelayoutRequest } from './build-types'
@@ -44,7 +45,7 @@ export interface Api {
   chat(id: string): Promise<Chat>
   updateChat(id: string, patch: ChatPatch): Promise<Chat>
   deleteChat(id: string): Promise<void>
-  sendMessage(id: string, text: string): Promise<Chat>
+  sendMessage(id: string, text: string, about?: About | null): Promise<Chat>
   stopChat(id: string): Promise<Chat>
   streamChat(id: string, h: StreamHandlers<ChatEvent>): () => void
 }
@@ -140,7 +141,7 @@ export const httpApi: Api = {
   chat: (id) => get(`/chats/${enc(id)}`),
   updateChat: (id, patch) => post(`/chats/${enc(id)}`, patch, 'PATCH'),
   deleteChat: async (id) => void (await send(`/chats/${enc(id)}`, { method: 'DELETE' })),
-  sendMessage: (id, text) => post(`/chats/${enc(id)}/messages`, { text }),
+  sendMessage: (id, text, about) => post(`/chats/${enc(id)}/messages`, about ? { text, about } : { text }),
   stopChat: (id) => post(`/chats/${enc(id)}/stop`),
   streamChat: (id, h) =>
     openStream((after) => new EventSource(`/api/chats/${enc(id)}/events${after === null ? '' : `?after=${after}`}`) as never, h),

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { Chat, ChatItem } from '../api/chat-types'
+import { SentAbout } from '../features/point/Chip'
 import { cardFor } from '../features/registry'
 import { findingIds, isAnswering } from '../lib/chat-state'
 import { useLive } from '../lib/live'
@@ -37,7 +38,7 @@ export function Conversation({ chat, theme, show, onAnswer }: Props) {
 
   const draw = (item: ChatItem, i: number) => {
     switch (item.kind) {
-      case 'user': return <div className="user"><p>{item.text}</p></div>
+      case 'user': return <div className="user"><SentAbout item={item} show={show} /><p>{item.text}</p></div>
       case 'error': return <p className="problem" role="alert">{item.text}</p>
       case 'ask': {
         const next = items.slice(i + 1).find((x) => x.kind === 'user')

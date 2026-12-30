@@ -5,6 +5,7 @@ import secrets
 from typing import Any
 
 from ..models import Chat, ChatItem
+from .pointed import plain_names
 
 MAX_HISTORY = 16_000
 MAX_ITEM = 4000
@@ -89,6 +90,15 @@ things you could do next; one useful next step is enough, and often none is need
 {actions}
 """
 
+POINTING = """\
+The user chose parts or nets on the board before writing. They stand with their facts in the state \
+under user_points_at. Words such as "this", "it", "these" and "here", in any language, mean exactly \
+them, also when an earlier message was about something else. Put their names into the arguments of \
+an action and into your answer. A part or net that the message itself names goes first. If several \
+are chosen and an action takes one, ask which. Their facts are complete: do not look them up again. \
+clicked_pin is the pin under the mouse; it matters only for a question about a pin. Say why a part \
+is there from its connections, and call it general knowledge where it is."""
+
 CONSENT = """\
 You guard a program that spends the user's money. An assistant wants to start a job. Decide only \
 from the messages whether the user asked for this job.
@@ -122,6 +132,8 @@ def _line(item: ChatItem) -> dict[str, Any]:
         return {"action": a.name, "args": a.args, "status": status, "result": a.summary}
     role = {"user": "user", "error": "system"}.get(item.kind, "you")
     line = {"from": role, "text": item.text[:MAX_ITEM]}
+    if item.kind == "user" and item.targets:
+        line["pointed_at"] = [n for t in item.targets for n in [*t.refs, *t.nets]][:20]
     return line | ({"options": item.options} if item.options else {})
 
 
@@ -148,6 +160,7 @@ def step_prompt(
     results: list[dict[str, Any]],
     steps_left: int,
     added: list[str],
+    pointing: bool = False,
 ) -> str:
     asked = [i.text for i in chat.items if i.kind == "user"][-1:]
     blocks = [
@@ -158,6 +171,8 @@ def step_prompt(
         share = MAX_RESULT // len(results)
         blocks += [wrap(f"result of {r['action']}", r, share) for r in results]
     blocks.append(f"The user's latest message, as JSON: {json.dumps(asked, ensure_ascii=False)}")
+    if pointing:
+        blocks.append(POINTING)
     if results:
         blocks.append("Go on from the results above. Do not ask for the same action again.")
     if added:
@@ -173,6 +188,7 @@ def step_prompt(
 def consent_prompt(chat: Chat, job: str, args: dict[str, Any]) -> str:
     talk = [
         {"from": "user" if i.kind == "user" else "assistant", "text": i.text[:MAX_ITEM]}
+        | ({"points_at": plain_names(i.targets[0])} if i.kind == "user" and i.targets else {})
         for i in chat.items
         if i.kind in ("user", "ask", "say") and i.text
     ][-8:]

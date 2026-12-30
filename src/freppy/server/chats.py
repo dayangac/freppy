@@ -8,6 +8,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
 from ..chat import Chats
+from ..chat.pointed import Pointed
 from ..engine import Engine
 from ..engine.fills import without_fills
 from ..models import Chat, ChatConfig, ChatEvent, Design
@@ -32,6 +33,7 @@ class ChangeChat(Body):
 
 class Message(Body):
     text: str
+    about: Pointed | None = None
 
 
 def chat_router(
@@ -65,7 +67,7 @@ def chat_router(
 
     @router.post("/{chat_id}/messages")
     async def send(chat_id: str, body: Message) -> Chat:
-        return chats.send(chat_id, body.text)
+        return chats.send(chat_id, body.text, about=body.about)
 
     @router.post("/{chat_id}/stop")
     async def stop(chat_id: str) -> Chat:

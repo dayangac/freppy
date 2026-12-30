@@ -8,13 +8,14 @@ import { lastCheck } from '../lib/home'
 import { LiveProvider, useLive } from '../lib/live'
 import { setPrefs, usePrefs } from '../lib/prefs'
 import { isTerminal, pendingIds, spent } from '../lib/run-state'
-import { clearSelection } from '../lib/selection'
+import { clearSelection, getPointed } from '../lib/selection'
 import { totalUsage } from '../lib/build-state'
 import { buildSteps, currentStep, runSteps } from '../lib/steps'
 import { designName, shortName } from '../lib/text'
 import { chatName } from '../lib/use-chats'
 import { useChat } from '../lib/use-chat'
 import { useUpload } from '../lib/use-upload'
+import { aboutOf, type About } from '../features/point/lib'
 import { Composer } from '../ui/Composer'
 import { Conversation } from '../ui/Conversation'
 import { Icon } from '../ui/icons'
@@ -60,7 +61,7 @@ function Splitter({ share, onShare }: { share: number; onShare: (s: number) => v
 }
 
 // A page without a chat: its first message starts one.
-interface Alone { path: string | null; start: (text: string) => Promise<void>; patch: (p: ChatPatch) => void }
+interface Alone { path: string | null; start: (text: string, about?: About | null) => Promise<void>; patch: (p: ChatPatch) => void }
 interface ViewProps extends SharedProps { chat: Chat; alone: Alone | null; put: (c: Chat) => void; reconnecting: boolean; view: PanelView; setView: (f: (v: PanelView) => PanelView) => void }
 
 function View({ chat, alone, put, reconnecting, view, setView, ...p }: ViewProps) {
@@ -151,10 +152,10 @@ function View({ chat, alone, put, reconnecting, view, setView, ...p }: ViewProps
     const mine = saving.current.then<unknown>(() => patch({ config })).finally(() => { if (saving.current === mine) setWanted(null) })
     saving.current = mine
   }
-  const say = async (t: string) => {
+  const say = async (t: string, about: About | null = null) => {
     setBusy(true)
     await saving.current
-    const ok = alone ? await alone.start(t).then(() => true, (e) => { setProblem(message(e)); return false }) : await change(() => api.sendMessage(chat.id, t))
+    const ok = alone ? await alone.start(t, about).then(() => true, (e) => { setProblem(message(e)); return false }) : await change(() => api.sendMessage(chat.id, t, about))
     setBusy(false)
     return ok
   }
@@ -192,7 +193,7 @@ function View({ chat, alone, put, reconnecting, view, setView, ...p }: ViewProps
               {now && <NowBar now={now} />}
               {(problem || up.note) && <p className={problem ? 'problem' : 'dim'} role="status">{problem ?? up.note}</p>}
               {!pending && <Composer
-                text={text} onText={setText} onSend={async () => { const t = text; setText(''); if (!(await say(t.trim()))) setText((now) => now || t) }}
+                text={text} onText={setText} onSend={async () => { const t = text; setText(''); if (!(await say(t.trim(), aboutOf(view, live.builds, getPointed())))) setText((now) => now || t) }}
                 working={working} busy={busy || up.busy} config={wanted ?? chat.config} onConfig={configure} machines={p.machines} models={p.models} cost={cost}
                 design={chat.design_path} onDesign={(design_path) => patch({ design_path })} onFiles={up.send} placeholder={working ? 'Your next message' : alone ? 'Ask about this' : 'Reply'} focusKey={chat.id}
               />}
@@ -228,9 +229,9 @@ export function AloneScreen({ kind, id, ...p }: SharedProps & { kind: 'run' | 'b
   const alone: Alone = {
     path: kind === 'design' ? id : null,
     patch: (b) => setOwn((o) => ({ config: b.config ?? o.config, design_path: b.design_path === undefined ? o.design_path : b.design_path })),
-    start: async (text) => {
+    start: async (text, about) => {
       if (made.current?.own !== own) made.current = { own, chat: await api.createChat(own.config, own.design_path, kind === 'run' ? { run_id: id } : kind === 'build' ? { build_id: id } : undefined) }
-      await api.sendMessage(made.current.chat.id, text)
+      await api.sendMessage(made.current.chat.id, text, about)
       p.onChanged()
       location.hash = `#/chat/${encodeURIComponent(made.current.chat.id)}`
     },

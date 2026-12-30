@@ -15,6 +15,7 @@ from ..engine.store import RUN_ID, new_run_id
 from ..models import Build, Chat, ChatAction, ChatConfig, ChatEvent, Run
 from . import describe
 from .agent import Agent
+from .pointed import Pointed, path_of
 from .session import Session, clean, spent, title_from, unfinished
 from .store import ChatStore
 
@@ -196,22 +197,27 @@ class Chats:
         named = any(d["name"].lower() in words for d in self.engine.designs())
         return title_from(text) if named else ""
 
-    def send(self, chat_id: str, text: str, *, plan: str | None = None) -> Chat:
+    def send(
+        self, chat_id: str, text: str, *, plan: str | None = None, about: Pointed | None = None
+    ) -> Chat:
         """Take a message and answer it in the background of the current event loop.
 
         `plan` is the plan whose button was pressed; it is kept in memory for this turn only.
+        `about` is what the user chose on the board.
         """
         text = clean(text, limit=MAX_MESSAGE + 1)
         if not text:
             raise ValueError("the message is empty")
         if len(text) > MAX_MESSAGE:
             raise ValueError(f"the message is over {MAX_MESSAGE} characters")
+        if about:
+            path_of(self.engine, about.source)
         if self._closing:
             raise Conflict("freppy is stopping")
         if agent := self._live.get(chat_id):
             if plan or agent.session.chat.status != "waiting" or agent.stopping:
                 raise Conflict("the chat is working; wait for it or stop it")
-            agent.receive(text)
+            agent.receive(text, about=about)
             return self.get(chat_id)
         loop = asyncio.get_running_loop()
         store = self._store(chat_id)
@@ -222,7 +228,7 @@ class Chats:
                 session.interrupt()
             agent = Agent(self.engine, session)
             session.touch(status="working", title=session.chat.title or self._title(text))
-            agent.receive(text, plan)
+            agent.receive(text, plan, about)
         except BaseException:
             store.unlock()
             raise

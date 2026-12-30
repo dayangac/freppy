@@ -12,7 +12,7 @@ import { groupFindings, tally, type Row } from '../lib/groups'
 import { useLive, type BuildLive, type RunLive } from '../lib/live'
 import { setPrefs, usePrefs } from '../lib/prefs'
 import { isTerminal, pendingIds } from '../lib/run-state'
-import { clearSelection, selectNet, selectPart, useSelection } from '../lib/selection'
+import { clearSelection, highlight, selectNet, selectPart, useSelection } from '../lib/selection'
 import { buildSteps, runSteps } from '../lib/steps'
 import { baseName, designName } from '../lib/text'
 import { outlineOf, push, tightAt, type Edge } from '../lib/edge'
@@ -359,8 +359,7 @@ export function Panel({ view: asked, subjects: listed, pinned, full, machine, ma
   const says = JSON.stringify([asked.finding, asked.refs, asked.nets])
   useEffect(() => {
     const c = choiceOf(asked)
-    if (c?.ref) selectPart(c.ref)
-    else if (c) selectNet(c.net)
+    if (c) highlight(c)
   }, [says])
   // A layout made in this panel is not part of the chat.
   const subjects = subject && !listed.some((s) => s.kind === subject.kind && s.id === subject.id) ? [...listed, subject] : listed
