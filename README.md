@@ -4,7 +4,7 @@
 
 **What makes it different: your board is maths. With FRep (functional representation), every pad and track is a function. So every gap is exact, a model can write a part in three lines, and the same functions place, route, check and mill the board.**
 
-It runs on your own computer with your own AI account, in the browser or as a [desktop app](docs/desktop.md), and you get an ordinary KiCad project. Harness means that the model never works alone: it picks the parts, code does the geometry and repairs mistakes, and KiCad has the last word.
+It runs on your own computer with your own AI account, in the browser or as a [desktop app](docs/desktop.md), and you get an ordinary KiCad project. Harness means that the model never works alone: it proposes parts and repairs, code does the geometry and measures the result, and KiCad has the last word.
 
 ![The copper of a board that freppy built, drawn as distances](docs/pictures/frep.jpg)
 
