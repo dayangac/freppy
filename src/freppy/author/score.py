@@ -14,6 +14,8 @@ from .toolkit import Toolkit, gap_limit
 WEIGHTS = {
     "wire": 0.30, "vias": 0.15, "area": 0.20, "slack": 0.15, "decoupling": 0.20, "tabs": 0.10,
 }  # fmt: skip
+# Points for each pair of nets that is nearer than its voltage asks for.
+TIGHT_COST = 10
 
 
 def links(plan: Plan) -> int:
@@ -99,7 +101,8 @@ def terms(plan: Plan, metrics: dict[str, float]) -> dict[str, float]:
 
 
 def score(plan: Plan, metrics: dict[str, float]) -> float:
-    return round(max(0.0, 100 * sum(WEIGHTS[k] * v for k, v in terms(plan, metrics).items())), 3)
+    value = 100 * sum(WEIGHTS[k] * v for k, v in terms(plan, metrics).items())
+    return round(max(0.0, value - TIGHT_COST * metrics.get("voltage_gaps", 0)), 3)
 
 
 _WHY = {

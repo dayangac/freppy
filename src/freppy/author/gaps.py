@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 
+from ..checks.spacing import search_gaps
 from ..ingest.errors import IngestError
 from ..ingest.sexpr import atoms, child, children, numbers, parse
 from ..models import Design, Finding, Machine
@@ -11,6 +12,7 @@ from .errors import finding
 from .plan import Plan
 
 OwnGaps = dict[tuple[str, str], float]
+VOLTAGE_RULES = ("voltage-spacing", "voltage-not-known", "mains-not-checked")
 
 
 def _value(node) -> float:
@@ -48,6 +50,21 @@ def own_gaps(plan: Plan, machine: Machine, find) -> OwnGaps:
         (p.ref, number): gap
         for p in plan.parts for number, gap in find(p.source).items() if gap > machine.min_gap
     }  # fmt: skip
+
+
+def with_volts(design: Design, gaps: OwnGaps) -> OwnGaps:
+    """The gaps of footprints and those that known voltages ask for, the larger one where both do."""
+    wide = search_gaps(design)
+    return wide | {k: max(gap, wide.get(k, wide.get(("", _net(design, k)), 0))) for k, gap in gaps.items()}
+
+
+def _net(design: Design, pin: tuple[str, str]) -> str | None:
+    return next((p.net for p in design.board.pads if (p.ref, p.number) == pin), None)
+
+
+def voltage_findings(design: Design, facts: dict, toolkit) -> list[Finding]:
+    """What the circuit checks say about the gaps beside high voltages."""
+    return [f for f in toolkit.circuit_check(design, facts) if f.rule in VOLTAGE_RULES]
 
 
 def crowded(design: Design, gaps: OwnGaps, pairs) -> list[Finding]:

@@ -90,6 +90,10 @@ def route_wide(
         (r, p): f"{n}~{r}.{p}" for n in widths for r, p in plan.nets[n] if is_light(plan, n, r, p)
     }
 
+    gaps = options.get("own_gaps") or {}
+    if more := {("", new): gaps[old] for new in light.values() if (old := ("", new.rsplit("~", 1)[0])) in gaps}:
+        options = options | {"own_gaps": gaps | more}
+
     def renamed(item, ref):
         return item.model_copy(update={"net": light.get((ref, item.number), item.net)})
 

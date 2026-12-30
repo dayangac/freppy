@@ -8,6 +8,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
 
+from ..checks.spacing import class_gaps
 from ..frep import Circle, Polygon, Rect, Union
 from ..models import Board, Design, Machine, Pad, Part, Placement, Track, Via, Zone
 from ..parts.outline import turn
@@ -437,7 +438,7 @@ def footprint_node(
     return made, writer.notes
 
 
-def _rules(machine: Machine, name: str) -> str:
+def _rules(machine: Machine, name: str, gaps: dict[str, float]) -> str:
     annular = machine.min_annular if machine.min_via_annular is None else machine.min_via_annular
     ring = machine.min_drill + 2 * (annular or 0)
     rules = {
@@ -467,16 +468,27 @@ def _rules(machine: Machine, name: str) -> str:
                         "track_width": machine.min_track,
                         "via_diameter": ring,
                         "via_drill": machine.min_drill,
-                    }
+                    },
+                    *(
+                        {"name": _apart(gap), "priority": rank, "clearance": gap}
+                        for rank, gap in enumerate(sorted(set(gaps.values()), reverse=True))
+                    ),
                 ],
                 "meta": {"version": 4},
+                **({"netclass_assignments": {n: [_apart(g)] for n, g in gaps.items()}} if gaps else {}),
             },
         },
         indent=2,
     )
 
 
-def write_new(path: Path, machine: Machine | None, write: Callable[[Path], None]) -> None:
+def _apart(gap: float) -> str:
+    return f"High voltage {gap:g} mm"
+
+
+def write_new(
+    path: Path, machine: Machine | None, write: Callable[[Path], None], gaps: dict[str, float] | None = None
+) -> None:
     """Have `write` make the board, and with `machine` add its rules. Never replaces a file."""
     if path.suffix != ".kicad_pcb":
         raise ExportError(f"{path.name} must end in .kicad_pcb")
@@ -487,7 +499,7 @@ def write_new(path: Path, machine: Machine | None, write: Callable[[Path], None]
     write(path)
     if machine:
         with project.open("x", encoding="utf-8", newline="\n") as f:
-            f.write(_rules(machine, project.name))
+            f.write(_rules(machine, project.name, gaps or {}))
 
 
 def write_kicad_pcb(design: Design, path: Path, machine: Machine | None = None) -> list[str]:
@@ -508,5 +520,7 @@ def write_kicad_pcb(design: Design, path: Path, machine: Machine | None = None) 
         with target.open("x", encoding="utf-8", newline="\n") as f:
             f.write(text)
 
-    write_new(path, machine, write)
+    # A design from elsewhere keeps the rules that its own project gives it.
+    gaps = class_gaps(design) if machine and design.source == "author" else {}
+    write_new(path, machine, write, {n: g for n, g in gaps.items() if g > machine.min_gap} if gaps else {})
     return writer.notes

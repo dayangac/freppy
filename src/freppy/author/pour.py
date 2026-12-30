@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 
 from ..checks.names import is_ground
+from ..checks.spacing import class_gaps, net_gaps
 from ..machine.shapes import Shape, board_shapes
 from ..models import Board, Design, Machine, Via, Zone
 from .edge import inwards
@@ -53,6 +56,7 @@ class Ground:
         self.via = round(self.drill + 2 * max(ring_width or 0, RIM), 3)
         self.reach = self.via / 2 + max(self.clear, HOLE_ROOM) + 0.3
         self.shapes = board_shapes(design)
+        self.gaps = class_gaps(design)
         self.grid = Grid(*frame)
         x, y = np.meshgrid(self.grid.xs, self.grid.ys)
         self.rim = inwards(x, y, design.board.outline[0]) - copper_room(machine)
@@ -63,8 +67,24 @@ class Ground:
         field = self.grid.far()
         for shape in self.shapes:
             if layer in shape.layers and (shape.net == net) == same:
-                self.grid.draw(field, shape, self.reach)
+                more = 0 if same else max(self.extra(shape.net), self.extra(net))
+                self.grid.draw(field, replace(shape, radius=shape.radius + more) if more else shape, self.reach)
         return field
+
+    def extra(self, net: str | None) -> float:
+        """The room beyond `clear` that the voltage of a net asks for."""
+        return max(0.0, self.gaps.get(net, 0) - self.clear)
+
+    def keep_off(self, net: str) -> None:
+        """Cut out what a net class cannot say, because parts on that net have closer pads."""
+        for other, gap in net_gaps(self.design).items():
+            if other == net or gap <= max(self.gaps[other], self.clear):
+                continue
+            for shape in self.shapes:
+                x0, y0, x1, y1 = shape.box
+                if shape.net == other and shape.kind != "hole":
+                    for layer in shape.layers & self.cuts.keys():
+                        self.cuts[layer].append((x0 - gap, y0 - gap, x1 + gap, y1 + gap))
 
     def pads(self, net: str) -> list[Shape]:
         return [s for s in self.shapes if s.kind == "pad" and s.net == net]
@@ -168,7 +188,7 @@ def _tab_area(state: Ground, tab: Tab, ground: str | None) -> list[Zone]:
         grid = state.grid
         box = [float(v) for v in (grid.xs[i0], grid.ys[j0], grid.xs[i1 - 1], grid.ys[j1 - 1])]
         box = [round(v, 3) for v in box]
-        gap = state.clear
+        gap = state.clear + state.extra(tab.net)
         state.cuts[layer].append((box[0] - gap, box[1] - gap, box[2] + gap, box[3] + gap))
         return [Zone(net=tab.net, layers=[layer], polygon=ring(*box), solid=True)]
     return []
@@ -176,6 +196,7 @@ def _tab_area(state: Ground, tab: Tab, ground: str | None) -> list[Zone]:
 
 def _ground(state: Ground, net: str, tabs: list[Tab]) -> tuple[list[Zone], list[Via]]:
     grid, layers = state.grid, state.layers
+    state.keep_off(net)
     free = {name: state.free(name, net) for name in layers}
     pieces = {name: pieces_of(free[name]) for name in layers}
     spots: list[tuple[float, float]] = []

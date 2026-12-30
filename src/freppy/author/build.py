@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from ..checks.names import is_ground, is_power_pin
+from ..checks.spacing import net_gaps
 from ..engine.cache import user_cache
 from ..export import ExportError
 from ..interfaces import Worker
@@ -24,6 +25,7 @@ from .edge import edge_conflict, outline_problem, size_of, stated_edge, told, wi
 from .errors import AuthorStop, finding
 from .evaluate import errors_in, judge
 from .explore import Pool, Search, check_workers, default_jobs, explore
+from .gaps import VOLTAGE_RULES, voltage_findings
 from .pinnames import listed
 from .plan import (
     Plan,
@@ -568,6 +570,9 @@ class _Build:
                 ]
             if not faults:
                 c.design = design
+                if net_gaps(design):
+                    kept = [f for f in c.findings if f.rule not in VOLTAGE_RULES]
+                    c.findings = kept + voltage_findings(design, plan.facts, self.toolkit)
                 return
             c.legal, c.score, c.step = False, None, "check"
             c.findings += faults

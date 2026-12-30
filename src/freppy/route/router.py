@@ -298,7 +298,9 @@ def route(
 
     `bodies` are the boxes that parts cover; no wire link ends inside one.
 
-    `own_gaps` gives pads, by part and pin, that ask for more room than the machine does.
+    `own_gaps` gives pads, by part and pin, that ask for more room than the machine does, and nets,
+    as `("", net)`, that keep it from all others. Such a net is routed first; if there is no room, it
+    is routed as any other, and a `route.close` finding names it.
     """
     if isinstance(nets, str):
         raise TypeError("nets must be a collection of net names, not one string")
@@ -309,8 +311,9 @@ def route(
         finding = _note("route.no_board", "Nothing to route", "The design has no board.")
         return RouteResult(design=work, complete=False, findings=[finding])
     thin: list[Finding] = []
-    if widths:
-        work, thin = _lay_wide(work, machine, widths, seed, timeout, nets, jumpers, bodies, own_gaps)
+    apart = {net: gap for (ref, net), gap in (own_gaps or {}).items() if not ref}
+    if widths or apart:
+        work, thin = _lay_wide(work, machine, widths or {}, apart, seed, timeout, nets, jumpers, bodies, own_gaps)
     # The rest of the time goes to cleaning up and checking.
     budget = Budget(WORK, began + 0.9 * timeout)
     board = work.board
@@ -428,34 +431,54 @@ def route(
 
 
 def _lay_wide(
-    design: Design, machine: Machine, widths: dict[str, float], seed: int, timeout: float,
-    nets: set[str] | None, jumpers: bool, bodies: Sequence[Box], own_gaps: OwnGaps | None,
+    design: Design, machine: Machine, widths: dict[str, float], apart: dict[str, float], seed: int,
+    timeout: float, nets: set[str] | None, jumpers: bool, bodies: Sequence[Box],
+    own_gaps: OwnGaps | None,
 ) -> tuple[Design, list[Finding]]:  # fmt: skip
-    """The board with the nets in `widths` routed, widest first, and a note for each that failed."""
+    """The board with the nets in `apart` and `widths` routed, and a note for each that failed."""
     notes = []
-    for name, width in sorted(widths.items(), key=lambda item: (-item[1], item[0])):
-        if width <= machine.min_track or (nets is not None and name not in nets):
+    todo = [(apart.get(n, 0), widths.get(n, 0), n) for n in widths.keys() | apart.keys()]
+    for gap, width, name in sorted(todo, key=lambda t: (-t[0], -t[1], t[2])):
+        if nets is not None and name not in nets:
+            continue
+        layers = _routing_layers(design, machine, copper_layers(design.board))
+        rules = _rules(machine, own_gaps)
+        if gap > machine.min_gap:
+            size = max(width, rules[0].width)
+            far = wide_machine(machine, round(width, 4)) if width > machine.min_track else machine
+            far = far.model_copy(update={"min_gap": gap})
+            start = add_necks(design, name, size + 2 * (gap - rules[0].gap), rules, layers)
+            done = route(start, far, seed=seed, timeout=timeout / 2, nets=[name], jumpers=jumpers,
+                         bodies=bodies, own_gaps=own_gaps)  # fmt: skip
+            if done.complete:
+                design = done.design
+                continue
+            notes.append(_no_room(
+                "route.close", name, f"No room for a gap of {gap:g} mm around {name}",
+                f"{name} was asked to stay {gap:g} mm away from all other copper. The router "
+                "found no way for that, so it kept the gap that every net gets.",
+            ))  # fmt: skip
+        if width <= machine.min_track:
             continue
         wide = wide_machine(machine, round(width, 4))
-        layers = _routing_layers(design, machine, copper_layers(design.board))
-        start = add_necks(design, name, wide.min_track, _rules(machine, own_gaps), layers)
+        near = {k: v for k, v in (own_gaps or {}).items() if k != ("", name)}
+        start = add_necks(design, name, wide.min_track, rules, layers)
         done = route(start, wide, seed=seed, timeout=timeout / 2, nets=[name], jumpers=jumpers,
-                     bodies=bodies, own_gaps=own_gaps)  # fmt: skip
+                     bodies=bodies, own_gaps=near)  # fmt: skip
         if done.complete:
             design = done.design
             continue
-        notes.append(
-            Finding(
-                id=f"route.narrow-{name}",
-                rule="route.narrow",
-                severity=Severity.warning,
-                title=f"No room for {width:.2f} mm tracks on {name}",
-                detail=f"{name} was asked to have tracks of {width:.2f} mm or more. The router "
-                "found no way for them, so it used what fits.",
-                locations=[Location(net=name)],
-            )
-        )
+        notes.append(_no_room(
+            "route.narrow", name, f"No room for {width:.2f} mm tracks on {name}",
+            f"{name} was asked to have tracks of {width:.2f} mm or more. The router "
+            "found no way for them, so it used what fits.",
+        ))  # fmt: skip
     return design, notes
+
+
+def _no_room(rule: str, net: str, title: str, detail: str) -> Finding:
+    return Finding(id=f"{rule}-{net}", rule=rule, severity=Severity.warning, title=title, detail=detail,
+                   locations=[Location(net=net)])  # fmt: skip
 
 
 def _attempts(machine: Machine, area: float, layers: int, own_gaps: OwnGaps | None = None):

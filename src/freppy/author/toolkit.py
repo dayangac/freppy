@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import itertools
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -10,6 +11,7 @@ from typing import Any
 
 from pydantic import Field
 
+from ..checks.spacing import net_gaps
 from ..machine import edge_limit
 from ..models import Design, Finding, Machine, Model, Pad, PartFacts, Placement
 from .edge import corner_depth, depth, loop_of
@@ -321,6 +323,7 @@ def program_data(plan: Plan, idea: Idea, variant: Variant, machine: Machine) -> 
     constraints += [
         {"kind": "side", "part": ref, "side": "bottom"} for ref in sorted(sides)
     ]
+    constraints += _voltage_room(plan)
     return {
         "name": plan.title or "board",
         "outline": loop if loop and (len(loop) > 4 or plan.outline.shape != "rect")
@@ -334,6 +337,26 @@ def program_data(plan: Plan, idea: Idea, variant: Variant, machine: Machine) -> 
         "seed": variant.seed,
         "starts": 8,
     }
+
+
+def _voltage_room(plan: Plan) -> list[dict]:
+    """Parts on a high voltage keep its gap from the parts on other nets."""
+    gaps = net_gaps(netlist_design(plan))
+    if not gaps:
+        return []
+    nets = {p.ref: set() for p in plan.parts}
+    for net, pins in plan.nets.items():
+        for ref, _ in pins:
+            nets[ref].add(net)
+    found = []
+    for a, b in itertools.combinations(sorted(nets), 2):
+        room = max(
+            (gaps[n] for one, two in ((a, b), (b, a)) for n in nets[one] & gaps.keys() if nets[two] - {n}),
+            default=0,
+        )
+        if room:
+            found.append({"kind": "keep_apart", "a": a, "b": b, "distance": room})
+    return found
 
 
 _FLIP = {"F": "B", "B": "F"}

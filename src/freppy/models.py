@@ -70,8 +70,11 @@ class Node(Model):
 
 
 class Net(Model):
+    """`volts` is the highest normal voltage, where the plan of a build states it."""
+
     name: str
     nodes: list[Node] = []
+    volts: float | None = None
 
 
 class Pad(Model):

@@ -23,6 +23,7 @@ class Hit:
     confidence: float
     severity: Severity | str | None = None
     fix: Fix | None = None
+    is_gap: bool = False
 
 
 @dataclass(frozen=True)
@@ -88,6 +89,7 @@ def run_checks(design: Design, facts: dict[str, PartFacts]) -> list[Finding]:
                     evidence=hit.evidence,
                     confidence=hit.confidence,
                     fix=hit.fix,
+                    is_gap=hit.is_gap,
                 ),
             )
     found |= {gap.id: gap for gap in gaps(circuit)}

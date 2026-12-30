@@ -101,7 +101,8 @@ def add_planes(
             light = is_light(plan, net, pad.ref, pad.number)
             target = max(WIDTH, 0 if light else need_mm)
             wide = round(max(machine.min_track, min(target, pad.width, pad.height)), 3)
-            need = wide / 2 + fields.clear
+            clear = fields.clear + ground.extra(net)
+            need = wide / 2 + clear
             thin = not light and wide < need_mm
             reach = min(REACH, NECK_MM + min(pad.width, pad.height) / 2) if thin else REACH
             near = [
@@ -153,7 +154,7 @@ def _spot(fields: _Fields, net: str, layer: str, at, half: float, need: float, v
     part = np.s_[j0:j1, i0:i1]
     good = (
         (np.minimum(fields.field[net, "F.Cu"], fields.field[net, "B.Cu"])[part]
-         >= half + fields.clear + STEP)
+         >= half + fields.clear + ground.extra(net) + STEP)
         & (ground.rim[part] >= half + STEP) & (fields.own[net][part] >= half + 0.1)
     )  # fmt: skip
     for v in vias:

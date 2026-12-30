@@ -250,7 +250,7 @@ def netlist_design(plan: Plan) -> Design:
         source="author",
         parts=[design_part(p, owner) for p in plan.parts],
         nets=[
-            Net(name=name, nodes=[Node(ref=r, pin=n) for r, n in pins])
+            Net(name=name, nodes=[Node(ref=r, pin=n) for r, n in pins], volts=plan.volts.get(name))
             for name, pins in plan.nets.items()
         ],
     )

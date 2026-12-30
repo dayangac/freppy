@@ -35,7 +35,7 @@ class Rules:
     via_drill: float
     edge: float
     hole_gap: float
-    # Room that single pads ask for beyond `gap`, by part and pin.
+    # Room beyond `gap` that single pads ask for, by part and pin, or whole nets, as ("", net).
     own_gaps: Mapping[tuple[str, str], float] = field(default_factory=dict)
 
 
@@ -103,8 +103,11 @@ def fit(shape: Shape, rules: Rules) -> Shape:
     """Resize what needs a wider or narrower gap than copper, so one gap suits every shape."""
     if shape.kind == "keepout":
         return replace(shape, radius=-rules.gap)
-    if shape.kind == "pad" and (own := rules.own_gaps.get((shape.ref, shape.pin), 0)) > rules.gap:
-        return replace(shape, radius=shape.radius + own - rules.gap)
+    if rules.own_gaps and shape.kind != "hole":
+        own = rules.own_gaps.get((shape.ref, shape.pin)) if shape.kind == "pad" else None
+        own = rules.own_gaps.get(("", shape.net), 0) if own is None else own
+        if own > rules.gap:
+            return replace(shape, radius=shape.radius + own - rules.gap)
     if shape.kind == "hole" and rules.hole_gap > rules.gap:
         return replace(shape, radius=shape.radius + rules.hole_gap - rules.gap)
     return shape

@@ -8,7 +8,7 @@ from . import copper
 from .ampacity import route_wide, thin_copper, unsure_copper, widths_for
 from .edge import body, centred, fit, nearest_pad, slide
 from .errors import finding
-from .gaps import crowded, own_gaps
+from .gaps import crowded, own_gaps, with_volts
 from .labels import label, under_parts
 from .plan import Plan
 from .planes import add_planes, set_planes, split_planes
@@ -111,18 +111,21 @@ def _evaluate(
         near = min(plan.outline.margin, nearest_pad(placed))
         limits = machine.model_copy(update={"edge_clearance": max(edge_room(machine), near)})
     options: dict = {"seed": job.variant.seed, "timeout": ROUTE_SECONDS}
-    if gaps := own_gaps(plan, machine, toolkit.find_gaps):
-        options["own_gaps"] = gaps
+    gaps = own_gaps(plan, machine, toolkit.find_gaps)
+    apart = with_volts(placed, gaps)
+    if apart:
+        options["own_gaps"] = apart
     joined: set[str] = set()
     if machine.max_layers == 1:
         covered = [body(plan.part(p.ref), p.placement) for p in placed.parts]
         options |= {"jumpers": True, "timeout": ONE_LAYER_SECONDS, "bodies": covered}
     if machine.max_layers >= 4:
         placed, joined = add_planes(plan, placed, limits, widths_for(plan, machine))
-    placed, narrow = route_wide(plan, placed, limits, toolkit, joined, **options)
-    if joined:
-        options["nets"] = [n for n in plan.nets if n not in joined]
-    routed = toolkit.route(placed, limits, **options)
+    routed, narrow = _routed(plan, placed, limits, toolkit, joined, options)
+    if not routed.complete and apart != gaps:
+        # A finished board with a finding about its gaps says more than an unfinished one.
+        options["own_gaps"] = gaps
+        routed, narrow = _routed(plan, placed, limits, toolkit, joined, options)
     design = routed.design
     if hugs:
         fixed = any(r.kind == "fixed" for r in idea.rules)
@@ -144,6 +147,8 @@ def _evaluate(
     done.findings = _unique(known + found)
     done.metrics = measure(plan, design, machine, toolkit)
     done.metrics["unrouted"] = len(routed.unrouted)
+    if tight := sum(f.rule == "voltage-spacing" for f in found):
+        done.metrics["voltage_gaps"] = tight
     done.unrouted = list(routed.unrouted)
     if routed.complete:
         done.step = "check"
@@ -186,6 +191,14 @@ def _evaluate(
         )  # fmt: skip
     done.findings += measured(plan, done.design)
     return done
+
+
+def _routed(plan: Plan, placed: Design, limits: Machine, toolkit: Toolkit, joined: set[str], options: dict):
+    """The routed board, and the strong nets that did not get their width."""
+    placed, narrow = route_wide(plan, placed, limits, toolkit, joined, **options)
+    if joined:
+        options = options | {"nets": [n for n in plan.nets if n not in joined]}
+    return toolkit.route(placed, limits, **options), narrow
 
 
 def judge(plan: Plan, design: Design, machine: Machine, toolkit: Toolkit) -> list[Finding]:
