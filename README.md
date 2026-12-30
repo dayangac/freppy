@@ -2,7 +2,7 @@
 
 **Say what your circuit board should do. freppy designs it, checks it and writes the files to order or mill it.**
 
-It runs on your own computer, in your browser. A model picks the parts and connections. Code does the geometry. KiCad has the last word.
+It runs on your own computer, in your browser or as a [desktop app](docs/desktop.md). A model picks the parts and connections. Code does the geometry. KiCad has the last word.
 
 ![The copper of a board that freppy built, drawn as distances](docs/pictures/frep.jpg)
 
@@ -60,6 +60,8 @@ freppy gui boards
 ```
 
 `freppy demo` shows a check without KiCad, a model or any cost.
+
+The [desktop app](docs/desktop.md) is the same page in a window of its own, with Python inside. You build it yourself for now; tried on Macs with Apple silicon only.
 
 | You need | For |
 |---|---|

@@ -1,0 +1,106 @@
+{
+  "name": "freppy-desktop",
+  "productName": "freppy",
+  "version": "0.1.0",
+  "private": true,
+  "description": "freppy in a window of its own",
+  "author": "Emre Dayangac",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/main.js",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "prepare:app": "install-electron && node scripts/runtime.mjs && electron scripts/icon.mjs",
+    "start": "node scripts/start.mjs",
+    "dist": "npm run prepare:app && electron-builder --publish never",
+    "test": "node --test tests/*.test.js",
+    "test:app": "node tests/app.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.dayangac.freppy",
+    "productName": "freppy",
+    "copyright": "Copyright 2026 Emre Dayangac",
+    "directories": {
+      "output": "dist/app",
+      "buildResources": "dist"
+    },
+    "files": [
+      "src/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "dist/python",
+        "to": "python"
+      },
+      {
+        "from": "serve.py",
+        "to": "serve.py"
+      },
+      {
+        "from": "dist/licences.txt",
+        "to": "licences.txt"
+      },
+      {
+        "from": "dist/licences-chromium.html",
+        "to": "licences-chromium.html"
+      },
+      {
+        "from": "dist/icon.png",
+        "to": "icon.png"
+      }
+    ],
+    "npmRebuild": false,
+    "artifactName": "freppy-${version}-${os}-${arch}.${ext}",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "electronLanguages": [
+      "en"
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "dist/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "notarize": false,
+      "darkModeSupport": true
+    },
+    "dmg": {
+      "writeUpdateInfo": false
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "dist/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Electronics",
+      "icon": "dist/icon.png"
+    }
+  }
+}
