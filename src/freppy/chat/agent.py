@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import re
 import time
 from collections.abc import Awaitable, Callable
@@ -14,7 +15,7 @@ from ..engine.budget import limits_for, used_up
 from ..engine.inputs import design_files, hash_files
 from ..engine.outlines import reshape, smaller
 from ..features.plan import chat as planning
-from ..features.source import load_source
+from ..features.source import Source, load_source
 from ..interfaces import WorkerError
 from ..models import (
     Build,
@@ -30,7 +31,18 @@ from ..models import (
     Usage,
 )
 from . import describe, pointed, prompts
-from .actions import ACTIONS, EXPECTED, ActionError, Outcome, Relayout, Show, guide, problems
+from .actions import (
+    ACTIONS,
+    EXPECTED,
+    ActionError,
+    Outcome,
+    Relayout,
+    Show,
+    beside_a_job,
+    guide,
+    problems,
+    right_form,
+)
 from .jobs import Job
 from .pointed import Look, Pointed
 from .session import Session, add, clean, spent, title_from
@@ -44,6 +56,8 @@ MIN_JOB_USD = 0.05
 # Kept back from a job, so that its result can still be explained.
 RESERVE = 0.1
 MAX_RESERVE_USD = 0.25
+MAX_RESERVE_CALLS = 10
+MAX_RESERVE_TOKENS = 200_000
 SAYS_UNPROVEN = re.compile(r"\b(not|nobody has|never) (been )?proven\b", re.IGNORECASE)
 FINISHED = {RunStatus.passed, RunStatus.failed}
 SIZES = {"width", "height", "points"}
@@ -111,6 +125,12 @@ class Agent:
         self._pointed: Pointed | None = None
         self._look: Look | None = None
         self._doubted: list[tuple[str, dict[str, Any]]] = []
+        # True only while a job runs and the model has nothing to do.
+        self._parked = False
+        # What the model said on its way to an answer while a job runs; the page reads the
+        # first text after a message as its whole answer.
+        self._held: list[str] = []
+        self._answered = False
 
     @property
     def chat(self):
@@ -120,7 +140,7 @@ class Agent:
         self.pressed = plan
         self._pointed, self._look, self._doubted = about, None, []
         self.session.add("user", text, targets=[about.target()] if about else None)
-        if about:
+        if about and not self.locked(pointed.path_of(self.engine, about.source), about.source):
             self._turn_to(about)
         self._inbox.append(text)
         self._wake.set()
@@ -138,18 +158,47 @@ class Agent:
         self.session.touch(build_ids=[*(i for i in ids if i != build_id), build_id])
         return None
 
+    def locked(self, path: str | None, source: Source | None = None) -> bool:
+        """Whether a running job is about another board, which must stay the active one."""
+        job = self._job
+        if job is None:
+            return False
+        if job.kind == "check":
+            return path != self.engine.get(job.id).design_path
+        return source is None or source.build_id != job.id
+
+    def running(self) -> str:
+        """What runs now, in plain words, or nothing."""
+        job = self._job
+        if job is None:
+            return ""
+        what = "A new layout" if job.free else "A build"
+        if job.kind == "check":
+            what = f"A check of {self.engine.get(job.id).design_path}"
+        if job.done:
+            return f"{what} has just ended and its result comes next"
+        now = f" ({job.text[0].lower()}{job.text[1:]})" if job.text else ""
+        return clean(f"{what} is running{now}", 300)
+
+    def refusal(self, plan: str | None = None) -> str:
+        """Why no message can be taken now, or nothing."""
+        if self.stopping:
+            return "the chat is being stopped; try again in a moment"
+        if plan and self._job:
+            return f"{self.running()}. Only one job runs at a time. Wait for it, or stop it"
+        if self.chat.status == "waiting" and not plan:
+            return ""
+        if self._job is None or plan:
+            return "the chat is working; wait for it or stop it"
+        if self._inbox or not self._parked:
+            return "your last message is still being answered; send the next one after that"
+        return ""
+
     async def _look_at(self, about: Pointed) -> dict[str, Any]:
         """The facts about what the user pointed at, read once for each message."""
         if self._look is None:
             source, text = about.source, self._last_words()
-            run = self.engine.get(source.run_id) if source.run_id else None
-            if source.design_path:
-                design, run = (
-                    await self.load(source.design_path),
-                    self.last_check(source.design_path),
-                )
-            else:
-                design = await load_source(self.engine, source)
+            design, run = await self._pointed_board(source)
             self._look = pointed.look(design, about, text, run, self.facts(run))
             if source.build_id and (best := self.engine.builds.get(source.build_id).best) not in (
                 None, source.candidate_id,
@@ -158,7 +207,34 @@ class Agent:
                     f"The user looks at layout {source.candidate_id}, but actions work on the best "
                     f"layout {best}. The circuit is the same, the places differ."
                 )
+            if self.locked(source.design_path or (run.design_path if run else None), source):
+                self._look.data["other_board"] = (
+                    "The user points at another board than the one that the running job is about. "
+                    "Answer from these facts; actions cannot work on that board now."
+                )
         return describe.clip(self._look.data)
+
+    async def _pointed_board(self, source: Source) -> tuple[Design, Run | None]:
+        if source.design_path:
+            return await self.load(source.design_path), self.last_check(source.design_path)
+        run = self.engine.get(source.run_id) if source.run_id else None
+        return await load_source(self.engine, source), run
+
+    async def _named(self) -> dict[str, Any]:
+        """The facts about the parts and nets that the user's message names."""
+        about = self._pointed
+        aside = about is not None and self.locked(
+            pointed.path_of(self.engine, about.source), about.source
+        )
+        design, run = await self._pointed_board(about.source) if aside else await self.board(None)
+        known = [*self._look.refs, *self._look.nets] if about and self._look else []
+        every = [n for n in pointed.named(self._last_words(), design) if n not in known]
+        if not every:
+            return {}
+        data = pointed.about_named(design, every, run, self.facts(run))
+        if aside:
+            data["board"] = "the one the user points at"
+        return describe.clip(data)
 
     def _last_words(self) -> str:
         return next((i.text for i in reversed(self.chat.items) if i.kind == "user"), "")
@@ -207,6 +283,7 @@ class Agent:
         results: list[dict[str, Any]] = []
         while True:
             await self._turn(results)
+            self._close_answer()
             results = []
             if self._inbox:
                 continue
@@ -216,16 +293,41 @@ class Agent:
                 results = [found]
         self._flush()
 
+    def _close_answer(self) -> None:
+        """A message that came during a job always gets an end that the page can see."""
+        if self._job is None or self._inbox:
+            return
+        if self._held:
+            self._say("")
+        since = [i.kind for i in self.chat.items]
+        since = since[[i.id for i in self.chat.items].index(self._job.item_id) + 1 :]
+        if "user" not in since:
+            return
+        self._answered = True
+        while since.pop(0) != "user" or "user" in since:
+            pass
+        if not {"say", "ask", "error"} & set(since):
+            self.session.add("say", "Done.")
+
     # Thinking
 
     async def _turn(self, results: list[dict[str, Any]]) -> None:
         idle = False
+        # A question that is still open must not end the turn about a result.
+        self._asked = False
+        ended = False
+        # Calls in a wrong form that the model has not corrected yet.
+        owed: dict[str, dict[str, Any]] = {}
         while True:
             self._set_status()
+            ended = ended or any("plain" in r for r in results)
             if self._inbox:
                 self._inbox.clear()
                 self._steps = self._jobs = 0
-                self._asked, self._ended = False, ""
+                owed.clear()
+                # The state says that the job runs; as a result it reads like a turn half done.
+                results = [r for r in results if not r.get("later")]
+                self._asked, self._ended, self._answered = False, "", False
                 if self.pressed:
                     done = await self._build_pressed(self.pressed)
                     if done is None:
@@ -237,7 +339,7 @@ class Agent:
             self._steps += 1
             last = self._steps == MAX_STEPS
             try:
-                reply = await self._think(results)
+                reply = await self._think(results, ended)
             except WorkerError as exc:
                 self.session.add("error", f"The model call failed: {clean(exc, 500)}")
                 return None
@@ -247,12 +349,19 @@ class Agent:
                 # The user asked something while a repair was being explained: answer that instead.
                 continue
             end = bool(reply.finished or reply.ask) and all(c.name == "show" for c in reply.actions)
+            # Correcting a call takes one step, and answering from it another.
+            more = self._steps < MAX_STEPS - 1 and not self._must_end()
+            if end and owed and more and not self._inbox:
+                results = list(owed.values())
+                owed.clear()
+                continue
             targets = await self._targets(reply.targets)
-            text = planning.announce(
-                reply.text, [c.name for c in reply.actions], self._with_blocks(reply.actions)
-            )
+            text = reply.text
+            if not self._job:
+                names = [c.name for c in reply.actions]
+                text = planning.announce(text, names, self._with_blocks(reply.actions))
             self._say(text, targets, final=end)
-            results = []
+            results, wrong = [], {}
             for n, call in enumerate(reply.actions):
                 if n >= MAX_ACTIONS:
                     text = f"not done, only {MAX_ACTIONS} actions fit in a step"
@@ -261,10 +370,16 @@ class Agent:
                 if last and call.name != "show":
                     results.append({"action": call.name[:40], "ok": False})
                     continue
-                results.append(await self._act(call))
+                done = await self._act(call)
+                results.append(done)
+                if done.get("again"):
+                    wrong[call.name] = done
+                else:
+                    owed = {n: r for n, r in owed.items() if n in ACTIONS and n != call.name}
                 if self._asked:
                     self._flush()
                     return None
+            owed |= wrong
             if reply.ask and clean(reply.ask.question):
                 options = [clean(o, 80) for o in reply.ask.options[:4] if clean(o)]
                 self._flush()
@@ -302,6 +417,12 @@ class Agent:
         return bool(asked) and now not in asked and not self._inbox
 
     def _must_end(self) -> str:
+        limits = self.chat.config.max_calls, self.chat.config.max_tokens
+        if self._job and (self.left() <= 0 or used_up(self._with_job(), *limits)):
+            return (
+                "I cannot answer now: the rest of this chat's budget is kept for what is running. "
+                f"{self.running()}."
+            )
         if self.left() <= 0:
             return (
                 f"The budget of this chat is used up: ${self._committed():.2f} of "
@@ -314,7 +435,15 @@ class Agent:
             return f"I stopped after {MAX_STEPS} steps. Send a message if I should go on."
         return ""
 
-    async def _think(self, results: list[dict[str, Any]]) -> Reply:
+    async def _think(self, results: list[dict[str, Any]], ended: bool = False) -> Reply:
+        beside = self._job is not None and self._job.approval is None
+        note = prompts.JOB_RUNS if beside else ""
+        if beside and not results:
+            note += "\n\n" + prompts.NOTHING_ASKED
+        if results and not beside and self._answered:
+            note = prompts.ANSWERED
+        elif ended and self.chat.items[-1].kind == "user":
+            note = prompts.ANSWER_TOO
         prompt = prompts.step_prompt(
             self.chat,
             await self._state(results),
@@ -322,6 +451,7 @@ class Agent:
             MAX_STEPS - self._steps + 1,
             self._notices,
             pointing=self._pointed is not None,
+            note=note,
         )
         system = prompts.SYSTEM.replace("{actions}", guide())
         return await self._ask_model(prompt, Reply, system, "chat.step")
@@ -382,21 +512,25 @@ class Agent:
             elif run := self.last_check(path):
                 brief = describe.check_brief(run)
                 brief["files_changed_since"] = await asyncio.to_thread(self._changed_since, run)
+                if self._job and self._job.id == run.id:
+                    brief["status"] = "still running, so its findings are not final"
+                    del brief["outcome"]
                 state["last_check"] = brief
             else:
                 state["last_check"] = "this design has not been checked"
         state |= self._builds_state()
         if job := self._job:
-            state["running_job"] = {
-                "kind": job.kind, "id": job.id, "now": job.text,
-                "waits_for_approval_of": job.approval[0] if job.approval else None,
-            }  # fmt: skip
+            found = await asyncio.to_thread(job.jobs(self.engine).get, job.id)
+            state["running_job"] = job.progress(found)
         state["talking_about"] = self.focus()
         if about := self._pointed:
             try:
                 state["user_points_at"] = await self._look_at(about)
             except EXPECTED as exc:
                 state["user_points_at"] = {"error": clean(exc, 300)}
+        with contextlib.suppress(*EXPECTED):
+            if facts := await self._named():
+                state["user_names"] = facts
         config = self.chat.config
         state["machine_for_builds"] = config.machine
         if config.outline:
@@ -421,7 +555,12 @@ class Agent:
             try:
                 build = self.need_build()
                 plan = self.session.state.plans.get(build.id, Plan(description=build.spec))
-                state["last_build_of_this_chat"] = describe.build_brief(build, plan.notes, None) | {
+                runs = self._job is not None and self._job.id == build.id
+                brief = (
+                    {"build": build.id, "status": "still running, see running_job"}
+                    if runs else describe.build_brief(build, plan.notes, None)
+                )  # fmt: skip
+                state["last_build_of_this_chat"] = brief | {
                     "description": describe.clip(plan.description, 1500),
                     "changes": plan.changes,
                 }
@@ -433,6 +572,11 @@ class Agent:
 
     def _say(self, text: str, targets: list[Target] | None = None, *, final: bool = True) -> None:
         text = clean(text)
+        if self._job and not final:
+            self._held += [text] if text else []
+            return
+        if self._held:
+            text, self._held = "\n\n".join([*self._held, *([text] if text else [])]), []
         if final and text and self._notices:
             already = SAYS_UNPROVEN.search(text)
             added = [n for n in self._notices if not (already and n == describe.UNPROVEN)]
@@ -445,6 +589,8 @@ class Agent:
         self.session.add("say", text, targets=targets)
 
     def _flush(self) -> None:
+        if self._held:
+            self._say("")
         if self._notices:
             text, self._notices = "\n\n".join(self._notices), []
             self.session.add("say", text)
@@ -470,16 +616,21 @@ class Agent:
             found = {"action": clean(name, 40), "ok": False, "error": clean(why, 600)}
             if seen and seen.label:
                 found["user_points_at"] = clean(seen.label, 300)
+            given = json.dumps(call.args, ensure_ascii=False, default=str)
+            self.session.store.refuse(found["action"], clean(given, 1000), found["error"])
             return found
+
+        def malformed(why: str) -> dict[str, Any]:
+            return refused(why) | {"again": True, "right_form": right_form(name)}
 
         action = ACTIONS.get(name)
         if action is None:
-            return refused(f"unknown action; known: {', '.join(ACTIONS)}")
+            return malformed(f"unknown action; known: {', '.join(ACTIONS)}")
         filled = pointed.fill(name, action.args, call.args, seen) if seen else {}
         try:
             args = action.args.model_validate(call.args | filled)
         except ValidationError as exc:
-            return refused(f"wrong arguments: {problems(exc)}")
+            return malformed(f"wrong arguments: {problems(exc)}")
         given = args.model_dump(exclude_defaults=True)
         if seen and (name, given) not in self._doubted and (
             others := pointed.strays(name, given, seen)
@@ -490,9 +641,20 @@ class Agent:
                 "wrote no name. Use what the user points at, or ask which one is meant. Only if the "
                 "message clearly describes the other one, ask for the same action again"
             )
+        if self._job and not beside_a_job(name, action, args):
+            return refused(
+                f"{self.running()}. This would start a second job or change what the running one "
+                "works on, so it has to wait. The user can stop the running one with the Stop "
+                "button or by asking for it"
+            )
+        if name == "stop_job" and self._job and not self._job.done:
+            try:
+                consent = await self._consent(name, {"running": self.running()})
+            except WorkerError as exc:
+                return refused(f"could not verify that the user asked for this: {exc}")
+            if not consent.asked:
+                return refused("not stopped, because the user did not ask to stop it. It goes on")
         if action.job:
-            if self._job:
-                return refused("a job is still running; only one can run at a time")
             if self._jobs >= MAX_JOBS:
                 return refused(f"only {MAX_JOBS} jobs can start for one message")
             if not action.free and self._budget_for_job() < MIN_JOB_USD:
@@ -521,7 +683,9 @@ class Agent:
         except EXPECTED as exc:
             why = clean(exc, 600)
             self._put(item.id, status=RunStatus.error, summary=clean(exc, 200))
-            return refused(why)
+            return {"action": name, "ok": False, "error": why} | (
+                {"user_points_at": clean(seen.label, 300)} if seen and seen.label else {}
+            )
         if self.stopping:
             if action.job is False:
                 self._put(item.id, status=RunStatus.passed, summary=outcome.summary)
@@ -548,7 +712,8 @@ class Agent:
         if name in ("build_again", "relayout"):
             args = {"old_description": self.plan(args.get("build"))[0]} | args
         prompt = prompts.consent_prompt(self.chat, name, args)
-        return await self._ask_model(prompt, Consent, prompts.CONSENT, "chat.consent")
+        system = prompts.STOP_CONSENT if name == "stop_job" else prompts.CONSENT
+        return await self._ask_model(prompt, Consent, system, "chat.consent")
 
     def _put(self, item_id: str, *, targets: list[Target] | None = None, **action: Any) -> None:
         item = next(i for i in self.chat.items if i.id == item_id)
@@ -572,12 +737,30 @@ class Agent:
         found = {"model": config.model, "worker": config.worker, "jobs": config.jobs}
         found |= {"max_calls": None, "max_tokens": None}
         if calls is not None:
-            found["max_calls"] = max(before.calls + calls - used.calls, 1)
+            left = calls - used.calls
+            left -= min(int(left * RESERVE), MAX_RESERVE_CALLS)
+            found["max_calls"] = max(before.calls + left, 1)
         if tokens is not None:
             now = used.input_tokens + used.output_tokens
             start = before.input_tokens + before.output_tokens
-            found["max_tokens"] = max(start + tokens - now, 1)
+            left = tokens - now
+            left -= min(int(left * RESERVE), MAX_RESERVE_TOKENS)
+            found["max_tokens"] = max(start + left, 1)
         return found
+
+    def _with_job(self) -> Usage:
+        """What is used, with the calls and tokens that a running job may still take."""
+        used, job = self._used(), self._job
+        if job is None or job.free:
+            return used
+        run = job.jobs(self.engine).get(job.id, full=False)
+        calls, tokens = run.config.max_calls, run.config.max_tokens
+        if calls is not None:
+            used = add(used, Usage(calls=max(calls - run.usage.calls, 0)))
+        if tokens is not None:
+            now = run.usage.input_tokens + run.usage.output_tokens
+            used = add(used, Usage(input_tokens=max(tokens - now, 0)))
+        return used
 
     def left(self) -> float:
         """What the chat may still spend, with a running job counted at its full cap."""
@@ -776,7 +959,7 @@ class Agent:
         self._show_job()
         job.task = asyncio.create_task(job.follow(self.engine, after, self._job_changed))
         found = await self._next()
-        return Outcome("", found or {"action": job.kind, "ok": True, "seen": True})
+        return Outcome("", found or {"action": job.kind, "ok": True, "seen": True, "later": True})
 
     def _job_changed(self, news: bool) -> None:
         if news and self._job:
@@ -817,7 +1000,11 @@ class Agent:
                 if self._inbox:
                     return None
             self._wake.clear()
-            await self._wake.wait()
+            self._parked = True
+            try:
+                await self._wake.wait()
+            finally:
+                self._parked = False
 
     async def _approval_result(self, job: Job) -> dict[str, Any]:
         finding_id, fix = job.approval
@@ -940,6 +1127,8 @@ class Agent:
         raise ActionError("no design is active; name one, or ask the user which one is meant")
 
     def activate(self, path: str) -> None:
+        if self.locked(path):
+            raise ActionError(f"{self.running()}. The active design can change when it is over")
         self.session.state.focus = "check"
         self.session.store.save_state(self.session.state)
         self.session.touch(design_path=path)

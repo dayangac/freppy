@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { Chat, ChatItem } from '../api/chat-types'
 import { SentAbout } from '../features/point/Chip'
 import { cardFor } from '../features/registry'
+import { besideJob } from '../lib/beside-job'
 import { findingIds, isAnswering } from '../lib/chat-state'
 import { useLive } from '../lib/live'
 import { pendingIds } from '../lib/run-state'
@@ -42,7 +43,7 @@ export function Conversation({ chat, theme, show, onAnswer }: Props) {
       case 'error': return <p className="problem" role="alert">{item.text}</p>
       case 'ask': {
         const next = items.slice(i + 1).find((x) => x.kind === 'user')
-        return <AskCard item={item} open={!next && chat.status !== 'working'} answer={next?.text ?? null} onAnswer={onAnswer} />
+        return <AskCard item={item} open={!next && (chat.status !== 'working' || besideJob(chat) === 'idle')} answer={next?.text ?? null} onAnswer={onAnswer} />
       }
       case 'say': {
         const found = item.targets.flatMap((t) => {

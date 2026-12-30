@@ -173,12 +173,26 @@ class Chats:
             changes["title"] = title_from(changes["title"] or "")
         if "config" in changes and config is None:
             raise ValueError("config must not be null")
+        self._keep_for_job(chat_id, changes)
         with self._writing(chat_id) as session:
             if changes.get("design_path"):
                 session.state.focus = "check"
                 session.store.save_state(session.state)
             session.touch(**changes)
         return self.get(chat_id)
+
+    def _keep_for_job(self, chat_id: str, changes: dict[str, Any]) -> None:
+        """Refuse to change under a running job what it was started with."""
+        agent = self._live.get(chat_id)
+        if agent is None or not (running := agent.running()):
+            return
+        words = {"design_path": "design", "config": "settings"}
+        for name, word in words.items():
+            if name in changes and changes[name] != getattr(agent.chat, name):
+                raise Conflict(
+                    f"{running}. The {word} of this chat can change when it is over. "
+                    "Wait for it, or stop it"
+                )
 
     def delete(self, chat_id: str) -> None:
         if chat_id in self._live:
@@ -215,8 +229,8 @@ class Chats:
         if self._closing:
             raise Conflict("freppy is stopping")
         if agent := self._live.get(chat_id):
-            if plan or agent.session.chat.status != "waiting" or agent.stopping:
-                raise Conflict("the chat is working; wait for it or stop it")
+            if why := agent.refusal(plan):
+                raise Conflict(why)
             agent.receive(text, about=about)
             return self.get(chat_id)
         loop = asyncio.get_running_loop()

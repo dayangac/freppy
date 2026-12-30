@@ -21,8 +21,6 @@ async def test_stop_during_a_check(desk):
     chat = d.chats.create()
     d.chats.send(chat.id, "check tiny")
     await d.settle(chat.id, lambda c: "review" in world.worker.calls)
-    with pytest.raises(Conflict):
-        d.chats.send(chat.id, "hello?")
     chat = await d.chats.stop(chat.id)
     assert (chat.status, actions(chat)[0].status) == ("idle", "cancelled")
     assert d.engine.get(chat.run_ids[0]).status == "cancelled"

@@ -8,7 +8,17 @@ from typing import Any
 
 from ..engine import Engine
 from ..engine.jobs import Jobs
-from ..models import Event, EventType, Fix, StageName, Target, Usage
+from ..models import (
+    Build,
+    Event,
+    EventType,
+    Fix,
+    Run,
+    RunStatus,
+    StageName,
+    Target,
+    Usage,
+)
 from .describe import clip, number
 
 STAGE_TEXT = {
@@ -61,6 +71,35 @@ class Job:
     def link(self, tab: str, **more: Any) -> Target:
         name = "run_id" if self.kind == "check" else "build_id"
         return Target(tab=tab, **{name: self.id}, **more)
+
+    def progress(self, found: Run | Build) -> dict[str, Any]:
+        """How far it is, as facts. Nobody knows how long the rest takes."""
+        data: dict[str, Any] = {
+            "kind": self.kind,
+            "id": self.id,
+            "now": "it has just ended, its result comes after this answer"
+            if self.done
+            else self.text,
+            "waits_for_approval_of": self.approval[0] if self.approval else None,
+            "seconds_so_far": round(time.monotonic() - self.started),
+            "spent_usd": round(found.usage.cost_usd - self.before.cost_usd, 2),
+            "may_spend_usd": round(self.cap, 2),
+            "time_left": "not known",
+        }
+        if isinstance(found, Run):
+            ended = {RunStatus.queued, RunStatus.running, RunStatus.waiting}
+            data["design"] = found.design_path
+            data["stages_ended"] = [s.value for s, how in found.stages.items() if how not in ended]
+            data["stages_not_ended"] = [
+                s.value for s in StageName if s.value not in data["stages_ended"]
+            ]
+        else:
+            data |= {
+                "layouts_tried": self.tried,
+                "layouts_legal": self.legal,
+                "layouts_asked_for": found.config.candidates,
+            }
+        return data
 
     def take(self, event: Event) -> bool:
         """Learn from one event; true if the user should see a change now."""

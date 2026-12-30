@@ -21,4 +21,4 @@ Facts from the design, not a picture: reference, value, footprint, pins with the
 
 - The box is drawn in the tab Board. The tab FRep takes clicks, but does not show a box choice.
 - At most 500 parts go with one message.
-- No message can be sent while a build or a check runs.
+- While a check or a build runs, you can point at another board and ask about it, but the board that is worked on stays the active one.

@@ -153,26 +153,62 @@ def _place(design: Design, ref: str) -> dict[str, Any]:
     }
     if points := [q for ring in design.board.outline for q in ring]:
         xs, ys = zip(*points, strict=True)
-        out["mm_from_pads_to_edge"] = {
+        out["mm_from_this_part_to_each_board_edge"] = {
             "left": round(x0 - min(xs), 1), "right": round(max(xs) - x1, 1),
             "top": round(y0 - min(ys), 1), "bottom": round(max(ys) - y1, 1),
         }  # fmt: skip
     return out
 
 
-def names(text: str, design: Design) -> bool:
-    """Whether a message names a part or net of the design itself."""
-    wanted = {p.ref for p in design.parts} | {n.name for n in design.nets}
-    wanted |= {n.name.rsplit("/", 1)[-1] for n in design.nets}
-    low = text.lower()
-    for name in wanted - {""}:
+def _found(text: str, design: Design) -> dict[str, int]:
+    """The parts and nets of the design in a message, with the place of the first mention."""
+    wanted = {p.ref: p.ref for p in design.parts}
+    for net in design.nets:
+        wanted.setdefault(net.name, net.name)
+        wanted.setdefault(net.name.rsplit("/", 1)[-1], net.name)
+    wanted.pop("", None)
+    low, found = text.lower(), {}
+    for name, full in wanted.items():
         # A net called IN must not be found in "put this in the corner".
         loose = any(c.isdigit() for c in name)
         if (name.lower() in low) if loose else (name in text):
             flags = re.IGNORECASE if loose else 0
-            if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, flags):
-                return True
-    return False
+            if hit := re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, flags):
+                found[full] = min(hit.start(), found.get(full, hit.start()))
+    return found
+
+
+def names(text: str, design: Design) -> bool:
+    """Whether a message names a part or net of the design itself."""
+    return bool(_found(text, design))
+
+
+def named(text: str, design: Design) -> list[str]:
+    """The named parts and nets in the order of the message. "A" and "7" are mostly plain words."""
+    found = _found(text, design)
+    plain = {n for n in found if n.isdigit() or len(n) == 1}
+    return sorted(found.keys() - plain, key=lambda n: (found[n], n))
+
+
+def about_named(
+    design: Design, every: list[str], run: Run | None, facts: dict[str, PartFacts]
+) -> dict[str, Any]:
+    data: dict[str, Any] = {"parts": [], "nets": [], "in_short": []}
+    for name in every[:IN_FULL]:
+        if design.part(name):
+            data["parts"].append(
+                describe.part_data(design, name, run, facts) | _place(design, name)
+            )
+        else:
+            data["nets"].append(describe.net_data(design, name, run))
+    for name in every[IN_FULL : IN_FULL + IN_SHORT]:
+        if design.part(name):
+            data["in_short"].append(_short(design, name, run))
+        else:
+            on = list(dict.fromkeys(n.ref for n in design.net(name).nodes))
+            data["in_short"].append({"net": name, "parts": on[:12], "parts_in_total": len(on)})
+    data["left_out"] = every[IN_FULL + IN_SHORT :][:200]
+    return {k: v for k, v in data.items() if v}
 
 
 def fill(name: str, form: type[BaseModel], args: dict[str, Any], seen: Look) -> dict[str, Any]:

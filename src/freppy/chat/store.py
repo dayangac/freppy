@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import os
+import time
 from pathlib import Path
 from typing import Any, Literal
 
@@ -76,6 +78,12 @@ class ChatStore(RunStore):
     def append(self, event: ChatEvent) -> None:
         with self._log.open("a", encoding="utf-8") as f:
             f.write(event.model_dump_json() + "\n")
+
+    def refuse(self, name: str, args: str, reason: str) -> None:
+        """Keep a call that never ran, so that a miss can be explained later."""
+        kept = {"ts": time.time(), "name": name, "args": args, "reason": reason}
+        with (self.dir / "refused.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(kept, ensure_ascii=False) + "\n")
 
     def tail(self, offset: int = 0) -> tuple[list[ChatEvent], int]:
         """Complete events from a byte offset on, and the offset after them."""

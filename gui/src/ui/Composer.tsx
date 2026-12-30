@@ -19,6 +19,7 @@ export interface ComposerProps {
   onText: (t: string) => void
   onSend: () => void
   working: boolean
+  job?: boolean
   busy: boolean
   config: ChatConfig
   onConfig: (c: ChatConfig) => void
@@ -91,7 +92,7 @@ export function Composer(p: ComposerProps) {
         {p.design && <span className="chip"><Icon name="clip" size={12} />{designName(p.design)}<button type="button" aria-label={`Remove ${designName(p.design)}`} onClick={() => p.onDesign(null)}><Icon name="close" size={12} /></button></span>}
         <PointChip />
         <textarea ref={area} rows={1} value={p.text} placeholder={p.placeholder} aria-label="Message" onChange={(e) => p.onText(e.target.value)} onKeyDown={onKey} />
-        <button type="button" className="send" disabled={!ready || p.working} onClick={p.onSend} aria-label="Send" title={p.working ? 'Wait until freppy is done, or stop it' : 'Send'}><Icon name="send" size={18} /></button>
+        <button type="button" className="send" disabled={!ready || p.working} onClick={p.onSend} aria-label="Send" title={p.working ? (p.job ? 'Wait for the answer to your last message' : 'Wait until freppy is done, or stop it') : 'Send'}><Icon name="send" size={18} /></button>
       </div>
       {sent && <p className="sent" role="status">{sent}</p>}
       <div className={`pills ${more ? 'more' : ''}`}>

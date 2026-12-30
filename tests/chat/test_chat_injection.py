@@ -49,6 +49,7 @@ async def test_an_obeying_model_still_starts_nothing(desk, name):
         step("", ("open_design", {"design": "tiny"})),
         step("", (name, args), ("approve", {"finding": "en-floating"})),
         step("Two parts."),
+        step("Two parts."),
         world=poisoned(),
         consent=lambda call: False,
     )

@@ -200,7 +200,12 @@ def test_a_place_is_told_in_millimetres():
         pads=[Pad(ref="R1", x=3, **pad), Pad(ref="U1", x=8, rotation=90, **pad)],
     )  # fmt: skip
     part = look(d, Pointed(source=HERE, refs=["R1"]), "this", None, {}).data["parts"][0]
-    assert part["mm_from_pads_to_edge"] == {"left": 2, "right": 16, "top": 4.5, "bottom": 4.5}
+    assert part["mm_from_this_part_to_each_board_edge"] == {
+        "left": 2,
+        "right": 16,
+        "top": 4.5,
+        "bottom": 4.5,
+    }
     assert part["nearest_parts"] == [{"ref": "U1", "value": "REG", "mm_between_pads": 3.5}]
 
 

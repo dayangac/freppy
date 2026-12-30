@@ -38,9 +38,9 @@ JSON bodies use the models in `src/freppy/models.py`. The server binds to 127.0.
 | GET | `/api/chats` | | `[Chat]`, last used first, with `items: []` |
 | POST | `/api/chats` | `{config?: ChatConfig, design_path?: str, run_id?: str, build_id?: str}` | `Chat`; with an id it starts with that run's or build's finished `action` item, 404 if there is none |
 | GET | `/api/chats/{id}` | | `Chat` |
-| PATCH | `/api/chats/{id}` | `{title?, config?, design_path?}` | `Chat` |
+| PATCH | `/api/chats/{id}` | `{title?, config?, design_path?}` | `Chat`; 409 for another config or design while a check or a build of this chat runs |
 | DELETE | `/api/chats/{id}` | | 204; its runs and builds stay |
-| POST | `/api/chats/{id}/messages` | `{text: str, about?: Pointed}` | `Chat`; 409 while it is working |
+| POST | `/api/chats/{id}/messages` | `{text: str, about?: Pointed}` | `Chat`; 409 while the model is answering. Possible while a check or a build runs |
 | POST | `/api/chats/{id}/stop` | | `Chat`; ends the turn, a check is cancelled and a build keeps its boards |
 | GET | `/api/chats/{id}/events` | `?after=<seq>` | SSE; each `data:` is one `ChatEvent`, `id:` is `seq` |
 | GET | `/api/bench` | | newest `bench/results/summary.json`, or `null` |
@@ -102,6 +102,9 @@ A chat is a conversation with an agent that can only use freppy's own actions: l
 - `ask` is a question to the user, with `options` as buttons. An answer is a normal message.
 - Repairs are approved only by the user, through `/api/runs/{id}/approvals/{finding_id}`. The agent cannot approve, and a typed "yes" does not approve either.
 - `Pointed` is what the user chose on the board: `{source: Source, refs, nets, pin?}`, at most 500 parts and 50 nets; `pin` belongs to the one part in `refs`. Words like "this" in the message mean it, its board becomes the active one, and the model gets the facts about it. The `user` item keeps it as its only target; that target does not move the panel.
+- While a check or a build runs, a message is answered beside it, one at a time. Actions that only look things up or write files of their own work; a second job, an edit of the board or a finish is refused by code, with what is running. The model gets the progress as facts, without a time that is left. The first `say`, `ask` or `error` after such a message is its whole answer; the result of the job follows as its own item. A tenth of what is left of the money, calls and tokens (at most 0.25 dollars, 10 calls, 200000 tokens) is kept for the chat when a job starts, and answers stop when it is used up.
+- A call that is refused before it runs is kept in `refused.jsonl` beside the chat's events, with name, arguments and reason; it is no item. After a call in a wrong form the model gets the right form and at least one more step, if steps are left.
+- Parts and nets that a message names come with their facts in the model's state (`user_names`), read by code at each step: the first three in full, 30 more in short. They are taken from the board the chat works on, or from the one pointed at if a running job keeps another one active.
 - `Chat.status` is `waiting` when a repair needs an approval or an `ask` needs an answer.
 - `targets` are links into the side panel. The newest `action` or `say` item with targets decides what the panel shows, unless the user has pinned a tab.
 - A target with `design_path` and no `run_id` shows a design that was never checked.

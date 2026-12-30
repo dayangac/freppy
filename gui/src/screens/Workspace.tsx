@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { DEFAULT_CHAT, type Chat, type ChatConfig, type ChatPatch, type Target } from '../api/chat-types'
+import { besideJob } from '../lib/beside-job'
 import { NO_VIEW, newestTarget, subjectsOf, viewOf, type PanelView } from '../lib/chat-state'
 import { useCommands } from '../lib/commands'
 import { useDrop } from '../lib/drop'
@@ -111,6 +112,7 @@ function View({ chat, alone, put, reconnecting, view, setView, ...p }: ViewProps
   }, [])
 
   const working = chat.status === 'working'
+  const beside = besideJob(chat)
   // The server starts a chat only about a check or build that has ended.
   const pending = !!alone && !(chat.run_ids.every((id) => { const s = live.runs[id]?.state.run?.status; return s && isTerminal(s) }) && chat.build_ids.every((id) => live.builds[id]?.done))
   const now = useMemo<Now | null>(() => {
@@ -194,8 +196,8 @@ function View({ chat, alone, put, reconnecting, view, setView, ...p }: ViewProps
               {(problem || up.note) && <p className={problem ? 'problem' : 'dim'} role="status">{problem ?? up.note}</p>}
               {!pending && <Composer
                 text={text} onText={setText} onSend={async () => { const t = text; setText(''); if (!(await say(t.trim(), aboutOf(view, live.builds, getPointed())))) setText((now) => now || t) }}
-                working={working} busy={busy || up.busy} config={wanted ?? chat.config} onConfig={configure} machines={p.machines} models={p.models} cost={cost}
-                design={chat.design_path} onDesign={(design_path) => patch({ design_path })} onFiles={up.send} placeholder={working ? 'Your next message' : alone ? 'Ask about this' : 'Reply'} focusKey={chat.id}
+                working={working && beside !== 'idle'} job={beside !== null} busy={busy || up.busy} config={wanted ?? chat.config} onConfig={configure} machines={p.machines} models={p.models} cost={cost}
+                design={chat.design_path} onDesign={(design_path) => patch({ design_path })} onFiles={up.send} placeholder={beside === 'idle' ? 'Ask while it runs' : beside ? 'Answering' : working ? 'Your next message' : alone ? 'Ask about this' : 'Reply'} focusKey={chat.id}
               />}
           </div>}
           {over && <div className="drop-here">Drop to attach</div>}

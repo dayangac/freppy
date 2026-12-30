@@ -160,7 +160,8 @@ async def test_show_and_targets(desk):
     ],
 )
 async def test_refused_actions_go_back_to_the_model(desk, call, says):
-    d = desk(step("", call), step("I could not do that."))
+    # A call in a wrong form gets a further step.
+    d = desk(step("", call), *[step("I could not do that.")] * 2)
     chat = await d.say("go")
     result = last_result(d)
     assert (result["ok"], says in result["error"]) == (False, True), result

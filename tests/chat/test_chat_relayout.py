@@ -14,7 +14,12 @@ def relayout(**args):
 
 
 async def test_the_settings_of_the_chat_go_into_each_build(desk):
-    d = desk(step("", BUILD), step("Done."), step("", ("build_again", {"change": "red LED"})), step("Red."))
+    d = desk(
+        step("", BUILD),
+        step("Done."),
+        step("", ("build_again", {"change": "red LED"})),
+        step("Red."),
+    )
     chat = d.chats.create(ChatConfig(outline=CIRCLE, layers=1))
     chat = await d.say("build a blinky", chat)
     await d.say("red LED", chat)

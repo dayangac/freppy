@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import difflib
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
@@ -151,9 +152,12 @@ async def list_designs(agent: Agent, args: NoArgs) -> Outcome:
 async def open_design(agent: Agent, args: OpenDesign) -> Outcome:
     path = agent.find_design(args.design)
     design = await agent.load(path)
-    agent.activate(path)
+    aside = agent.locked(path)
+    if not aside:
+        agent.activate(path)
     run = agent.last_check(path)
     brief = describe.design_brief(design)
+    tab = "board" if design.board else "circuit"
     return Outcome(
         f"{design.name}: {describe.number(len(design.parts), 'part')}, "
         f"{describe.number(len(design.nets), 'net')}",
@@ -162,8 +166,13 @@ async def open_design(agent: Agent, args: OpenDesign) -> Outcome:
             **brief,
             "parts_list": describe.parts_list(design),
             "last_check": describe.check_brief(run) if run else "never checked",
-        },
-        agent.panel("check", "board" if design.board else "circuit"),
+        }
+        | (
+            {"note": f"Only looked at. {agent.running()}, so the active board stays."}
+            if aside
+            else {}
+        ),
+        [Target(tab=tab, design_path=path)] if aside else agent.panel("check", tab),
     )
 
 
@@ -323,21 +332,44 @@ ACTIONS: dict[str, Action] = {
 
 ACTIONS |= feature_actions(ACTIONS)
 
+# These read, or write only files of their own. Any other action waits for the running job.
+READERS = {
+    "list_designs", "open_design", "find", "show", "stop_job", "list_blocks", "show_models",
+    "show_schematic", "first_test_sheet", "pin_header", "does_it_fit", "compare_versions",
+    "swap_part", "convert_part", "prepare_order",
+}  # fmt: skip
+
+
+def beside_a_job(name: str, action: Action, args: Args) -> bool:
+    """Whether an action can be done while a check or a build runs."""
+    return name in READERS and not action.job and not getattr(args, "make", False)
+
+
 EXPECTED = (ActionError, NotFound, Conflict, ValueError, OSError)
 
 
 def guide() -> str:
     """The actions as the model reads them, made from the argument types."""
-    out = []
-    for name, action in ACTIONS.items():
-        out.append(f"- {name}: {action.about}")
-        schema = action.args.model_json_schema()
-        for arg, info in schema.get("properties", {}).items():
-            kinds = [k for k in info.get("anyOf", [info]) if k.get("type") != "null"]
-            kind = "/".join(
-                "|".join(map(repr, k["enum"])) if "enum" in k else k.get("type", "") for k in kinds
-            )
-            need = "required" if arg in schema.get("required", []) else "optional"
-            about = f": {info['description']}" if "description" in info else ""
-            out.append(f"    {arg} ({kind}, {need}){about}")
+    return "\n".join(form(name) for name in ACTIONS)
+
+
+def form(name: str) -> str:
+    """One action with its fields and their allowed values."""
+    action = ACTIONS[name]
+    out = [f"- {name}: {action.about}"]
+    schema = action.args.model_json_schema()
+    for arg, info in schema.get("properties", {}).items():
+        kinds = [k for k in info.get("anyOf", [info]) if k.get("type") != "null"]
+        kind = "/".join(
+            "|".join(map(repr, k["enum"])) if "enum" in k else k.get("type", "") for k in kinds
+        )
+        need = "required" if arg in schema.get("required", []) else "optional"
+        about = f": {info['description']}" if "description" in info else ""
+        out.append(f"    {arg} ({kind}, {need}){about}")
     return "\n".join(out)
+
+
+def right_form(name: str) -> str:
+    """The form of an action, or for an unknown name that of the nearest one."""
+    near = [name] if name in ACTIONS else difflib.get_close_matches(name, ACTIONS, 1)
+    return form(near[0]) if near else f"one of: {', '.join(ACTIONS)}"
