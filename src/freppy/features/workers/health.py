@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
+import re
 import shutil
 import tempfile
 import time
@@ -14,9 +14,9 @@ from pydantic import Field
 from ...models import BuildConfig, ChatConfig, Model, RunConfig, Usage, WorkerChoice
 from ...review.worker import CallFailed, run_program
 from .choose import SHIPPED
-from .codex import child_env
 from .http import Refused, fetch
-from .settings import HTTP, PROGRAMS, Endpoint, Place, Settings, load_settings
+from .programs import PROGRAMS, environment, version_in
+from .settings import HTTP, Endpoint, Place, Settings, load_settings
 
 PROBE_SECONDS = 15
 KEPT_SECONDS = 60
@@ -39,56 +39,102 @@ class WorkerState(Model):
     address: str | None = None
     key_env: str | None = None
     problem: str = ""
+    version: str | None = None
+    too_old: bool = False
+    off: str = ""
 
     @property
     def ready(self) -> bool:
-        return self.installed and self.signed_in is not False and self.reachable is not False
+        usable = self.installed and not self.too_old and not self.off
+        return usable and self.signed_in is not False and self.reachable is not False
+
+    @property
+    def state(self) -> str:
+        """The one state that the page and the terminal show."""
+        if self.off:
+            return "Switched off"
+        if not self.installed:
+            return "Not installed"
+        if self.reachable is False:
+            return "Does not answer"
+        if self.too_old:
+            return "Too old"
+        if self.kind == "address":
+            if self.signed_in is False:
+                return "Key missing or refused"
+            return "Not contacted yet" if self.reachable is None else "Connected"
+        return "Not signed in" if self.signed_in is False else "Connected"
+
+    def shown(self) -> dict[str, Any]:
+        return self.model_dump() | {"ready": self.ready, "state": self.state}
 
 
-async def _output(args: list[str]) -> tuple[bytes, int | None]:
+async def _output(worker: str, args: list[str]) -> tuple[bytes, int | None]:
     with tempfile.TemporaryDirectory(prefix="worker-") as tmp:
-        env = child_env() if os.path.basename(args[0]).startswith("codex") else dict(os.environ)
         out, err, code = await run_program(
-            args, "", cwd=tmp, env=env, limit=PROBE_SECONDS, label="health", lost=Usage()
-        )
+            args, "", cwd=tmp, env=environment(worker), limit=PROBE_SECONDS, label="health",
+            lost=Usage(),
+        )  # fmt: skip
         return out or err, code
 
 
-async def _claude() -> WorkerState:
+async def _program(name: str, signed_in: Any, **more: Any) -> WorkerState:
+    program = PROGRAMS[name]
     state = WorkerState(
-        worker="claude-cli", title="Claude CLI", kind="program", price="known",
-        model_runs="internet", models=[SHIPPED.model],
+        worker=name, title=program.title, kind="program", model_runs="internet",
+        off=program.off, problem=program.off, **more,
     )  # fmt: skip
-    if (exe := shutil.which(PROGRAMS["claude-cli"])) is None:
-        return state.model_copy(update={"installed": False, "problem": "The program is not here."})
+    if (exe := shutil.which(program.exe)) is None:
+        state.installed = False
+        state.problem = program.off or "The program is not on this computer."
+        return state
+    if program.off:
+        # Starting it, even for its version, can make it update itself.
+        return state
     try:
-        out, _ = await _output([exe, "auth", "status"])
-        state.signed_in = bool(json.loads(out)["loggedIn"])
-    except (CallFailed, OSError, ValueError, KeyError, TypeError):
-        state.problem = "It did not say whether it is signed in."
+        out, code = await _output(name, [exe, "--version"])
+        state.version = version_in(out.decode(errors="replace"))
+        if code or state.version is None:
+            raise ValueError("no version")
+        text, _ = await _output(name, [exe, *program.help_args])
+        options = set(re.findall(rb"--[a-z][a-z-]*", text))
+        if any(need.encode() not in options for need in program.needs):
+            state.too_old, state.problem = True, "Update it, then check again."
+            return state
+        # Its own command, so that nobody here has to open its credential files.
+        await signed_in(exe, state)
+    except (CallFailed, OSError, ValueError, KeyError, TypeError, AttributeError):
+        state.reachable = False
+        state.problem = "The program is here, but did not answer as expected."
+        return state
     if state.signed_in is False:
-        state.problem = "Not signed in. Run: claude auth login"
+        state.problem = f"Sign in with: {' '.join(program.sign_in)}"
     return state
+
+
+async def _claude() -> WorkerState:
+    async def signed_in(exe: str, state: WorkerState) -> None:
+        out, _ = await _output("claude-cli", [exe, "auth", "status"])
+        state.signed_in = bool(json.loads(out)["loggedIn"])
+
+    return await _program("claude-cli", signed_in, price="known", models=[SHIPPED.model])
 
 
 async def _codex() -> WorkerState:
-    state = WorkerState(
-        worker="codex-cli", title="Codex CLI", kind="program", model_runs="internet"
-    )
-    if (exe := shutil.which(PROGRAMS["codex-cli"])) is None:
-        return state.model_copy(update={"installed": False, "problem": "The program is not here."})
-    try:
-        # Its own command, so that nobody here has to open its credential files.
-        _, code = await _output([exe, "login", "status"])
+    async def signed_in(exe: str, state: WorkerState) -> None:
+        _, code = await _output("codex-cli", [exe, "login", "status"])
+        if code not in (0, 1):
+            raise ValueError("no login status")
         state.signed_in = code == 0
-        out, _ = await _output([exe, "debug", "models", "--bundled"])
+        out, _ = await _output("codex-cli", [exe, "debug", "models", "--bundled"])
         listed = json.loads(out)["models"]
         state.models = [str(m["slug"]) for m in listed if m.get("visibility") == "list"]
-    except (CallFailed, OSError, ValueError, KeyError, TypeError, AttributeError):
-        state.problem = "It did not answer as expected."
-    if state.signed_in is False:
-        state.problem = "Not signed in. Run: codex login"
-    return state
+
+    return await _program("codex-cli", signed_in)
+
+
+async def _agy() -> WorkerState:
+    return await _program("agy-cli", None)
 
 
 def _endpoint(name: str, endpoint: Endpoint) -> WorkerState:
@@ -102,17 +148,23 @@ def _endpoint(name: str, endpoint: Endpoint) -> WorkerState:
     )  # fmt: skip
 
 
+async def probe(name: str) -> WorkerState:
+    """The state of a program right now."""
+    state = await {"codex-cli": _codex, "claude-cli": _claude, "agy-cli": _agy}[name]()
+    _seen[name] = time.monotonic(), state
+    return state
+
+
 async def list_workers(settings: Settings, *, fresh: bool = False) -> list[WorkerState]:
     """Every worker. Programs are asked for their state; addresses are not contacted."""
 
-    async def kept(name: str, probe: Any) -> WorkerState:
+    async def kept(name: str) -> WorkerState:
         at, state = _seen.get(name, (0.0, None))
         if fresh or state is None or time.monotonic() - at > KEPT_SECONDS:
-            state = await probe()
-            _seen[name] = time.monotonic(), state
+            return await probe(name)
         return state
 
-    programs = await asyncio.gather(kept("claude", _claude), kept("codex", _codex))
+    programs = await asyncio.gather(*(kept(name) for name in PROGRAMS))
     return [*programs, *(_endpoint(n, e) for n, e in sorted(settings.endpoints.items()))]
 
 

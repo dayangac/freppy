@@ -8,6 +8,7 @@ from ...models import ModelJob, RunConfig, WorkerChoice
 from ...review.worker import ClaudeCliWorker
 from .codex import CodexCliWorker
 from .http import HttpWorker
+from .programs import PROGRAMS
 from .rules import Rules, no_looser
 from .settings import HTTP, Settings, load_settings
 
@@ -30,6 +31,8 @@ def open_worker(choice: WorkerChoice, settings: Settings) -> Worker:
     name = choice.worker.removeprefix(HTTP)
     if choice.worker.startswith(HTTP) and name in settings.endpoints:
         return HttpWorker(choice.model, settings.endpoints[name])
+    if (program := PROGRAMS.get(choice.worker)) and program.off:
+        raise ValueError(f"{choice.worker} is switched off: {program.off}")
     raise ValueError(f"unknown worker: {choice.worker}")
 
 

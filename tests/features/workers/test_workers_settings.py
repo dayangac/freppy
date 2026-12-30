@@ -42,6 +42,7 @@ def own_config(tmp_path, monkeypatch):
 
     monkeypatch.setattr(health, "_claude", program)
     monkeypatch.setattr(health, "_codex", program)
+    monkeypatch.setattr(health, "_agy", program)
     monkeypatch.setattr(health, "_seen", {})
 
 
@@ -184,6 +185,17 @@ def test_saving_checks_the_names_and_does_not_repeat_a_key(tmp_path):
     assert not config_file().exists()
     good = {"endpoints": {"lm": {"address": LOCAL}}, "default": {"worker": "http:lm", "model": "m"}}
     assert call(engine, "POST", "/settings", good).json()["settings"]["default"]["model"] == "m"
+
+
+def test_an_address_is_not_called_connected_before_it_answered():
+    def state(**known):
+        made = health.WorkerState(worker="http:a", title="a", kind="address", model_runs="x")
+        return made.model_copy(update=known).state
+
+    assert state() == "Not contacted yet"
+    assert state(reachable=True) == "Connected"
+    assert state(reachable=False) == "Does not answer"
+    assert state(signed_in=False) == "Key missing or refused"
 
 
 def test_a_page_with_old_settings_cannot_undo_newer_ones(tmp_path):

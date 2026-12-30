@@ -33,6 +33,7 @@ export interface ComposerProps {
   focusKey: string
 }
 
+const CONNECT = 'connect'
 export function Composer(p: ComposerProps) {
   const area = useRef<HTMLTextAreaElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -117,9 +118,10 @@ export function Composer(p: ComposerProps) {
           />
         ) : (
           <Pill label="Model" value={nameOf(mine)}>
-            <select value={keyOf(mine)} onChange={(e) => { const c = models.find((m) => keyOf(m) === e.target.value); if (c) p.onConfig({ ...p.config, ...c }); else setNaming(true) }}>
+            <select value={keyOf(mine)} onChange={(e) => { if (e.target.value === CONNECT) { location.hash = '#/x/integrations'; return } const c = models.find((m) => keyOf(m) === e.target.value); if (c) p.onConfig({ ...p.config, ...c }); else setNaming(true) }}>
               {models.map((m) => <option key={keyOf(m)} value={keyOf(m)}>{nameOf(m)}</option>)}
               <option value="">Other model</option>
+              <option value={CONNECT}>Connect a model</option>
             </select>
           </Pill>
         )}

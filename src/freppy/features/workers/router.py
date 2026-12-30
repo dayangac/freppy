@@ -10,8 +10,11 @@ from ...engine.modules import check_model
 from ...models import Model
 from .choose import SHIPPED, maker_applies, open_worker
 from .health import check_endpoint, list_workers
+from .kicad import kicad_state
+from .programs import PROGRAMS, view_of
 from .rules import FILE, Rules, RulesError, read_rules
 from .settings import HTTP, Settings, load_settings, revision_of, save_settings
+from .signin import SignIn
 
 PRESETS = [
     {"name": "ollama", "address": "http://localhost:11434/v1"},
@@ -25,6 +28,10 @@ class Check(Model):
 
     worker: str
     address: str
+
+
+class Start(Model):
+    worker: str
 
 
 def checked(settings: Settings) -> Settings:
@@ -66,13 +73,15 @@ def limit_lines(rules: Rules) -> list[dict[str, str]]:
 
 def make_router(engine: Any) -> APIRouter:
     router = APIRouter()
+    signing = SignIn()
 
     def view(settings: Settings, workers: list[Any]) -> dict[str, Any]:
         return {
-            "workers": [w.model_dump() | {"ready": w.ready} for w in workers],
+            "workers": [w.shown() for w in workers],
             "settings": settings.model_dump() | {"revision": revision_of(settings)},
             "shipped": SHIPPED.model_dump(),
             "presets": [p for p in PRESETS if p["name"] not in settings.endpoints],
+            "programs": [view_of(p) for p in PROGRAMS.values()],
         }
 
     @router.get("")
@@ -89,7 +98,23 @@ def make_router(engine: Any) -> APIRouter:
         if endpoint.address != body.address:
             raise ValueError("the address has changed; load the page again")
         state = await check_endpoint(name, endpoint)
-        return state.model_dump() | {"ready": state.ready}
+        return state.shown()
+
+    @router.get("/kicad")
+    def kicad() -> dict[str, Any]:
+        return kicad_state()
+
+    @router.get("/signin")
+    async def signin() -> dict[str, Any]:
+        return signing.view()
+
+    @router.post("/signin")
+    async def start(body: Start) -> dict[str, Any]:
+        return signing.start(body.worker)
+
+    @router.post("/signin/cancel")
+    async def cancel() -> dict[str, Any]:
+        return await signing.cancel()
 
     @router.post("/settings")
     async def save(body: dict[str, Any]) -> dict[str, Any]:

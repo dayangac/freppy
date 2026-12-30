@@ -11,6 +11,8 @@ from ...engine.report import unmeasured
 from ...models import ModelJob, RunConfig, WorkerChoice
 from .choose import SHIPPED
 from .health import SENT, WorkerState, check_endpoint, list_workers, where
+from .kicad import kicad_state
+from .programs import PROGRAMS
 from .settings import HTTP, Endpoint, Settings, load_settings, save_settings
 
 JOBS = get_args(ModelJob)
@@ -42,11 +44,13 @@ def _save(settings: Settings) -> None:
 
 
 def _show(state: WorkerState) -> None:
-    word = "ready" if state.ready else "not ready"
-    if state.ready and state.kind == "address" and state.reachable is None:
-        word = "not contacted yet"
-    line = f"{state.worker:<16} {word}, price {state.price}, model runs: {state.model_runs}"
-    typer.echo(line + (f", {state.address}" if state.address else ""))
+    named = f"{state.title} {state.version or ''}".strip() if state.kind == "program" else ""
+    line = f"{state.worker:<16} {state.state}"
+    if state.ready:
+        line += f", price {state.price}, model runs: {state.model_runs}"
+    typer.echo(line + "".join(f", {_plain(x)}" for x in (named, state.address) if x))
+    if state.off:
+        typer.echo(f"  {PROGRAMS[state.worker].terms}")
     if state.problem:
         typer.echo(f"  {_plain(state.problem)}")
     if state.models:
@@ -63,6 +67,13 @@ def add_commands(app: typer.Typer) -> None:
         settings = _settings()
         for state in asyncio.run(list_workers(settings, fresh=True)):
             _show(state)
+            if not state.installed and not state.off:
+                typer.echo(f"  how to install it: {PROGRAMS[state.worker].install_page}")
+        kicad = kicad_state()
+        where_is = f", {kicad['version']}, {kicad['path']}" if kicad["path"] else ""
+        typer.echo(f"{'kicad':<16} {kicad['state']}{_plain(where_is)}")
+        if kicad["problem"]:
+            typer.echo(f"  {_plain(kicad['problem'])}")
         typer.echo(f"\ndefault: {where(settings.default or SHIPPED, settings)}")
         for job, choice in settings.jobs.items():
             typer.echo(f"{job}: {where(choice, settings)}")

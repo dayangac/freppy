@@ -10,8 +10,10 @@ import { isTerminal } from '../lib/run-state'
 import { ago } from '../lib/text'
 import type { Past } from '../lib/use-chats'
 import { useUpload } from '../lib/use-upload'
+import { nothingConnected, PAGE } from '../features/integrations/data'
 import { useModelChoices } from '../features/workers/choices'
 import { Composer } from '../ui/Composer'
+import { Notice } from '../ui/kit'
 import { Shot } from '../ui/Shot'
 import { SideButton } from '../ui/SideButton'
 
@@ -37,7 +39,7 @@ function Cards({ title, cards }: { title: string; cards: CardProps[] }) {
 export function NewChat(p: SharedProps) {
   const [text, setText] = useState('')
   const [config, setConfig] = useState<ChatConfig>(DEFAULT_CHAT)
-  const { first } = useModelChoices()
+  const { first, view } = useModelChoices()
   useEffect(() => { if (first) setConfig((c) => (c === DEFAULT_CHAT ? { ...c, ...first } : c)) }, [first])
   const [design, setDesign] = useState<string | null>(null)
   const [designs, setDesigns] = useState<DesignEntry[] | null>(null)
@@ -87,6 +89,7 @@ export function NewChat(p: SharedProps) {
       <div className="start-scroll">
         <div className="start-in">
           <h1>What board do you want to build or check?</h1>
+          {view && nothingConnected(view) && <Notice kind="warning" title="No model is connected yet." action={<a className="button primary" href={PAGE}>Connect one</a>}>freppy needs one to build, chat and look for faults.</Notice>}
           <Composer
             text={text} onText={setText} onSend={send} working={false} busy={busy || up.busy} config={config} onConfig={(c) => { setConfig(c); made.current = null }} machines={p.machines} models={p.models}
             cost={0} design={design} onDesign={attach} onFiles={up.send} placeholder="Describe a board, or attach one to check" focusKey="new"

@@ -17,7 +17,6 @@ from ...models import Model, ModelJob, WorkerChoice
 
 VARIABLE = "FREPPY_CONFIG"
 HTTP = "http:"
-PROGRAMS = {"claude-cli": "claude", "codex-cli": "codex"}
 ENDPOINT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,30}")
 ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
 

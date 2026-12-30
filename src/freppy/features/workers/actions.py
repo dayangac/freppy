@@ -19,12 +19,13 @@ async def show_models(agent: Any, args: NoArgs) -> Outcome:
         "default": where(settings.default or SHIPPED, settings),
         "other_jobs": {job: where(c, settings) for job, c in settings.jobs.items()},
         "workers": [
-            {"name": w.worker, "ready": w.ready, "price": w.price, "model_runs": w.model_runs,
+            {"name": w.worker, "state": w.state, "ready": w.ready, "price": w.price, "model_runs": w.model_runs,
              "problem": w.problem}
             for w in found
         ],
         "project_limits": rules["limits"],
-        "to_change": "Only the user can change this, on the page Models in the sidebar.",
+        "to_change": "Only the user can change this. The page Integrations connects a program or an "
+        "address; the page Models says which model does which job.",
     }  # fmt: skip
     return Outcome(f"{sum(w.ready for w in found)} of {len(found)} workers ready", data)
 

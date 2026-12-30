@@ -1,16 +1,14 @@
 import { useState } from 'react'
 import { useLoad } from '../../lib/use-load'
-import { Failed, Loading, Notice, Select, Table } from '../../ui/kit'
+import { Failed, Loading, Notice, Select } from '../../ui/kit'
 import { isMeasured } from '../../lib/verdict'
-import { featureJson, featureUrl } from '../api'
-import { AddAddress } from './AddAddress'
-import { JOBS, placeOf, readLimit, same, SENT, stateOf, whom, withoutEndpoint, type Choice, type Job, type Rules, type Settings, type View, type Worker } from './data'
+import { featureJson } from '../api'
+import { JOBS, readLimit, same, SENT, whom, type Choice, type Job, type Rules, type View, type Worker } from './data'
+import { url, useWorkers } from './use-workers'
 import './workers.css'
 
-const url = (path = '') => featureUrl('workers', path)
 // The field that was changed may be far below the message.
 const show = (e: HTMLElement | null) => e?.scrollIntoView({ block: 'center' })
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 interface RowProps { label: string; choice: Choice | null; base: string; judged: boolean; view: View; workers: Worker[]; busy: boolean; onPick: (c: Choice | null) => void }
 function ModelRow({ label, choice, base, judged, view, workers, busy, onPick }: RowProps) {
@@ -96,46 +94,13 @@ function ProjectRules() {
 }
 
 export function ModelsPage() {
-  const { data, error, retry } = useLoad('workers', () => featureJson<View>(url()))
-  const [saved, setSaved] = useState<View | null>(null)
-  const [asked, setAsked] = useState<Record<string, Worker>>({})
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
-  const view = saved ?? data
-
-  const save = async (settings: Settings): Promise<string | null> => {
-    setBusy(true)
-    setProblem(null)
-    try {
-      setSaved(await featureJson<View>(url('/settings'), settings))
-      return null
-    } catch (e) {
-      setProblem(text(e))
-      // What another page or the terminal has saved since must be seen before the next try.
-      await featureJson<View>(url()).then(setSaved, () => undefined)
-      return text(e)
-    } finally {
-      setBusy(false)
-    }
-  }
-  const contact = async (w: Worker) => {
-    setBusy(true)
-    setProblem(null)
-    try {
-      const found = await featureJson<Worker>(url('/check'), { worker: w.worker, address: w.address })
-      setAsked((a) => ({ ...a, [w.worker]: found }))
-    } catch (e) {
-      setProblem(text(e))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { view, workers: found, error, retry, busy, problem, save } = useWorkers()
+  const workers = found.filter((w) => !w.off)
 
   const body = () => {
     if (error) return <Failed error={error} onRetry={retry} />
     if (!view) return <Loading>Looking for models</Loading>
     const s = view.settings
-    const workers = view.workers.map((w) => { const a = asked[w.worker]; return a && a.address === w.address ? a : w })
     const setJob = (job: Job, c: Choice | null) => {
       const jobs = { ...s.jobs }
       if (c) jobs[job] = c
@@ -149,25 +114,7 @@ export function ModelsPage() {
           <h2>Who does what</h2>
           <ModelRow label="All jobs" choice={s.default} judged view={view} base={`Shipped: ${view.shipped.model}`} workers={workers} busy={busy} onPick={(c) => void save({ ...s, default: c })} />
           {JOBS.map(([job, label]) => <ModelRow key={job} label={label} choice={s.jobs[job] ?? null} judged={job !== 'build' && job !== 'chat'} view={view} base="As above" workers={workers} busy={busy} onPick={(c) => setJob(job, c)} />)}
-        </section>
-        <section>
-          <h2>Workers</h2>
-          <Table
-            label="Workers" rows={workers} keyOf={(w) => w.worker}
-            columns={[
-              { key: 'name', label: 'Name', cell: (w) => <>{w.title}{w.address && <span className="models-address">{w.address}</span>}</> },
-              { key: 'state', label: 'State', cell: (w) => <>{stateOf(w)}{w.problem && <span className="models-why">{w.problem}</span>}</> },
-              { key: 'place', label: 'Model runs on', cell: placeOf },
-              { key: 'price', label: 'Price', cell: (w) => (w.price === 'known' ? 'Known' : 'Unknown') },
-              { key: 'do', label: '', cell: (w) => w.address && (
-                <span className="models-acts">
-                  <button type="button" disabled={busy} aria-label={`Contact ${w.title}`} onClick={() => void contact(w)}>Contact</button>
-                  <button type="button" className="quiet" disabled={busy} aria-label={`Remove ${w.title}`} onClick={() => void save(withoutEndpoint(s, w.title))}>Remove</button>
-                </span>
-              ) },
-            ]}
-          />
-          <AddAddress presets={view.presets} taken={Object.keys(s.endpoints)} busy={busy} onAdd={(name, endpoint) => save({ ...s, endpoints: { ...s.endpoints, [name]: endpoint } })} />
+          <p className="models-gap"><a href="#/x/integrations">Connect more models</a></p>
         </section>
         <section>
           <h2>Limits for each check, build and chat</h2>

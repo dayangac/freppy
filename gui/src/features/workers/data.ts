@@ -5,8 +5,10 @@ export interface Settings { default: Choice | null; jobs: Partial<Record<Job, Ch
 export interface Worker {
   worker: string; title: string; kind: 'program' | 'address'; installed: boolean; signed_in: boolean | null; reachable: boolean | null
   models: string[]; price: 'known' | 'unknown'; model_runs: string; address: string | null; key_env: string | null; problem: string; ready: boolean
+  state: string; version: string | null; too_old: boolean; off: string
 }
-export interface View { workers: Worker[]; settings: Settings; shipped: Choice; presets: { name: string; address: string }[] }
+export interface Program { worker: string; through: string; sign_in: string; install: string; install_page: string; terms: string; terms_page: string; terms_read: string }
+export interface View { workers: Worker[]; settings: Settings; shipped: Choice; presets: { name: string; address: string }[]; programs: Program[] }
 export interface Rules {
   file: string; found: boolean; error: string | null; limits: { name: string; value: string; from: string }[]
   prefer?: { maker: string | null; parts: string[]; packages: string[] }; notes?: string; ignored: string[]; maker_applies?: boolean
@@ -20,20 +22,12 @@ export function whom(c: Choice, v: Pick<View, 'workers' | 'settings'>): string {
   const w = v.workers.find((x) => x.worker === c.worker)
   const address = v.settings.endpoints[c.worker.replace(/^http:/, '')]?.address
   if (c.worker.startsWith('http:')) return `${c.model} at ${address ?? 'an address that was removed'}${w ? ` (${w.model_runs})` : ''}`
-  return `${c.model} ${c.worker === 'codex-cli' ? 'at OpenAI, ' : ''}through ${w?.title ?? c.worker} (internet)`
+  return `${c.model} ${c.worker === 'codex-cli' ? 'at OpenAI, ' : ''}through ${c.worker} (internet)`
 }
 
 export const JOBS: readonly (readonly [Job, string])[] = [
   ['review', 'Look for faults'], ['facts', 'Read datasheets'], ['verify', 'Judge claims and repairs'], ['build', 'Build boards'], ['chat', 'Chat'],
 ]
-
-export function stateOf(w: Worker): string {
-  if (!w.installed) return 'Not installed'
-  if (w.signed_in === false) return w.kind === 'address' ? 'Key missing or refused' : 'Not signed in'
-  if (w.reachable === false) return 'No answer'
-  if (w.kind === 'address' && w.reachable === null) return 'Not contacted yet'
-  return 'Ready'
-}
 
 const PLACE: Record<string, string> = { 'this computer': 'This computer', 'your network': 'Your network', internet: 'Internet' }
 export const placeOf = (w: Worker) => PLACE[w.model_runs] ?? w.model_runs

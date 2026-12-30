@@ -1,6 +1,6 @@
 # Models and project rules
 
-freppy works with the model of your choice, and a project can bring its own limits. Page: **Models** in the sidebar. Command: `freppy workers`.
+freppy works with the model of your choice, and a project can bring its own limits. Page: **Models** in the sidebar. Command: `freppy workers`. How to connect a program or an address: [Integrations](integrations.md).
 
 ## Workers
 
@@ -12,7 +12,8 @@ freppy works with the model of your choice, and a project can bring its own limi
 
 Every worker keeps the same promises: no tools, no shell, no file writes, answers checked against a schema, a time limit, a bounded number of retries, and usage counted for failed calls too.
 
-- freppy never signs in for you and never opens a credential file. It asks the program for its state.
+- freppy never opens a credential file. It asks the program for its state, and can start the program's own sign-in for you.
+- `agy-cli` (Antigravity) is switched off; [Integrations](integrations.md) says why.
 - The Codex CLI runs with its tools, plugins, skills, memories and your personal instructions switched off, and keeps no session. Should a tool get through, its sandbox has no writing, no network and no home folder, and the answer is thrown away.
 - An HTTP address gets one kind of request, `POST <address>/chat/completions`. Redirects and proxies from the environment are not followed, so texts go only to the address you see.
 - Workers without tools get datasheets as text in the prompt, up to about 80,000 tokens. Longer ones are cut to the pages that tell the most, and the model is told which pages are missing. Set `--context` for a model that takes less.
