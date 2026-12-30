@@ -78,6 +78,11 @@ def meaning(text: str) -> tuple[set[str], set[str]]:
     return said, marks
 
 
+def literal(text: str) -> frozenset[str]:
+    """The words of a name as they are written, without turning them into others."""
+    return frozenset(w for w in split(text) if w not in _EMPTY)
+
+
 def net_text(net: str | None) -> str:
     if not net or names.is_auto(net):
         return ""

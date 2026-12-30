@@ -128,6 +128,121 @@ def test_d2_of_a_xiao_is_gpio_4(tmp_path):
     assert (result.rows[0].number, result.state) == ("1", "no")
 
 
+XIAO_NETS = {"D1": "ws2812b", "D4": "SDA", "D5": "SCL", "D7": "led", "SDA": "SDA", "SCL": "SCL"}
+
+
+def printed(value, names, nets=None):
+    """A module that only knows the names printed on it."""
+    nets = nets or XIAO_NETS
+    supply = {"3V3": "+3V3", "GND": "GND", "5V": "+5V"}
+    pins = {str(i + 1): (n, supply.get(n) or nets.get(n), "power_in" if n in supply else "passive") for i, n in enumerate([*names, *supply])}
+    return design(
+        part("M1", value, pins), two("R1", "1k", "led", "Net-(D1-A)"),
+        part("D1", "LED", {"1": ("K", "GND"), "2": ("A", "Net-(D1-A)")}, "Device:LED"),
+        part("D2", "WS2812B", {"1": ("VDD", "+5V", "power_in"), "2": ("DOUT", None, "output"), "3": ("GND", "GND", "power_in"),
+                               "4": ("DIN", "ws2812b", "input")}, "LED:WS2812B"),
+        part("J1", "Conn_01x04", {"1": ("Pin_1", "GND"), "2": ("Pin_2", "+3V3"), "3": ("Pin_3", "SDA"), "4": ("Pin_4", "SCL")}),
+    )  # fmt: skip
+
+
+D_NAMES = [f"D{n}" for n in range(11)]
+GENERIC = "Module_XIAO_Generic_SocketSMD"
+
+
+def lights(tmp_path, d, led, strip, sda, scl, **ask):
+    text = f"#include <Wire.h>\nconst int LED = {led};\nconst int WS2812B_PIN = {strip};"
+    return simple(tmp_path, text, d, f"Wire.begin({sda}, {scl}); pinMode(LED, OUTPUT); pinMode(WS2812B_PIN, OUTPUT);", **ask)
+
+
+@pytest.mark.parametrize(("name", "numbers"), [("s3", (44, 2, 5, 6)), ("c3", (20, 3, 6, 7)), ("c6", (17, 1, 22, 23))])
+def test_the_named_board_says_which_gpio_a_printed_name_is(tmp_path, name, numbers):
+    d = printed(GENERIC, D_NAMES)
+    result = lights(tmp_path, d, *numbers, board=f"seeed_xiao_esp32{name}")
+    assert ({r.number for r in result.rows}, result.state) == ({"8", "2", "5", "6"}, "yes"), result.headline
+    assert lights(tmp_path, d, "D7", "D1", "D4", "D5", board=f"seeed_xiao_esp32{name}").state == "yes"
+    led, strip, sda, scl = numbers
+    assert lights(tmp_path, d, led, strip, scl, sda, board=f"seeed_xiao_esp32{name}").state == "no"
+    assert lights(tmp_path, d, strip, led, sda, scl, board=f"seeed_xiao_esp32{name}").state != "yes"
+
+
+def test_a_printed_bus_name_is_a_gpio_too(tmp_path):
+    d = printed(GENERIC, ["D0", "D1", "D2", "D3", "SDA", "SCL", "D6", "D7", "D8", "D9", "D10"])
+    assert lights(tmp_path, d, 44, 2, 5, 6, board="seeed_xiao_esp32s3").state == "yes"
+    assert lights(tmp_path, d, 44, 2, 6, 5, board="seeed_xiao_esp32s3").state == "no"
+
+
+@pytest.mark.parametrize("numbers", [(44, 2, 5, 6), (20, 3, 6, 7), (45, 46, 47, 48)])
+def test_a_generic_module_needs_the_name_of_the_board(tmp_path, numbers):
+    result = lights(tmp_path, printed(GENERIC, D_NAMES), *numbers)
+    assert result.state == "unknown"
+    assert "seeed_xiao_esp32s3" in result.headline
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["Pico", "Pico_Socket", "Feather_Socket", "Adafruit_Feather_Generic", "Nano_Socket", "Arduino_Nano_Socket", "Arduino_Nano_33_BLE", "Arduino_Socket",
+     "ESP32_DevKit", "ESP32-DevKitC", "DOIT_ESP32_DevKit_V1", "DevKit_Socket", "ESP32-S3-DevKitC-1", "XIAO"],
+)  # fmt: skip
+@pytest.mark.parametrize("board", [None, "esp32dev", "featheresp32", "rpipico", "esp32-s3-devkitc-1", "seeed_xiao_rp2040", "arduino_nano_esp32"])
+def test_a_printed_name_never_proves_that_a_gpio_is_not_there(tmp_path, value, board):
+    names = [*(f"D{n}" for n in range(14)), "A0", "A1", "A2", "A3"]
+    d = printed(value, names, {"D1": "ws2812b", "D7": "led", "D8": "SDA", "D9": "SCL"})
+    for numbers in [(33, 27, 21, 22), (13, 12, 23, 22), (45, 46, 47, 48), ("GPIO_NUM_33", "GPIO_NUM_27", 21, 22)]:
+        result = lights(tmp_path, d, *numbers, board=board)
+        # The one pair that is settled: a Nano socket, and the Nano that sits in it.
+        if (value, board) != ("Arduino_Nano_Socket", "arduino_nano_esp32"):
+            assert "has no pin" not in bad(result), result.headline
+        assert result.state != "yes", result.headline
+
+
+def test_a_nano_socket_takes_more_than_one_nano(tmp_path):
+    names = [*(f"D{n}" for n in range(14)), *(f"A{n}" for n in range(8))]
+    d = printed("Arduino_Nano_Socket", names, {"D3": "ws2812b", "D7": "led", "A4": "SDA", "A5": "SCL"})
+    for name in (None, "nano", "arduino_nano_esp32"):
+        assert lights(tmp_path, d, "7", "3", "A4", "A5", board=name).state == "yes"
+        assert lights(tmp_path, d, "3", "7", "A4", "A5", board=name).state != "yes"
+        assert lights(tmp_path, d, "7", "3", "A5", "A4", board=name).state == "no"
+
+
+@pytest.mark.parametrize("name", ["XIAO_ESP32S3", "XIAO_ESP32C3"])
+def test_one_wrong_number_on_a_generic_module(tmp_path, name):
+    table = table_named(name).names
+    d, right = printed(GENERIC, D_NAMES), [table[x].removeprefix("GPIO") for x in ("D7", "D1", "D4", "D5")]
+    for place in range(4):
+        for other in {table[x].removeprefix("GPIO") for x in D_NAMES} - {right[place]}:
+            numbers = [other if i == place else x for i, x in enumerate(right)]
+            assert lights(tmp_path, d, *numbers, board=name).state != "yes", numbers
+
+
+def test_two_boards_named_for_one_module(tmp_path):
+    files = {
+        "app/platformio.ini": "[env:x]\nplatform = espressif32\nboard = seeed_xiao_esp32c3\nframework = arduino\n",
+        "app/src/main.cpp": "#include <Arduino.h>\n#define LED 44\nvoid setup() { pinMode(LED, OUTPUT); }\nvoid loop() {}\n",
+    }
+    assert held(tmp_path, files, printed(GENERIC, D_NAMES), board="seeed_xiao_esp32s3").state == "unknown"
+
+
+def test_an_equal_name_beats_a_word_of_the_same_meaning(tmp_path):
+    d = printed(GENERIC, D_NAMES)
+    result = lights(tmp_path, d, "D7", "D1", "D4", "D5")
+    assert result.state == "yes", result.headline
+    assert lights(tmp_path, d, "D1", "D7", "D4", "D5").state != "yes"
+
+
+def test_sda_beats_the_data_line_of_another_part(tmp_path):
+    nets = {"D1": "ws2812b", "D7": "led", "D4": "SDA", "D5": "SCL", "D8": "i2c data", "D9": "i2c clock"}
+    d = printed(GENERIC, D_NAMES, nets)
+    d.parts.append(part("J2", "Conn_01x02", {"1": ("SDA", "i2c data"), "2": ("SCL", "i2c clock")}))
+    d = design(*d.parts)
+    assert lights(tmp_path, d, "D7", "D1", "D4", "D5").state == "yes"
+    assert lights(tmp_path, d, "D7", "D1", "D8", "D9").state != "yes"
+
+
+def test_two_words_of_the_same_meaning_stay_open(tmp_path):
+    result = simple(tmp_path, "#define LAMP D7", printed(GENERIC, D_NAMES), "pinMode(LAMP, OUTPUT);")
+    assert (result.state, "just as well" in result.headline) == ("unknown", True)
+
+
 def test_a_name_of_a_core_needs_the_board(tmp_path):
     d = board("esp32")
     result = simple(tmp_path, "#include <Wire.h>", d, "Wire.begin();")

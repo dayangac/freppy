@@ -80,8 +80,8 @@ _MODULES = [
     (r"NANO[-_ ]?ESP32", "arduino_nano_nora"), (r"XIAO[-_ ]?ESP32[-_ ]?C3", "XIAO_ESP32C3"), (r"XIAO[-_ ]?ESP32[-_ ]?S3", "XIAO_ESP32S3"),
     (r"XIAO[-_ ]?ESP32[-_ ]?C6", "XIAO_ESP32C6"), (r"XIAO[-_ ]?RP2040", "seeed_xiao_rp2040"), (r"PICO[-_ ]?W\b", "rpipicow"),
     (r"(?:RASPBERRY ?PI|RPI)[-_ ]?PICO(?![-_ ]?2)", "rpipico"), (r"MEGA[-_ ]?2560", "mega"), (r"LEONARDO", "leonardo"),
-    (r"(?:ARDUINO|PRO)[-_ ]?MICRO", "leonardo"), (r"ARDUINO[-_ ]?UNO(?![-_ ]?R4)", "standard"),
-    (r"ARDUINO[-_ ]?NANO(?![-_ ]?(?:EVERY|33|RP|ESP|R4|MATTER))", "standard"), (r"(?:ARDUINO[-_ ]?|\b)PRO[-_ ]?MINI", "standard"),
+    (r"(?:ARDUINO|PRO)[-_ ]?MICRO", "leonardo"), (r"ARDUINO[-_ ]?UNO(?![-_ ]?(?:R4|SOCKET|GENERIC))", "standard"),
+    (r"ARDUINO[-_ ]?NANO(?![-_ ]?(?:EVERY|33|RP|ESP|R4|MATTER|SOCKET|GENERIC))", "standard"), (r"(?:ARDUINO[-_ ]?|\b)PRO[-_ ]?MINI", "standard"),
 ]  # fmt: skip
 
 
@@ -123,12 +123,14 @@ class Mapper:
         self.c, self.part, self.family, self.program = c, part, family, program
         self.text = text_of(part)
         own, chip = table_of(part), line_of(self.text)
-        self.chip = line_of(own.chip) if own and own.module else chip
+        self.stated = line_of(own.chip) if own and own.module else chip
         self.named = board or program.board
         asked = table_named(self.named) if self.named else None
         self.own = own
         self.asked = asked
         self.table = own if own and (own.module or not asked) else asked or own
+        self.printed = own if own and own.module else asked if self._lends(asked) else None
+        self.chip = self.stated or (line_of(self.printed.chip) if self.printed else "")
         self.index: dict[str, list[Pin]] = {}
         self.blank: list[Pin] = []
         self._fill()
@@ -137,12 +139,31 @@ class Mapper:
     def is_module(self) -> bool:
         return self.family in {"arduino", "xiao"} or bool(self.own and self.own.module)
 
+    def _lends(self, asked: Table | None) -> bool:
+        """The board that was named says what the names printed on this module are."""
+        if not asked or self.own or (self.stated and self.stated != line_of(asked.chip)):
+            return False
+        said = line_of(self.program.chip) or line_of(self.program.board)
+        if said and said != line_of(asked.chip):
+            return False
+        if "XIAO" in asked.key.upper() or self.family == "xiao":
+            return "XIAO" in asked.key.upper() and self.family == "xiao"
+        if asked.chip.startswith("ATMEGA") or asked.key == "arduino_nano_nora":
+            return self.family == "arduino" and (asked.key != "arduino_nano_nora" or bool(re.search(r"NANO(?![-_ ]?(?:EVERY|33|RP|R4|MATTER))", self.text)))
+        return self.family != "arduino"
+
+    def which(self) -> str:
+        """The boards that could be named for this module."""
+        kind = next((k for k in ("XIAO", "NANO", "FEATHER", "PICO") if k in self.text), "")
+        some = [b for b in boards() if kind.lower() in b] if kind else []
+        return f"Name the board that is used{', such as ' + ' or '.join(some) if some else ''}"
+
     def clash(self) -> str:
         """The code is for another chip than the one on the board."""
         said = line_of(self.program.chip) or line_of(self.program.board)
         if not said and self.asked:
             said = line_of(self.asked.chip)
-        have = self.chip
+        have = self.stated
         if not said and (m := re.search(r"(?:^|_|32)([fghlwuc]\d[a-z0-9]\d)", self.program.board.lower())) and have.startswith("STM32"):
             said = f"STM32{m[1].upper()}"
         if said and have and said != have:
@@ -164,6 +185,8 @@ class Mapper:
             found += [t for t in token.split("_") if re.fullmatch(r"[AD]\d{1,2}|P[A-K]\d{2}", t)]
             if self.family == "avr328" and re.fullmatch(r"ADC[67]", token):
                 found.append(token)
+            if self.printed and token in _LINES and token in self.printed.names and not found:
+                found.append(self.printed.names[token])
         out = []
         for code in found:
             if m := re.fullmatch(r"P([A-K])(\d+)", code):
@@ -173,8 +196,9 @@ class Mapper:
 
     def turned(self, code: str) -> str:
         """D13 is PB5 on an Uno, and D2 is GPIO4 on a XIAO ESP32C3."""
-        if self.own and self.own.module and re.fullmatch(r"[AD]\d{1,2}", code):
-            held = self.own.names.get(code) or (self.own.names.get(code[1:]) if code[0] == "D" else None)
+        if self.printed and re.fullmatch(r"[AD]\d{1,2}", code):
+            names_ = self.printed.names
+            held = names_.get(code) or (names_.get(code[1:]) if code[0] == "D" else None)
             return held or code
         return code
 
@@ -204,6 +228,10 @@ class Mapper:
         if self.blank:
             some = ", ".join(f"{x.number} ({x.name})" if x.name else x.number for x in self.blank[:4])
             return Place(code, [], how, why=f"no pin of {self.part.ref} is named {code}, and some pins have no name that says what they are: {some}")
+        if code.startswith("GPIO") and (some := [k for k in self.index if re.fullmatch(r"[AD]\d{1,2}", k)]):
+            return Place(code, [], how, why=f"{self.part.ref} only names its pins {', '.join(some[:3])} and so on, and no table says which of them is {code}. {self.which()}")
+        if not self.chip:
+            return Place(code, [], how, why=f"which chip is on {self.part.ref} ({self.part.value}) is not known. {self.which()}")
         return Place(code, [], how, missing=True)
 
     def _inside(self, p: CodePin, code: str) -> str | None:
@@ -310,7 +338,13 @@ class Mapper:
             return f"GPIO{n}", "The Pico cores of Arduino use GPIO numbers.", ""
         if self.family == "arduino" and self.index.get(f"D{n}"):
             return f"D{n}", f"Arduino pin {n} is the pin that {self.part.ref} names D{n}.", ""
+        if self.is_module and not self.chip:
+            return "", "", f"{self.part.ref} ({self.part.value}) does not say which chip is on it. {self.which()}"
         return "", "", f"no table is stored here that says which pin of {self.part.ref} ({self.part.value}) the Arduino number {n} is"
+
+
+# Bus names that some modules print in place of a number.
+_LINES = {"SDA", "SCL", "TX", "RX", "SCK", "MOSI", "MISO"}
 
 
 def oracle(chip: str, table: Table | None):

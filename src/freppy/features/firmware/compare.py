@@ -12,7 +12,7 @@ from ..bringup.signals import net_word, word
 from ..bringup.wiring import Wiring
 from .chip import Mapper, Place, boards
 from .model import Chip, CodePin, Program, Reason, Result, Row
-from .words import NOT_COMPARED, meaning, net_text
+from .words import NOT_COMPARED, literal, meaning, net_text
 
 NEAR = 1000.0
 _PAIRS = [{"SDA", "SCL"}, {"MOSI", "MISO", "SCK", "CS"}, {"TX", "RX"}]
@@ -372,7 +372,16 @@ class Match:
             score -= 0.5
         if score and words and words == own:
             score += 0.5
+        if score and self.same_name(u, net):
+            score += 0.25
         return score
+
+    @staticmethod
+    def same_name(u: Used, net: str) -> bool:
+        """LED on the net led, which says more than LED on the net ws2812b."""
+        there = literal(net_text(net))
+        # TX on the net TX can be the TX of the other part.
+        return bool(there) and not there & {"TX", "RX", "TXD", "RXD"} and there in {literal(u.pin.name), frozenset(u.roles)}
 
     def proves(self, u: Used, net: str) -> bool:
         """The part at the other end of this net has the pin that the role of this one needs."""
