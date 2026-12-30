@@ -2,6 +2,8 @@
 name = "freppy"
 version = "0.1.0"
 description = "Agent harness that finds, fixes and rechecks PCB mistakes that DRC misses"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.9",

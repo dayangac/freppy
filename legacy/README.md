@@ -238,6 +238,6 @@ The supported cam workflow for this platform currently is mods. Spesifically usi
 
 ## License
 
-`pcb.py` and `frep.py` — (c) Massachusetts Institute of Technology. May be reproduced, modified, distributed, performed, and displayed for any purpose, but must acknowledge the project. Copyright is retained and must be preserved. Provided as is with no warranty.
+`pcb.py` and `frep.py` — (c) Massachusetts Institute of Technology. May be reproduced, modified, distributed, performed, and displayed for any purpose, but must acknowledge the project. Copyright is retained and must be preserved. Provided as is with no warranty. `frep_multicore.py` is based on `frep.py`, so the same notice applies to what it takes from there.
 
-All other files — Designed by Emre Dayangac.
+All other files — Designed by Emre Dayangac, under the MIT licence in [LICENSE](../LICENSE).
