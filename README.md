@@ -10,6 +10,8 @@ It runs on your own computer with your own AI account, in the browser or as a [d
 
 *A real design by freppy: 8 LEDs that an Arduino controls with three wires. Orange is the copper. The thin lines show that freppy knows the distance to it at every point, so nothing ends up too close.*
 
+**[Try the demo in your browser](https://dayangac.github.io/freppy/)**: finished boards to click through, nothing to install.
+
 ## Install
 
 ### [Download freppy for Mac](https://github.com/dayangac/freppy/releases/latest/download/freppy-mac-arm64.dmg)
