@@ -92,7 +92,7 @@ The list covers the files read back, nets that are not routed, KiCad's rule chec
 - **Muted rules.** A project can silence KiCad's rules. In the copy for this check the rules for open nets, shorts, crossings, clearance, holes and the outline are switched on again and count as errors. A rule that the project lowers to a warning stays a warning. Other silenced rules stay silent and are named under Look.
 - **Excluded messages.** What you excluded in KiCad is shown under Look with its text, not as Stop.
 - **Open nets and shorts, read twice.** freppy also finds both from the copper itself, so a rules file cannot hide them. On 46 boards its count of open connections was the same as KiCad's on every board (wire links, which KiCad does not know, are taken into account), and it reported no short where KiCad had none.
-- **Parts of the schematic.** A part that the schematic has and the board lacks is a Stop, unless it is marked as not fitted or not on the board. Two parts with the same reference are a Stop too.
+- **Parts of the schematic.** A part that the schematic has and the board lacks is a Stop, unless it is marked as not fitted or not on the board. Parts that share a reference, such as three logos called `REF**`, are a Stop too, each named with its footprint and place.
 - **Small mask openings.** Less than half of a pad free is a Stop. Between 50% and 90% is a Look, because some footprints want it.
 - **Text in copper.** freppy does not hold it. KiCad marks it in the files, so it is taken out of the comparison and shown under Look.
 - **Small gaps without a maker.** With "Any maker", different nets nearer than 0.05 mm are a Stop and nearer than 0.1 mm a Look. A solder jumper that joins its own pads is left out.

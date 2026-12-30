@@ -125,6 +125,17 @@ def test_the_same_reference_twice_is_a_stop(lists):
     assert {"10k", "1k"} <= {row["Comment"] for row in parts}
 
 
+def test_parts_that_share_a_reference_are_told_apart_by_footprint_and_place(lists):
+    found, _, placement = lists(change("R2", ('"Reference" "R2"', '"Reference" "R1"')))
+    entry = found["twice"]
+    assert len(entry.points) == 2 and entry.detail.count("R1 (") == 2
+    same = [row for row in placement if row["Designator"].startswith("R1")]
+    assert len(same) == len(entry.refs) == 2
+    for row in same:
+        x, y = float(row["Mid X"].removesuffix("mm")), -float(row["Mid Y"].removesuffix("mm"))
+        assert f"at {x:.1f}, {y:.1f} mm" in entry.detail
+
+
 def test_kicads_own_placement_is_a_second_opinion(lists, monkeypatch):
     from freppy.features.order import files
 

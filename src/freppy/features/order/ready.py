@@ -487,9 +487,13 @@ def ready(
                          title=f"{many(len(files.left_out), 'part')} not in the lists",
                          detail=" ".join(f"{_named(refs)}: {reason}." for reason, refs in why.items())))  # fmt: skip
     if files.twice:
-        out.append(Entry(id="twice", state="stop", refs=files.twice,
-                         title="Two parts have the same reference",
-                         detail=f"{_named(files.twice)}. The maker cannot tell them apart. Give "
+        # The placement file counts upwards, the board file downwards.
+        places = [(r.x, -r.y) for r in files.twice.values()]
+        alike = [f"{r.ref} ({r.package or r.value} at {x:.1f}, {y:.1f} mm)"
+                 for r, (x, y) in zip(files.twice.values(), places, strict=True)]
+        out.append(Entry(id="twice", state="stop", refs=list(files.twice),
+                         points=places, title="Parts share a reference",
+                         detail=f"{_named(alike)}. The maker cannot tell them apart. Give "
                          "each its own reference in KiCad."))  # fmt: skip
     order = {"stop": 0, "look": 1, "fine": 2}
     return sorted(out, key=lambda e: order[e.state])

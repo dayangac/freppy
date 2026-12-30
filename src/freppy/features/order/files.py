@@ -42,7 +42,7 @@ class Files:
     left_out: dict[str, str] = field(default_factory=dict)
     # Parts that KiCad's own placement file has elsewhere, and those that share a reference.
     unlike: list[str] = field(default_factory=list)
-    twice: list[str] = field(default_factory=list)
+    twice: dict[str, Row] = field(default_factory=dict)
     # Parts whose value in the lists is not the one that the board shows.
     values: dict[str, tuple[str, str]] = field(default_factory=dict)
 
@@ -201,7 +201,7 @@ def write_files(
     placed = [maker.cpl_row(r) for r in rows]
     placement.write_text(table(maker.cpl, placed), encoding="utf-8", newline="")
     seen = Counter(raw[r.ref] for r in rows)
-    twice = [r.ref for r in rows if seen[raw[r.ref]] > 1]
+    twice = {r.ref: replace(r, ref=raw[r.ref]) for r in rows if seen[raw[r.ref]] > 1}
     values = {r.ref: (r.value, shown[r.ref]) for r in rows if _differ(r.value, shown[r.ref])}
     return Files(gerbers, drills, parts, placement, rows, left_out, unlike, twice, values)
 
