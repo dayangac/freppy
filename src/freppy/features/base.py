@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from importlib import import_module
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import typer
@@ -25,3 +26,14 @@ class Feature:
     router: Callable[[Engine], APIRouter] | None = None
     commands: Callable[[typer.Typer], None] | None = None
     actions: Callable[[], dict[str, Action]] | None = None
+
+
+def late(package: str, target: str) -> Callable[..., Any]:
+    """`module:name` inside `package`, imported at the first call. A plain value is returned as is."""
+    module, _, name = target.partition(":")
+
+    def call(*args: Any) -> Any:
+        found = getattr(import_module(f".{module}", package), name)
+        return found(*args) if callable(found) else found
+
+    return call
