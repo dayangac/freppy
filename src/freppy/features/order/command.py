@@ -8,16 +8,9 @@ from typing import Annotated
 
 import typer
 
+from ...terminal import fail, plain
+
 MARK = {"stop": "STOP", "look": "look", "fine": "ok"}
-
-
-def _plain(text: object) -> str:
-    return re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", str(text)).strip()
-
-
-def _fail(message: object) -> typer.Exit:
-    typer.echo(f"error: {_plain(message)}", err=True)
-    return typer.Exit(2)
 
 
 def add(app: typer.Typer) -> None:
@@ -69,19 +62,19 @@ def add(app: typer.Typer) -> None:
             with target.open("xb") as f:
                 f.write(content)
         except FileExistsError as exc:
-            raise _fail(f"{exc.filename or out} already exists") from None
+            raise fail(f"{exc.filename or out} already exists") from None
         except (IngestError, ExportError, NotFound, ValueError, OSError) as exc:
-            raise _fail(exc) from None
+            raise fail(exc) from None
         for e in made.entries:
-            typer.echo(f"{MARK[e.state]:<5} {_plain(e.title)}")
+            typer.echo(f"{MARK[e.state]:<5} {plain(e.title)}")
             if e.detail and e.state != "fine":
-                typer.echo(f"      {_plain(e.detail)}")
+                typer.echo(f"      {plain(e.detail)}")
         if compare:
             typer.echo("")
             for r in compare_machines(origin.design, list_machines()):
                 typer.echo(f"{'ok' if r.ok else 'NO':<5} {r.title}")
                 for limit in r.limits:
-                    typer.echo(f"      {_plain(limit.title)}: {_plain(limit.detail)}")
+                    typer.echo(f"      {plain(limit.title)}: {plain(limit.detail)}")
         typer.echo("")
         typer.echo(f"{'NOT READY. ' if made.stops else ''}Files: {target}")
         if made.stops:

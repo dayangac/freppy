@@ -1,21 +1,13 @@
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
+from ...terminal import fail, plain
+
 FORMAT_HELP = "kicad, frep, frep-json, tscircuit, svg-pcb, pcb.py or svg."
-
-
-def _plain(text: object) -> str:
-    return re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", str(text)).strip()
-
-
-def _fail(message: object) -> typer.Exit:
-    typer.echo(f"error: {_plain(message)}", err=True)
-    return typer.Exit(2)
 
 
 def add(app: typer.Typer) -> None:
@@ -84,9 +76,9 @@ def add(app: typer.Typer) -> None:
             if check or symbol:
                 seen = view(rows[0][1](), symbol)
                 for c in seen.checks:
-                    typer.echo(f"{c.state:<5} {_plain(c.title)}")
+                    typer.echo(f"{c.state:<5} {plain(c.title)}")
                     if text := c.detail or ", ".join(c.pads[:20]):
-                        typer.echo(f"      {_plain(text)}")
+                        typer.echo(f"      {plain(text)}")
                 raise typer.Exit(1 if any(c.state == "fault" for c in seen.checks) else 0)
             if out is None:
                 if not single:
@@ -105,11 +97,11 @@ def add(app: typer.Typer) -> None:
 
             summary = convert_all(rows, to, out, tell=tell)
         except (ConvertError, IngestError, ValueError, OSError) as exc:
-            raise _fail(exc) from None
+            raise fail(exc) from None
         for row in summary.rows:
             if row.status != "exact":
                 size = f", {row.largest:.4f} mm" if row.status == "differs" and row.largest else ""
-                typer.echo(f"{row.status:<10} {_plain(row.part)}{size}: {_plain(row.reason)}")
+                typer.echo(f"{row.status:<10} {plain(row.part)}{size}: {plain(row.reason)}")
         counts = summary.counts
         typer.echo(", ".join(f"{counts[k]} {k}" for k in
                              ("exact", "differs", "not proven", "refused") if counts[k]))  # fmt: skip
@@ -124,7 +116,7 @@ def _said(proof) -> str:
         return f"exact: read back by the {proof.judge}, largest difference {proof.largest:.4f} mm"
     if proof.status == "differs":
         return f"DIFFERS: largest difference {proof.largest:.4f} mm"
-    return f"NOT PROVEN: {_plain(proof.reason)}"
+    return f"NOT PROVEN: {plain(proof.reason)}"
 
 
 def _compare(proof) -> int:
@@ -132,11 +124,11 @@ def _compare(proof) -> int:
     typer.echo("The copper is the same" if same else "The copper differs")
     for name, pads in (("only in the first", proof.missing), ("only in the second", proof.added)):
         if pads:
-            typer.echo(f"  {name}: {_plain(', '.join(pads))}")
+            typer.echo(f"  {name}: {plain(', '.join(pads))}")
     for old, new in proof.renamed.items():
-        typer.echo(f"  pad {_plain(old)} is called {_plain(new)}")
+        typer.echo(f"  pad {plain(old)} is called {plain(new)}")
     for p in proof.pads:
         if p.worst > 0.002 or p.problem:
-            typer.echo(f"  pad {_plain(p.number) or '(no number)'}: "
-                       f"{p.worst:.3f} mm {_plain(p.problem)}".rstrip())  # fmt: skip
+            typer.echo(f"  pad {plain(p.number) or '(no number)'}: "
+                       f"{p.worst:.3f} mm {plain(p.problem)}".rstrip())  # fmt: skip
     return 0 if same else 1

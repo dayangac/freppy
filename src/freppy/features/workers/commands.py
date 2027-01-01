@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import re
 from pathlib import Path
 from typing import Annotated, get_args
 
@@ -9,6 +8,7 @@ import typer
 
 from ...engine.report import unmeasured
 from ...models import ModelJob, RunConfig, WorkerChoice
+from ...terminal import fail, plain
 from .choose import SHIPPED
 from .health import SENT, WorkerState, check_endpoint, list_workers, where
 from .kicad import kicad_state
@@ -18,20 +18,11 @@ from .settings import HTTP, Endpoint, Settings, load_settings, save_settings
 JOBS = get_args(ModelJob)
 
 
-def _plain(text: object) -> str:
-    return re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", str(text)).strip()
-
-
-def _stop(message: object) -> typer.Exit:
-    typer.echo(f"error: {_plain(message)}", err=True)
-    return typer.Exit(2)
-
-
 def _settings() -> Settings:
     try:
         return load_settings()
     except ValueError as exc:
-        raise _stop(exc) from None
+        raise fail(exc) from None
 
 
 def _save(settings: Settings) -> None:
@@ -40,7 +31,7 @@ def _save(settings: Settings) -> None:
     try:
         save_settings(checked(settings))
     except (ValueError, OSError) as exc:
-        raise _stop(exc) from None
+        raise fail(exc) from None
 
 
 def _show(state: WorkerState) -> None:
@@ -48,13 +39,13 @@ def _show(state: WorkerState) -> None:
     line = f"{state.worker:<16} {state.state}"
     if state.ready:
         line += f", price {state.price}, model runs: {state.model_runs}"
-    typer.echo(line + "".join(f", {_plain(x)}" for x in (named, state.address) if x))
+    typer.echo(line + "".join(f", {plain(x)}" for x in (named, state.address) if x))
     if state.off:
         typer.echo(f"  {PROGRAMS[state.worker].terms}")
     if state.problem:
-        typer.echo(f"  {_plain(state.problem)}")
+        typer.echo(f"  {plain(state.problem)}")
     if state.models:
-        typer.echo(f"  models: {_plain(', '.join(state.models[:12]))}")
+        typer.echo(f"  models: {plain(', '.join(state.models[:12]))}")
 
 
 def add_commands(app: typer.Typer) -> None:
@@ -71,9 +62,9 @@ def add_commands(app: typer.Typer) -> None:
                 typer.echo(f"  how to install it: {PROGRAMS[state.worker].install_page}")
         kicad = kicad_state()
         where_is = f", {kicad['version']}, {kicad['path']}" if kicad["path"] else ""
-        typer.echo(f"{'kicad':<16} {kicad['state']}{_plain(where_is)}")
+        typer.echo(f"{'kicad':<16} {kicad['state']}{plain(where_is)}")
         if kicad["problem"]:
-            typer.echo(f"  {_plain(kicad['problem'])}")
+            typer.echo(f"  {plain(kicad['problem'])}")
         typer.echo(f"\ndefault: {where(settings.default or SHIPPED, settings)}")
         for job, choice in settings.jobs.items():
             typer.echo(f"{job}: {where(choice, settings)}")
@@ -106,7 +97,7 @@ def add_commands(app: typer.Typer) -> None:
             )
         except ValueError as exc:
             # The rejected value may be a key, so it is not repeated.
-            raise _stop(exc.errors(include_input=False)[0]["msg"]) from None
+            raise fail(exc.errors(include_input=False)[0]["msg"]) from None
         _save(settings)
         typer.echo(f"{HTTP}{name}: {made.address} ({made.place})")
         typer.echo(f"Try it with: freppy workers check {name}")
@@ -116,7 +107,7 @@ def add_commands(app: typer.Typer) -> None:
         """Forget an address."""
         settings = _settings()
         if settings.endpoints.pop(name.removeprefix(HTTP), None) is None:
-            raise _stop(f"no address with the name {name}")
+            raise fail(f"no address with the name {name}")
         _save(settings)
 
     @group.command()
@@ -125,7 +116,7 @@ def add_commands(app: typer.Typer) -> None:
         name = name.removeprefix(HTTP)
         endpoint = _settings().endpoints.get(name)
         if endpoint is None:
-            raise _stop(f"no address with the name {name}")
+            raise fail(f"no address with the name {name}")
         typer.echo(f"Asking {endpoint.address} ({endpoint.place})")
         state = asyncio.run(check_endpoint(name, endpoint))
         _show(state)
@@ -142,11 +133,11 @@ def add_commands(app: typer.Typer) -> None:
         """Choose the model for all jobs, or for one."""
         settings = _settings()
         if job is not None and job not in JOBS:
-            raise _stop(f"unknown job {job}; choose from {', '.join(JOBS)}")
+            raise fail(f"unknown job {job}; choose from {', '.join(JOBS)}")
         try:
             choice = WorkerChoice(worker=worker, model=model)
         except ValueError:
-            raise _stop("the name is too long") from None
+            raise fail("the name is too long") from None
         if job:
             settings.jobs[job] = choice
         else:
@@ -185,7 +176,7 @@ def add_commands(app: typer.Typer) -> None:
 
         view = rules_view(Engine(workspace))
         if view["error"]:
-            raise _stop(view["error"])
+            raise fail(view["error"])
         if not view["found"]:
             typer.echo(f"no {view['file']} in this workspace")
             return
@@ -193,8 +184,8 @@ def add_commands(app: typer.Typer) -> None:
             typer.echo(f"{line['name']}: {line['value']}")
         if maker := view["prefer"]["maker"]:
             used = "used if you name none" if view["maker_applies"] else "only a suggestion"
-            typer.echo(f"Maker: {_plain(maker)} ({used})")
+            typer.echo(f"Maker: {plain(maker)} ({used})")
         for name in view["ignored"]:
-            typer.echo(f"ignored, a project file may not set it: {_plain(name)}")
+            typer.echo(f"ignored, a project file may not set it: {plain(name)}")
 
     app.add_typer(group, name="workers")

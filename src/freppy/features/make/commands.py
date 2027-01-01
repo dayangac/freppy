@@ -6,6 +6,7 @@ from typing import Annotated
 
 import typer
 
+from ...terminal import fail
 from .job import Made, flatness, make
 from .setup import (
     CUT_TOOLS,
@@ -18,10 +19,6 @@ from .setup import (
     parse_tool,
     plain_error,
 )
-
-
-def _plain(text: object) -> str:
-    return re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", str(text)).strip()
 
 
 def report(made: Made) -> list[str]:
@@ -105,8 +102,7 @@ def make_commands(app: typer.Typer) -> None:
                     if path.name != "made.json":
                         shutil.copyfile(path, target / path.name)
         except (ValueError, OSError, IngestError) as error:
-            typer.echo(f"error: {_plain(plain_error(error))}", err=True)
-            raise typer.Exit(2) from None
+            raise fail(plain_error(error)) from None
         for line in report(made):
             typer.echo(re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", line))
         typer.echo(f"{target}:")

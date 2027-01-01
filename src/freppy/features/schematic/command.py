@@ -7,14 +7,7 @@ from typing import Annotated
 
 import typer
 
-
-def _plain(text: object) -> str:
-    return re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", str(text)).strip()
-
-
-def _fail(message: object) -> typer.Exit:
-    typer.echo(f"error: {_plain(message)}", err=True)
-    return typer.Exit(2)
+from ...terminal import fail, plain
 
 
 def add(app: typer.Typer) -> None:
@@ -56,13 +49,13 @@ def add(app: typer.Typer) -> None:
                 target = out / made.name
                 made.write(target)
         except FileExistsError as exc:
-            raise _fail(f"{exc.filename or exc} already exists") from None
+            raise fail(f"{exc.filename or exc} already exists") from None
         except (IngestError, ExportError, NotFound, ValueError, OSError) as exc:
-            raise _fail(exc) from None
+            raise fail(exc) from None
         for problem in proof.problems:
-            typer.echo(f"FAULT {_plain(problem)}")
+            typer.echo(f"FAULT {plain(problem)}")
         for note in proof.circuit:
-            typer.echo(f"look  {_plain(note)}")
+            typer.echo(f"look  {plain(note)}")
         same = "same netlist as the design" if proof.ok else "NOT PROVEN"
         typer.echo(f"{proof.pins} pins, {same}. Files: {target}")
         if not proof.ok:

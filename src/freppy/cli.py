@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import re
 import signal
 import socket
 import sys
@@ -34,6 +33,7 @@ from .models import (
     RunStatus,
     StageName,
 )
+from .terminal import fail, plain
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Check a PCB before you buy it.")
 
@@ -50,16 +50,6 @@ Workspace = Annotated[Path, typer.Option("--workspace", "-w", help="Folder that 
 
 def make_engine(root: Path) -> Engine:
     return Engine(root)
-
-
-def plain(text: object) -> str:
-    """Design text is untrusted, so it must not reach the terminal as control codes."""
-    return re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", str(text)).strip()
-
-
-def fail(message: object) -> typer.Exit:
-    typer.echo(f"error: {plain(message)}", err=True)
-    return typer.Exit(2)
 
 
 def interactive() -> bool:
